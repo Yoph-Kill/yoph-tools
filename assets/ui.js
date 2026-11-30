@@ -81,7 +81,7 @@ const UI = (() => {
   const AI_BUILTIN_KEY = '';
   /* Web app URL from proxy/gemini-proxy.gs. When set, the assistant talks to it
    * instead of Google and visitors need no key at all. */
-  const AI_PROXY = '';
+  const AI_PROXY = 'https://script.google.com/macros/s/AKfycby20OlnKhkATpsnsPZu-p_74VtbquZUrG1f0Z8RtaizA0_-hwBCD-clMkbXuxC3OG5BTA/exec';
   const AI_DEFAULTS = { key: '', model: 'gemini-3.5-flash-lite', access: 'write' };
   function aiConfig() {
     let cfg;
