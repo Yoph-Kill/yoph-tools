@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planner — Yoph Suite</title>
+<meta name="description" content="A three-column planner that saves to your cookie file system. Drag tasks between today, doing and done.">
+<link rel="stylesheet" href="assets/site.css?v=5">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail"></aside>
+  <div class="main">
+    <div class="topbar"></div>
+    <div class="page">
+      <div class="row" style="margin-bottom:16px">
+        <div>
+          <span class="eyebrow">Planner</span>
+          <h2 style="margin-top:4px">What you are actually doing</h2>
+        </div>
+        <span class="spacer"></span>
+        <span class="chip" id="plan-count">0 tasks</span>
+      </div>
+      <div class="board" id="board"></div>
+      <p class="dim" style="font-size:12px;margin-top:14px">Stored in <span class="mono">/data/planner.json</span> · drag a card to move it · <span class="kbd">Ctrl</span> <span class="kbd">S</span> saves</p>
+    </div>
+  </div>
+</div>
+<script src="assets/vfs.js?v=5"></script>
+<script src="assets/ui.js?v=5"></script>
+<script src="assets/app-planner.js?v=5"></script>
+</body>
+</html>

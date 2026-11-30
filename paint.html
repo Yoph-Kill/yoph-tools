@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paint — Yoph Suite</title>
+<meta name="description" content="A small canvas with brush, eraser, line, circle and fill. Drawings are stored as strokes in your cookie file system.">
+<link rel="stylesheet" href="assets/site.css?v=5">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail"></aside>
+  <div class="main">
+    <div class="topbar"></div>
+    <div class="paint-shell">
+      <div class="paint-tools">
+        <button class="ptool on" data-tool="brush" title="Brush"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20s3-1 5-3 3-6 3-6l4 4s-4 1-6 3-3 5-3 5z"/><path d="M14 8l6-4-4 6"/></svg></button>
+        <button class="ptool" data-tool="eraser" title="Eraser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h13"/><path d="M9 17 4 12l8-8 6 6-9 7z"/></svg></button>
+        <button class="ptool" data-tool="line" title="Line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 20 4"/></svg></button>
+        <button class="ptool" data-tool="circle" title="Circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/></svg></button>
+        <button class="ptool" data-tool="fill" title="Fill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12 12 5l7 7-7 7z"/><path d="M9 20h11"/></svg></button>
+        <div style="width:100%;height:1px;background:var(--line);margin:6px 0"></div>
+        <input type="color" id="color" value="#111827" title="Colour" style="width:40px;height:30px;background:none;border:1px solid var(--line-2);border-radius:8px;padding:2px">
+        <div class="swatches" id="swatches"></div>
+        <div style="width:100%;height:1px;background:var(--line);margin:6px 0"></div>
+        <input type="range" id="size" min="1" max="60" value="6" class="range" title="Brush size">
+        <button class="ptool" id="undo" title="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7H5V3"/><path d="M5 7a8 8 0 1 1-1 8"/></svg></button>
+        <button class="ptool" id="clear" title="Clear canvas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/></svg></button>
+      </div>
+      <div class="paint-stage"><canvas id="canvas" width="1200" height="800"></canvas></div>
+    </div>
+  </div>
+</div>
+<script src="assets/vfs.js?v=5"></script>
+<script src="assets/ui.js?v=5"></script>
+<script src="assets/app-paint.js?v=5"></script>
+</body>
+</html>

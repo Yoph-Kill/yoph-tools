@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help — Yoph Suite</title>
+<meta name="description" content="How each Yoph tool works, the keyboard shortcuts, and the honest limits of storing a file system in cookies.">
+<link rel="stylesheet" href="assets/site.css?v=5">
+</head>
+<body>
+<div class="shell">
+  <aside class="rail"></aside>
+  <div class="main">
+    <div class="topbar"></div>
+    <div class="page doc">
+
+      <span class="eyebrow">Documentation</span>
+      <h2 style="font-size:26px;margin:8px 0 6px">Understand the tools like never before.</h2>
+      <p style="max-width:60ch">Six tools, one file system, zero servers. This page is the manual: what each app does, the shortcuts worth learning, and what happens to your files when the cookies go away.</p>
+
+      <h2>Start here</h2>
+      <ul>
+        <li><b>Files</b> is the file manager. Every tool writes into it, so it is the honest view of what you have.</li>
+        <li><b>Word</b> saves <code>.yophdoc</code> (JSON with the page HTML) or Markdown.</li>
+        <li><b>Planner</b>, <b>Calendar</b> and <b>Timeline</b> keep their state in <code>/data/*.json</code>.</li>
+        <li><b>Paint</b> stores strokes, not pixels, so drawings stay small enough to fit in a cookie.</li>
+        <li><b>Yoph AI</b> is a local assistant: it pattern-matches your request and writes the file. No network call.</li>
+      </ul>
+
+      <h2>Where the files are kept</h2>
+      <p>A browser cookie tops out around 4 KB, so the suite does not use one cookie — it uses a numbered set. The whole tree is serialised to JSON, gzipped with <code>CompressionStream</code>, base64-encoded, then sliced into 3.3 KB chunks named <code>yfs0</code>, <code>yfs1</code>, <code>yfs2</code>… with <code>yfsn</code> holding the chunk count. On load the chunks are joined, decoded and parsed. The Files tab shows the raw cookies and the live byte count.</p>
+      <p>Because of that, the practical ceiling is roughly 150 KB of compressed data — thousands of text files, or a few hundred documents. Bitmap images do not belong in there; Paint saves vector strokes and exports PNGs to your downloads folder instead.</p>
+
+      <h2>Shortcuts</h2>
+      <div class="grid cols-2" style="gap:10px;margin-bottom:8px">
+        <div class="card card-pad"><div class="row"><span class="kbd">Ctrl</span><span class="kbd">S</span><span class="spacer"></span><span class="muted">Save in Word, Paint, Planner</span></div></div>
+        <div class="card card-pad"><div class="row"><span class="kbd">Ctrl</span><span class="kbd">B</span><span class="spacer"></span><span class="muted">Bold selection</span></div></div>
+        <div class="card card-pad"><div class="row"><span class="kbd">Ctrl</span><span class="kbd">I</span><span class="spacer"></span><span class="muted">Italic selection</span></div></div>
+        <div class="card card-pad"><div class="row"><span class="kbd">Ctrl</span><span class="kbd">P</span><span class="spacer"></span><span class="muted">Print the document</span></div></div>
+        <div class="card card-pad"><div class="row"><span class="kbd">Esc</span><span class="spacer"></span><span class="muted">Close a dialog</span></div></div>
+        <div class="card card-pad"><div class="row"><span class="kbd">Enter</span><span class="spacer"></span><span class="muted">Add a task, send a message</span></div></div>
+      </div>
+
+      <h2>Frequently asked</h2>
+      <details class="faq" open><summary>What happens if I clear my cookies?</summary><p>Your files go with them. There is no copy anywhere else — that is the trade for having no account. Use the download button in Files before clearing site data.</p></details>
+      <details class="faq"><summary>Does any of this talk to a server?</summary><p>No. The pages are static files; the assistant is a script. The only network requests are the page loads themselves.</p></details>
+      <details class="faq"><summary>Can I use it on another device?</summary><p>Only by exporting. Files download as plain text or JSON, so you can carry them over and upload them again.</p></details>
+      <details class="faq"><summary>Why do my drawings look like JSON?</summary><p>Because that is what a <code>.yophpaint</code> file is: a list of strokes. It keeps the file small enough to live in a cookie and lets the canvas re-render at any size.</p></details>
+      <details class="faq"><summary>Is there a dark mode?</summary><p>This is it. The document paper stays light on purpose — a page you write on should look like paper.</p></details>
+      <details class="faq"><summary>What is the reset button for?</summary><p>Files → Reset restores the original seed tree (this site's own source files). Anything you added is discarded, so it asks first.</p></details>
+
+      <h2>Credits</h2>
+      <p>Rebuilt from the original Google Sites version of Yoph Suite. Same tools, same privacy position, a better surface. The whole site — including this page — is stored in your cookies the first time you open it, which you can verify in <a href="files.html" class="muted">Files</a>.</p>
+    </div>
+  </div>
+</div>
+<script src="assets/vfs.js?v=5"></script>
+<script src="assets/ui.js?v=5"></script>
+<script>UI.boot().then(() => UI.mountTopbar({ title: 'Help', sub: 'documentation, shortcuts and the limits of cookies' }));</script>
+</body>
+</html>
