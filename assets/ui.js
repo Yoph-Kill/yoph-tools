@@ -76,9 +76,9 @@ const UI = (() => {
 
   /* ai config ------------------------------------------------------------ */
   const AI_KEY = 'yoph.ai';
-  /* Optional shipped key, so the assistant works on first visit. Anyone who
-   * opens this page can read it, so leave it empty unless that is acceptable. */
-  const AI_BUILTIN_KEY = '';
+  /* Shipped key, so the assistant works on first visit. It is readable by
+   * anyone who opens this page; Settings takes a key of your own to override. */
+  const AI_BUILTIN_KEY = 'AQ.Ab8RN6J6g580T2o29GbT2tn7WWgUMhSZmAvg7Zd9-qH_9I_6aQ';
   const AI_DEFAULTS = { key: '', model: 'gemini-3.5-flash-lite', access: 'write' };
   function aiConfig() {
     let cfg;

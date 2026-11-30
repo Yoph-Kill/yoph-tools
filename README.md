@@ -31,7 +31,7 @@ No build step, no dependencies, no backend.
 
 `assets/ai.js` talks to the Gemini API with function calling. It is given six tools — `list_files`, `read_file`, `write_file`, `create_folder`, `rename_file`, `delete_file` — which run against the same store the UI uses, so anything the model writes shows up in Files immediately.
 
-A key can be compiled into `assets/ui.js` as `AI_BUILTIN_KEY`, which makes the assistant work on first visit with nothing to set up. It is empty by default, and there is a reason: this repository is public, so a key committed here can be read and spent by anyone, and GitHub's push protection refuses commits that contain one. Settings takes a key instead and stores it in `localStorage`; the built-in constant is only used while that is empty.
+A key is compiled into `assets/ui.js` as `AI_BUILTIN_KEY`, so the assistant works on first visit with nothing to set up. The trade-off is real: this repository is public, so that key can be read and spent by anyone who opens the page. Keep it limited to the Generative Language API and a budget cap, and rotate it if it gets hammered. Settings takes a key of your own and stores it in `localStorage`; the built-in constant is only used while that is empty.
 
 Model defaults to `gemini-3.5-flash-lite`; Settings → List shows what your key can reach.
 
