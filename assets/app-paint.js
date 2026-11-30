@@ -1,95 +1,34 @@
-/* Yoph Paint — vector strokes on a canvas, saved into the cookie VFS. */
+/* Canvas page: draw, save strokes into a file. */
 (() => {
+  const DIR = '/drawings';
   const canvas = document.getElementById('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const colorInput = document.getElementById('color');
   const sizeInput = document.getElementById('size');
   const swatches = document.getElementById('swatches');
+  const nameInput = document.getElementById('name');
+  const stateChip = document.getElementById('state');
 
-  const SWATCHES = ['#111827', '#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#ffffff'];
+  const SWATCHES = ['#111827', '#dd7e6b', '#f2b880', '#7fa99b', '#6b8afd', '#b39ddb', '#e57373', '#ffffff'];
   let tool = 'brush';
   let strokes = [];
   let drawing = null;
-  let currentPath = null;
+  let path = null;
+  let dirty = false;
 
   const uid = () => Math.random().toString(36).slice(2, 8);
 
-  function clearCanvas() {
+  function replay() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    strokes.forEach(s => PaintRender.stroke(ctx, canvas, s, 1));
   }
 
-  function paintStroke(s) {
-    ctx.save();
-    ctx.strokeStyle = s.color;
-    ctx.fillStyle = s.color;
-    ctx.lineWidth = s.size;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    if (s.tool === 'brush' || s.tool === 'eraser') {
-      ctx.globalCompositeOperation = s.tool === 'eraser' ? 'destination-out' : 'source-over';
-      const pts = s.points;
-      if (pts.length === 1) {
-        ctx.beginPath();
-        ctx.arc(pts[0][0], pts[0][1], s.size / 2, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-        ctx.stroke();
-      }
-    } else if (s.tool === 'line') {
-      ctx.beginPath();
-      ctx.moveTo(s.a[0], s.a[1]);
-      ctx.lineTo(s.b[0], s.b[1]);
-      ctx.stroke();
-    } else if (s.tool === 'circle') {
-      const r = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
-      ctx.beginPath();
-      ctx.arc(s.a[0], s.a[1], r, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (s.tool === 'fill') {
-      floodFill(s.x, s.y, s.color);
-    }
-    ctx.restore();
-  }
-
-  function replay() {
-    clearCanvas();
-    strokes.forEach(paintStroke);
-  }
-
-  function floodFill(x, y, hex) {
-    const w = canvas.width, h = canvas.height;
-    x = Math.round(x); y = Math.round(y);
-    if (x < 0 || y < 0 || x >= w || y >= h) return;
-    const img = ctx.getImageData(0, 0, w, h);
-    const data = img.data;
-    const idx = (y * w + x) * 4;
-    const target = [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]];
-    const rgb = hexToRgb(hex);
-    if (target[0] === rgb[0] && target[1] === rgb[1] && target[2] === rgb[2] && target[3] === 255) return;
-    const stack = [[x, y]];
-    const seen = new Uint8Array(w * h);
-    while (stack.length) {
-      const [cx, cy] = stack.pop();
-      if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
-      const p = cy * w + cx;
-      if (seen[p]) continue;
-      seen[p] = 1;
-      const i = p * 4;
-      if (Math.abs(data[i] - target[0]) > 24 || Math.abs(data[i + 1] - target[1]) > 24 ||
-          Math.abs(data[i + 2] - target[2]) > 24 || Math.abs(data[i + 3] - target[3]) > 24) continue;
-      data[i] = rgb[0]; data[i + 1] = rgb[1]; data[i + 2] = rgb[2]; data[i + 3] = 255;
-      stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
-    }
-    ctx.putImageData(img, 0, 0);
-  }
-
-  function hexToRgb(hex) {
-    const v = hex.replace('#', '');
-    return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
+  function mark() {
+    dirty = true;
+    stateChip.textContent = 'Unsaved';
+    stateChip.classList.add('accent');
   }
 
   function point(evt) {
@@ -109,7 +48,8 @@
     if (tool === 'fill') {
       const s = { id: uid(), tool: 'fill', color, x: p[0], y: p[1], size };
       strokes.push(s);
-      paintStroke(s);
+      PaintRender.stroke(ctx, canvas, s, 1);
+      mark();
       return;
     }
     if (tool === 'line' || tool === 'circle') {
@@ -117,7 +57,7 @@
       return;
     }
     drawing = { id: uid(), tool, color, size, points: [p] };
-    paintStroke(drawing);
+    PaintRender.stroke(ctx, canvas, drawing, 1);
   });
 
   canvas.addEventListener('pointermove', e => {
@@ -125,26 +65,26 @@
     const p = point(e);
     if (drawing.points) {
       drawing.points.push(p);
-      paintStroke({ ...drawing, points: [drawing.points[drawing.points.length - 2], p] });
+      PaintRender.stroke(ctx, canvas, { ...drawing, points: [drawing.points[drawing.points.length - 2], p] }, 1);
     } else {
       drawing.b = p;
       replay();
-      paintStroke(drawing);
+      PaintRender.stroke(ctx, canvas, drawing, 1);
     }
   });
 
   canvas.addEventListener('pointerup', () => {
     if (!drawing) return;
     if (!drawing.points && drawing.a && drawing.b) {
-      if (Math.hypot(drawing.b[0] - drawing.a[0], drawing.b[1] - drawing.a[1]) < 2) drawing.b = [drawing.a[0] + 1, drawing.a[1] + 1];
+      if (Math.hypot(drawing.b[0] - drawing.a[0], drawing.b[1] - drawing.a[1]) < 2) {
+        drawing.b = [drawing.a[0] + 1, drawing.a[1] + 1];
+      }
     }
     strokes.push(drawing);
     drawing = null;
     replay();
-    markDirty();
+    mark();
   });
-
-  function markDirty() { document.getElementById('paint-status') && (document.getElementById('paint-status').textContent = 'unsaved •'); }
 
   document.querySelectorAll('[data-tool]').forEach(btn => {
     btn.onclick = () => {
@@ -153,74 +93,115 @@
     };
   });
 
-  swatches.innerHTML = SWATCHES.map(c => `<span class="sw" data-c="${c}" style="background:${c}"></span>`).join('');
+  swatches.innerHTML = SWATCHES.map(c =>
+    `<span class="swatch${c === '#111827' ? ' on' : ''}" data-c="${c}" style="background:${c}"></span>`).join('');
   swatches.querySelectorAll('[data-c]').forEach(sw => {
     sw.onclick = () => {
       colorInput.value = sw.dataset.c;
-      swatches.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x === sw));
+      swatches.querySelectorAll('.swatch').forEach(x => x.classList.toggle('on', x === sw));
     };
   });
-  swatches.querySelector('.sw').classList.add('on');
 
-  document.getElementById('undo').onclick = () => { strokes.pop(); replay(); };
+  document.getElementById('undo').onclick = () => { strokes.pop(); replay(); mark(); };
   document.getElementById('clear').onclick = async () => {
-    if (!(await UI.dialog({ title: 'Clear the canvas?', body: 'The strokes are discarded. Save first if you want them.', confirm: 'Clear', danger: true }))) return;
+    const ok = await UI.dialog({
+      title: 'Clear the canvas?',
+      body: 'Every stroke is discarded. Save first if you want to keep them.',
+      confirm: 'Clear',
+      danger: true,
+    });
+    if (!ok) return;
     strokes = [];
     replay();
+    mark();
   };
 
-  async function save() {
-    const name = await UI.prompt({ title: 'Save drawing', label: 'File name', value: 'drawing-' + new Date().toISOString().slice(0, 10), confirm: 'Save' });
-    if (!name) return;
-    const path = '/drawings/' + name.toLowerCase().replace(/[^a-z0-9-]+/g, '-') + '.yophpaint';
-    const payload = { app: 'yoph-paint', version: 1, width: canvas.width, height: canvas.height, strokes, savedAt: new Date().toISOString() };
-    try {
-      await VFS.write(path, JSON.stringify(payload));
-      currentPath = path;
-      UI.toast('Saved to ' + path);
-      UI.renderMeter();
-    } catch (err) { UI.toast(err.message, 'bad'); }
+  async function save(silent) {
+    if (!path) return;
+    const payload = {
+      app: 'yoph-paint', version: 1,
+      width: canvas.width, height: canvas.height,
+      strokes, savedAt: new Date().toISOString(),
+    };
+    await VFS.write(path, JSON.stringify(payload));
+    dirty = false;
+    stateChip.textContent = 'Saved';
+    stateChip.classList.remove('accent');
+    if (!silent) UI.toast('Saved');
   }
 
-  async function open() {
-    const files = VFS.files().filter(f => f.endsWith('.yophpaint'));
-    const list = files.map(f => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)">
-      <span class="mono">${f}</span><span class="spacer"></span><button class="btn" data-open="${f}">Open</button></div>`).join('')
-      || '<p class="dim">No drawings saved yet.</p>';
-    const back = document.createElement('div');
-    back.className = 'modal-backdrop';
-    back.innerHTML = `<div class="modal card card-pad" style="width:min(520px,100%)">
-      <h3>Open a drawing</h3><div style="max-height:280px;overflow:auto;margin-top:10px">${list}</div>
-      <div class="actions"><button class="btn btn-ghost" data-x>Close</button></div></div>`;
-    back.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
-      const doc = VFS.readJSON(b.dataset.open, null);
-      if (doc) { strokes = doc.strokes || []; replay(); currentPath = b.dataset.open; UI.toast('Opened ' + b.dataset.open); }
-      back.remove();
-    });
-    back.querySelector('[data-x]').onclick = () => back.remove();
-    back.onclick = e => { if (e.target === back) back.remove(); };
-    document.body.appendChild(back);
+  async function rename(next) {
+    const clean = next.trim();
+    if (!clean || !path) return;
+    const target = `${DIR}/${clean}.yophpaint`;
+    if (target === path) return;
+    if (VFS.stat(target)) {
+      UI.toast('That name is taken.');
+      nameInput.value = path.split('/').pop().replace(/\.yophpaint$/, '');
+      return;
+    }
+    await VFS.rename(path, target);
+    path = target;
+    history.replaceState(null, '', '?doc=' + encodeURIComponent(path));
   }
 
-  document.addEventListener('keydown', e => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); strokes.pop(); replay(); }
-  });
+  async function start() {
+    document.getElementById('back').innerHTML = UI.icon('back');
+    document.getElementById('save').innerHTML = UI.icon('save') + 'Save';
+    document.getElementById('png').innerHTML = UI.icon('image');
+    document.querySelector('[data-tool="brush"]').innerHTML = UI.icon('brush');
+    document.querySelector('[data-tool="eraser"]').innerHTML = UI.icon('eraser');
+    document.querySelector('[data-tool="line"]').innerHTML = UI.icon('line');
+    document.querySelector('[data-tool="circle"]').innerHTML = UI.icon('circle');
+    document.querySelector('[data-tool="fill"]').innerHTML = UI.icon('fill');
+    document.getElementById('undo').innerHTML = UI.icon('undo');
+    document.getElementById('clear').innerHTML = UI.icon('trash');
 
-  UI.boot().then(() => {
-    UI.mountTopbar({
-      title: 'Paint',
-      sub: 'strokes, not pixels',
-      actions: `<button class="btn" id="p-open">Open</button><button class="btn" id="p-png">PNG</button><button class="btn btn-primary" id="p-save">Save</button>`,
-    });
-    document.getElementById('p-save').onclick = save;
-    document.getElementById('p-open').onclick = open;
-    document.getElementById('p-png').onclick = () => {
+    const params = new URLSearchParams(location.search);
+    let requested = params.get('doc');
+    if (!requested || !VFS.stat(requested)) {
+      const base = 'Untitled drawing';
+      let name = base;
+      let n = 2;
+      while (VFS.stat(`${DIR}/${name}.yophpaint`)) name = `${base} ${n++}`;
+      requested = `${DIR}/${name}.yophpaint`;
+      await VFS.write(requested, JSON.stringify({
+        app: 'yoph-paint', version: 1, width: 1200, height: 800, strokes: [], savedAt: new Date().toISOString(),
+      }));
+      history.replaceState(null, '', '?doc=' + encodeURIComponent(requested));
+    }
+
+    path = requested;
+    const doc = VFS.readJSON(path, null) || {};
+    strokes = doc.strokes || [];
+    if (doc.width && doc.height && (doc.width !== canvas.width || doc.height !== canvas.height)) {
+      canvas.width = doc.width;
+      canvas.height = doc.height;
+    }
+    nameInput.value = path.split('/').pop().replace(/\.yophpaint$/, '');
+    document.title = nameInput.value + ' — Yoph Suite';
+    replay();
+    dirty = false;
+
+    document.getElementById('save').onclick = () => save();
+    document.getElementById('png').onclick = () => {
       const a = document.createElement('a');
       a.href = canvas.toDataURL('image/png');
-      a.download = 'yoph-paint.png';
+      a.download = nameInput.value + '.png';
       a.click();
     };
-    replay();
-  });
+    nameInput.addEventListener('change', () => rename(nameInput.value));
+
+    document.addEventListener('keydown', e => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); strokes.pop(); replay(); mark(); }
+    });
+
+    window.addEventListener('beforeunload', e => {
+      if (dirty) { e.preventDefault(); e.returnValue = ''; }
+    });
+  }
+
+  UI.boot().then(start);
 })();

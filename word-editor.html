@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Document — Yoph Suite</title>
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="assets/site.css?v=29">
+</head>
+<body>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
+
+    <div class="page-head">
+      <a class="btn icon" href="word.html" title="All documents"></a>
+      <input class="input" id="title" placeholder="Untitled document" style="max-width:340px;font-weight:550">
+      <div class="grow"></div>
+      <div class="row" style="gap:4px">
+        <button class="btn icon" id="open" title="Open another document"></button>
+        <button class="btn icon" id="download" title="Download"></button>
+        <button class="btn icon" id="markdown" title="Download as Markdown"></button>
+        <button class="btn icon" id="print" title="Print"></button>
+        <button class="btn primary" id="save"></button>
+      </div>
+    </div>
+
+    <div class="editor-bar">
+      <button class="tool-btn" data-cmd="bold" title="Bold"><b>B</b></button>
+      <button class="tool-btn" data-cmd="italic" title="Italic"><i>I</i></button>
+      <button class="tool-btn" data-cmd="underline" title="Underline"><u>U</u></button>
+      <button class="tool-btn" data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+      <div class="divider"></div>
+      <button class="tool-btn" data-block="h1">H1</button>
+      <button class="tool-btn" data-block="h2">H2</button>
+      <button class="tool-btn" data-block="h3">H3</button>
+      <button class="tool-btn" data-block="p">Text</button>
+      <div class="divider"></div>
+      <button class="tool-btn" data-cmd="insertUnorderedList" title="Bulleted list">•</button>
+      <button class="tool-btn" data-cmd="insertOrderedList" title="Numbered list">1.</button>
+      <button class="tool-btn" data-block="blockquote" title="Quote">❝</button>
+      <div class="divider"></div>
+      <button class="tool-btn" id="link" title="Link">Link</button>
+      <button class="tool-btn" id="table" title="Table">Table</button>
+      <div class="divider"></div>
+      <button class="tool-btn" data-cmd="undo" title="Undo">↶</button>
+      <button class="tool-btn" data-cmd="redo" title="Redo">↷</button>
+    </div>
+
+    <div class="paper-wrap">
+      <div class="paper" id="paper" contenteditable="true" spellcheck="true" data-placeholder="Start writing…"></div>
+    </div>
+
+    <div class="status-bar">
+      <span id="stat-words">0 words</span>
+      <span id="stat-chars">0 characters</span>
+      <span id="stat-file" class="grow"></span>
+      <span id="stat-saved"></span>
+    </div>
+
+  </main>
+</div>
+
+<script src="assets/vfs.js?v=29"></script>
+<script src="assets/ui.js?v=29"></script>
+<script src="assets/app-word.js?v=29"></script>
+</body>
+</html>

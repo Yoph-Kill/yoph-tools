@@ -3,38 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>Files — Yoph Suite</title>
-<meta name="description" content="A file manager for a file system that lives in cookies. Browse, preview, edit, upload, download and inspect the raw chunks.">
-<link rel="stylesheet" href="assets/site.css?v=6">
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="assets/site.css?v=29">
 </head>
 <body>
-<div class="shell">
-  <aside class="rail"></aside>
-  <div class="main">
-    <div class="topbar"></div>
-    <div class="files-shell">
-      <div class="files-tree" id="tree"></div>
-      <div class="files-list">
-        <div class="files-head">
-          <div class="crumbs" id="crumbs"></div>
-          <span class="spacer"></span>
-          <input class="field" id="filter" placeholder="Filter…" style="width:150px;height:28px" aria-label="Filter files">
-        </div>
-        <table class="ftable">
-          <thead><tr><th style="width:52%">Name</th><th>Size</th><th>Modified</th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
-        <div class="cookie-view" id="cookies" hidden></div>
-      </div>
-      <div class="preview">
-        <div class="preview-head" id="phead"><span class="eyebrow">Preview</span><div class="dim" style="font-size:12px">Select a file</div></div>
-        <div class="preview-body" id="pbody"><p class="dim" style="font-size:12.5px">Everything in this list is stored in your cookies — the whole tree, gzipped and split across numbered chunks. Pick a file to read it, or use the buttons above to add, rename, download or delete.</p></div>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main wide">
+
+    <div class="page-head">
+      <h1>Files</h1>
+      <div class="grow"></div>
+      <div class="row" style="gap:4px">
+        <button class="btn icon" id="new-folder" title="New folder"></button>
+        <button class="btn icon" id="new-file" title="New file"></button>
+        <button class="btn icon" id="upload" title="Upload"></button>
       </div>
     </div>
-  </div>
+
+    <div class="files-bar">
+      <div class="crumbs" id="crumbs"></div>
+      <input class="input" id="filter" placeholder="Filter" style="width:180px">
+    </div>
+
+    <div class="files-split">
+      <div class="file-table" id="table"></div>
+      <div class="preview" id="preview"></div>
+    </div>
+
+    <input type="file" id="upload-input" hidden multiple>
+
+  </main>
 </div>
-<script src="assets/vfs.js?v=6"></script>
-<script src="assets/ui.js?v=6"></script>
-<script src="assets/app-files.js?v=6"></script>
+
+<script src="assets/vfs.js?v=29"></script>
+<script src="assets/ui.js?v=29"></script>
+<script src="assets/paint-render.js?v=29"></script>
+<script src="assets/app-files.js?v=29"></script>
 </body>
 </html>

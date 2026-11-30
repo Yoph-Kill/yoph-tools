@@ -3,31 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>Planner — Yoph Suite</title>
-<meta name="description" content="A three-column planner that saves to your cookie file system. Drag tasks between today, doing and done.">
-<link rel="stylesheet" href="assets/site.css?v=6">
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="assets/site.css?v=29">
 </head>
 <body>
-<div class="shell">
-  <aside class="rail"></aside>
-  <div class="main">
-    <div class="topbar"></div>
-    <div class="page">
-      <div class="row" style="margin-bottom:16px">
-        <div>
-          <span class="eyebrow">Planner</span>
-          <h2 style="margin-top:4px">What you are actually doing</h2>
-        </div>
-        <span class="spacer"></span>
-        <span class="chip" id="plan-count">0 tasks</span>
-      </div>
-      <div class="board" id="board"></div>
-      <p class="dim" style="font-size:12px;margin-top:14px">Stored in <span class="mono">/data/planner.json</span> · drag a card to move it · <span class="kbd">Ctrl</span> <span class="kbd">S</span> saves</p>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
+    <div class="page-head">
+      <h1>Planner</h1>
+      <div class="grow"></div>
+      <span class="chip" id="count"></span>
     </div>
-  </div>
+    <div class="board" id="board"></div>
+  </main>
 </div>
-<script src="assets/vfs.js?v=6"></script>
-<script src="assets/ui.js?v=6"></script>
-<script src="assets/app-planner.js?v=6"></script>
+
+<script src="assets/vfs.js?v=29"></script>
+<script src="assets/ui.js?v=29"></script>
+<script src="assets/app-planner.js?v=29"></script>
 </body>
 </html>

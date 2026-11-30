@@ -3,107 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Yoph Suite — tools for what you actually do</title>
-<meta name="description" content="Yoph Suite is a set of local-first tools: documents, planner, calendar, timeline, paint and an assistant. No account, no server, and every file stored in a cookie you can inspect.">
-<meta name="theme-color" content="#070a0e">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%233ddc97'/><text x='50' y='72' font-size='62' font-family='system-ui' font-weight='700' text-anchor='middle' fill='%2304231a'>Y</text></svg>">
-<link rel="stylesheet" href="assets/site.css?v=6">
+<meta name="theme-color" content="#ffffff">
+<title>Yoph Suite</title>
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="assets/site.css?v=29">
 </head>
 <body>
-<div class="shell">
-  <aside class="rail"></aside>
-  <div class="main">
-    <div class="topbar"></div>
-    <div class="page">
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
 
-      <section class="hero">
-        <div>
-          <span class="eyebrow">Yoph Suite · v2</span>
-          <h2>Tools for what you<br><em>actually</em> do.</h2>
-          <p>Write a document, plan a week, keep a calendar, draw something, ask a question. All of it runs in the tab you already have open, saves to your own machine, and never asks for an account.</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="word.html">Open Word</a>
-            <a class="btn" href="files.html">Open the file manager</a>
-            <a class="btn btn-ghost" href="help.html">How storage works →</a>
-          </div>
-        </div>
-        <div class="card hero-panel">
-          <div class="row"><span class="eyebrow">This browser</span><span class="spacer"></span><span class="chip" id="live-chip">live</span></div>
-          <div class="stat-line"><b id="stat-files">—</b> files in the cookie store</div>
-          <div class="stat-line"><b id="stat-bytes">—</b> of <span id="stat-limit">—</span> used</div>
-          <div class="stat-line"><b id="stat-chunks">—</b> cookies holding the whole tree</div>
-          <div class="storage-bar" style="margin-top:6px"><div class="storage-fill" id="hero-fill"></div></div>
-          <p class="dim" style="font-size:12px;margin-top:4px">Everything above is read from <span class="mono">document.cookie</span> — open the Files tab to see the raw chunks.</p>
-        </div>
-      </section>
+    <section class="hero">
+      <h1>Tools for what you<br><em>actually do.</em></h1>
+      <p>A document page, a plan, a calendar, a drawing, and an assistant that can edit them all. No account, nothing to install.</p>
+    </section>
 
-      <section style="margin:10px 0 26px">
-        <div class="row" style="margin-bottom:12px"><span class="eyebrow">The suite</span><span class="spacer"></span><a class="btn btn-ghost" href="files.html">All files →</a></div>
-        <div class="grid cols-3" id="tools"></div>
-      </section>
+    <div class="section-title">The suite</div>
+    <div class="tools" id="tools"></div>
 
-      <section class="grid cols-2" style="margin-bottom:26px">
-        <div class="card card-pad">
-          <span class="eyebrow">Where your files live</span>
-          <h2 style="margin:8px 0 10px">In a cookie. Really.</h2>
-          <p class="muted" style="font-size:13.5px">The file system on this site is a JSON tree, gzipped, base64-encoded and split across numbered cookies — <span class="mono">yfs0</span>, <span class="mono">yfs1</span>, <span class="mono">yfs2</span>… — because a single cookie cannot hold more than about 4&nbsp;KB. The file manager reads and writes those cookies directly, and can show you the chunks.</p>
-          <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap">
-            <span class="chip">no server</span><span class="chip">no account</span><span class="chip violet">no telemetry</span><span class="chip warn">clears with site data</span>
-          </div>
-        </div>
-        <div class="card card-pad">
-          <span class="eyebrow">The rules</span>
-          <h2 style="margin:8px 0 10px">Three promises</h2>
-          <div class="grid" style="gap:10px">
-            <div class="row"><span class="chip">1</span><div><b>Nothing leaves the tab.</b> <span class="muted">There is no backend to send it to.</span></div></div>
-            <div class="row"><span class="chip">2</span><div><b>Nothing is deleted for you.</b> <span class="muted">Files stay until you delete them, or clear site data.</span></div></div>
-            <div class="row"><span class="chip">3</span><div><b>Nothing is hidden.</b> <span class="muted">Every byte is in a cookie you can read in DevTools.</span></div></div>
-          </div>
-          <a class="btn" href="help.html" style="margin-top:14px">Read the storage notes</a>
-        </div>
-      </section>
+    <div class="section-title">Recent <span class="grow"></span><a class="btn sm ghost" href="files.html">All files</a></div>
+    <div class="doc-list" id="recent"></div>
 
-      <footer class="row" style="border-top:1px solid var(--line);padding-top:18px;margin-bottom:40px;color:var(--dim);font-size:12px">
-        <span>Yoph Suite · rebuilt from the Google Sites original</span>
-        <span class="spacer"></span>
-        <a href="files.html" class="muted">Files</a>
-        <a href="help.html" class="muted">Help</a>
-      </footer>
-    </div>
-  </div>
+  </main>
 </div>
-<script src="assets/vfs.js?v=6"></script>
-<script src="assets/ui.js?v=6"></script>
-<script>
-const TOOLS = [
-  ['word.html', 'word', 'Word', 'A document page with real formatting, tables and a word count. Saves as .yophdoc or Markdown.'],
-  ['planner.html', 'planner', 'Planner', 'Three columns, drag to move, keyboard to add. The plan lives in /data/planner.json.'],
-  ['calendar.html', 'calendar', 'Calendar', 'A month at a time, with events you can click into. No sync, no invites, no notifications.'],
-  ['timeline.html', 'timeline', 'Timeline', 'Your dates on a horizontal track. Useful for the year you keep meaning to summarise.'],
-  ['paint.html', 'paint', 'Paint', 'Brush, eraser, line, circle, fill. Saves stroke data as .yophpaint, exports a PNG.'],
-  ['ai.html', 'ai', 'Yoph AI', 'A local assistant that drafts documents, tasks and events straight into your files.'],
-  ['files.html', 'files', 'Files', 'The file manager: browse, preview, edit, upload, download, and inspect the cookies.'],
-  ['help.html', 'help', 'Help', 'What each tool does, the shortcuts, and the honest limits of cookie storage.'],
-];
 
-UI.boot().then(() => {
-  UI.mountTopbar({ title: 'Yoph Suite', sub: 'local-first tools, no account required' });
-  document.getElementById('tools').innerHTML = TOOLS.map(([href, ic, name, text]) => `
-    <a class="tool-card" href="${href}">
-      <div class="tool-icon">${UI.icon(ic)}</div>
-      <h3>${name}</h3>
-      <p>${text}</p>
-      <span class="go">Open →</span>
-    </a>`).join('');
-
-  const u = VFS.usage();
-  document.getElementById('stat-files').textContent = u.files;
-  document.getElementById('stat-bytes').textContent = UI.fmtBytes(u.bytes);
-  document.getElementById('stat-limit').textContent = UI.fmtBytes(u.limit);
-  document.getElementById('stat-chunks').textContent = u.chunks;
-  document.getElementById('hero-fill').style.width = Math.min(100, u.bytes / u.limit * 100) + '%';
-  document.getElementById('live-chip').textContent = VFS.available ? 'live' : 'blocked';
-});
-</script>
+<script src="assets/vfs.js?v=29"></script>
+<script src="assets/ui.js?v=29"></script>
+<script src="assets/ai.js?v=29"></script>
+<script src="assets/app-home.js?v=29"></script>
 </body>
 </html>

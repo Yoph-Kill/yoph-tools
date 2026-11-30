@@ -3,71 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>Word — Yoph Suite</title>
-<meta name="description" content="A document page with real formatting, tables and a live word count. Saves to your cookie file system as .yophdoc or Markdown.">
-<link rel="stylesheet" href="assets/site.css?v=6">
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="assets/site.css?v=29">
 </head>
 <body>
-<div class="shell">
-  <aside class="rail"></aside>
-  <div class="main">
-    <div class="topbar"></div>
-    <div class="word-shell">
-      <div class="word-toolbar" id="toolbar">
-        <input class="field" id="doc-title" value="Untitled Document" style="width:220px;height:30px" aria-label="Document title">
-        <span class="tb-group">
-          <button class="tb" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
-          <button class="tb" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
-          <button class="tb" data-cmd="underline" title="Underline"><u>U</u></button>
-          <button class="tb" data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
-        </span>
-        <span class="tb-group">
-          <button class="tb" data-block="p" title="Paragraph">P</button>
-          <button class="tb" data-block="h1" title="Heading 1">H1</button>
-          <button class="tb" data-block="h2" title="Heading 2">H2</button>
-          <button class="tb" data-block="h3" title="Heading 3">H3</button>
-        </span>
-        <span class="tb-group">
-          <button class="tb" data-cmd="insertUnorderedList" title="Bulleted list">•&nbsp;List</button>
-          <button class="tb" data-cmd="insertOrderedList" title="Numbered list">1.&nbsp;List</button>
-          <button class="tb" data-cmd="formatBlock" data-arg="blockquote" title="Quote">❝</button>
-        </span>
-        <span class="tb-group">
-          <button class="tb" data-action="link" title="Insert link">Link</button>
-          <button class="tb" data-action="table" title="Insert table">Table</button>
-          <button class="tb" data-action="hr" title="Divider">—</button>
-        </span>
-        <span class="tb-group">
-          <button class="tb" data-cmd="undo" title="Undo">↶</button>
-          <button class="tb" data-cmd="redo" title="Redo">↷</button>
-          <button class="tb" data-action="print" title="Print">Print</button>
-        </span>
-        <span class="spacer"></span>
-        <button class="btn" id="btn-open">Open</button>
-        <button class="btn btn-primary" id="btn-save">Save</button>
-      </div>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
 
-      <div class="word-desk">
-        <div class="paper" id="paper" contenteditable="true" spellcheck="true" data-placeholder="Start typing. Everything you write stays in this browser.">
-          <h1>Welcome to Yoph Word</h1>
-          <p>Click anywhere on the page and write. The document is saved to your cookie file system — no account, no upload, no autosave to somebody else's disk.</p>
-          <p><em>Happy writing.</em></p>
-        </div>
-      </div>
-
-      <div class="word-status">
-        <span id="stat-pages">Page 1 of 1</span>
-        <span id="stat-words">0 words</span>
-        <span id="stat-chars">0 characters</span>
-        <span class="spacer"></span>
-        <span id="stat-file">not saved yet</span>
-        <span id="stat-cookie">—</span>
+    <div class="page-head">
+      <h1>Documents</h1>
+      <div class="grow"></div>
+      <div class="row" style="gap:8px">
+        <input class="input" id="search" placeholder="Search documents" style="width:220px">
+        <button class="btn primary" id="new-doc"></button>
       </div>
     </div>
-  </div>
+
+    <div class="doc-list" id="docs"></div>
+
+  </main>
 </div>
-<script src="assets/vfs.js?v=6"></script>
-<script src="assets/ui.js?v=6"></script>
-<script src="assets/app-word.js?v=6"></script>
+
+<script src="assets/vfs.js?v=29"></script>
+<script src="assets/ui.js?v=29"></script>
+<script src="assets/app-word-hub.js?v=29"></script>
 </body>
 </html>

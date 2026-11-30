@@ -3,29 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>Yoph AI — Yoph Suite</title>
-<meta name="description" content="A local assistant that drafts documents, tasks and events straight into your cookie file system. No network, no model, no account.">
-<link rel="stylesheet" href="assets/site.css?v=6">
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="assets/site.css?v=29">
 </head>
 <body>
-<div class="shell">
-  <aside class="rail"></aside>
-  <div class="main">
-    <div class="topbar"></div>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main wide">
+
     <div class="chat">
-      <div class="chat-log" id="log"></div>
-      <div class="composer">
-        <div class="suggestions" id="suggestions"></div>
-        <div class="composer-inner">
-          <textarea class="field" id="input" rows="1" placeholder="Ask for a document, a task, an event, or a whole project…"></textarea>
-          <button class="btn btn-primary" id="send">Send</button>
+      <aside class="chat-list">
+        <div class="head">
+          <strong style="font-size:13px">Chats</strong>
+          <span class="grow"></span>
+          <button class="btn icon" id="new-chat" title="New chat"></button>
         </div>
-      </div>
+        <div id="chats"></div>
+      </aside>
+
+      <section style="min-width:0;display:flex;flex-direction:column;min-height:calc(100dvh - 90px)">
+        <div class="thread" id="thread" style="flex:1"></div>
+
+        <div class="composer">
+          <div class="suggestions" id="suggestions"></div>
+          <div class="box">
+            <textarea id="input" rows="1" placeholder="Ask for a document, a plan, or a change to a file…"></textarea>
+            <button class="btn primary icon" id="send" title="Send"></button>
+          </div>
+        </div>
+      </section>
     </div>
-  </div>
+
+  </main>
 </div>
-<script src="assets/vfs.js?v=6"></script>
-<script src="assets/ui.js?v=6"></script>
-<script src="assets/app-ai.js?v=6"></script>
+
+<script src="assets/vfs.js?v=29"></script>
+<script src="assets/ui.js?v=29"></script>
+<script src="assets/ai.js?v=29"></script>
+<script src="assets/app-ai.js?v=29"></script>
 </body>
 </html>

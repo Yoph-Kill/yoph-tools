@@ -2,36 +2,36 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>Calendar — Yoph Suite</title>
-<link rel="stylesheet" href="assets/site.css?v=6">
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="assets/site.css?v=29">
 </head>
 <body>
-<div class="shell">
-  <aside class="rail"></aside>
-  <div class="main">
-    <div class="topbar"></div>
-    <div class="page">
-      <div class="row" style="margin-bottom:14px">
-        <h2 id="month-label">—</h2>
-        <span class="spacer"></span>
-        <span class="chip" id="ev-count">0 events</span>
-      </div>
-      <div class="cal" id="cal"></div>
-      <div class="grid cols-2" style="margin-top:16px">
-        <div class="card card-pad">
-          <span class="eyebrow">Next up</span>
-          <div id="upcoming" style="margin-top:8px"></div>
-        </div>
-        <div class="card card-pad">
-          <span class="eyebrow">How this works</span>
-          <p class="muted" style="font-size:13px;margin-top:8px">Click any day to add an event. Click an event to remove it. Everything is written to <span class="mono">/data/calendar.json</span> in your cookies.</p>
-        </div>
-      </div>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
+
+    <div class="cal-head">
+      <button class="btn icon" id="prev" title="Previous month"></button>
+      <div class="month" id="month"></div>
+      <button class="btn icon" id="next" title="Next month"></button>
+      <button class="btn sm outline" id="today">Today</button>
+      <div class="grow"></div>
+      <span class="chip" id="count"></span>
     </div>
-  </div>
+
+    <div class="cal-grid" id="grid"></div>
+
+    <div class="section-title">Next up</div>
+    <div class="doc-list" id="upcoming"></div>
+
+  </main>
 </div>
-<script src="assets/vfs.js?v=6"></script>
-<script src="assets/ui.js?v=6"></script>
-<script src="assets/app-calendar.js?v=6"></script>
+
+<script src="assets/vfs.js?v=29"></script>
+<script src="assets/ui.js?v=29"></script>
+<script src="assets/app-calendar.js?v=29"></script>
 </body>
 </html>

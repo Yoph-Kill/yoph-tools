@@ -3,59 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>Help — Yoph Suite</title>
-<meta name="description" content="How each Yoph tool works, the keyboard shortcuts, and the honest limits of storing a file system in cookies.">
-<link rel="stylesheet" href="assets/site.css?v=6">
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="assets/site.css?v=29">
 </head>
 <body>
-<div class="shell">
-  <aside class="rail"></aside>
-  <div class="main">
-    <div class="topbar"></div>
-    <div class="page doc">
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
 
-      <span class="eyebrow">Documentation</span>
-      <h2 style="font-size:26px;margin:8px 0 6px">Understand the tools like never before.</h2>
-      <p style="max-width:60ch">Six tools, one file system, zero servers. This page is the manual: what each app does, the shortcuts worth learning, and what happens to your files when the cookies go away.</p>
+    <div class="page-head"><h1>Help</h1></div>
 
-      <h2>Start here</h2>
-      <ul>
-        <li><b>Files</b> is the file manager. Every tool writes into it, so it is the honest view of what you have.</li>
-        <li><b>Word</b> saves <code>.yophdoc</code> (JSON with the page HTML) or Markdown.</li>
-        <li><b>Planner</b>, <b>Calendar</b> and <b>Timeline</b> keep their state in <code>/data/*.json</code>.</li>
-        <li><b>Paint</b> stores strokes, not pixels, so drawings stay small enough to fit in a cookie.</li>
-        <li><b>Yoph AI</b> is a local assistant: it pattern-matches your request and writes the file. No network call.</li>
-      </ul>
+    <div class="stack" style="max-width:760px">
 
-      <h2>Where the files are kept</h2>
-      <p>A browser cookie tops out around 4 KB, so the suite does not use one cookie — it uses a numbered set. The whole tree is serialised to JSON, gzipped with <code>CompressionStream</code>, base64-encoded, then sliced into 3.3 KB chunks named <code>yfs0</code>, <code>yfs1</code>, <code>yfs2</code>… with <code>yfsn</code> holding the chunk count. On load the chunks are joined, decoded and parsed. The Files tab shows the raw cookies and the live byte count.</p>
-      <p>Because of that, the practical ceiling is roughly 150 KB of compressed data — thousands of text files, or a few hundred documents. Bitmap images do not belong in there; Paint saves vector strokes and exports PNGs to your downloads folder instead.</p>
+      <section class="card">
+        <h2>Getting around</h2>
+        <p class="muted small" style="margin-top:8px">
+          The rail on the left is the whole suite. Word and Paint open a list of your files first — pick one, or start a new one.
+          Planner, Calendar and Timeline are single pages: what you see is the whole thing.
+        </p>
+      </section>
 
-      <h2>Shortcuts</h2>
-      <div class="grid cols-2" style="gap:10px;margin-bottom:8px">
-        <div class="card card-pad"><div class="row"><span class="kbd">Ctrl</span><span class="kbd">S</span><span class="spacer"></span><span class="muted">Save in Word, Paint, Planner</span></div></div>
-        <div class="card card-pad"><div class="row"><span class="kbd">Ctrl</span><span class="kbd">B</span><span class="spacer"></span><span class="muted">Bold selection</span></div></div>
-        <div class="card card-pad"><div class="row"><span class="kbd">Ctrl</span><span class="kbd">I</span><span class="spacer"></span><span class="muted">Italic selection</span></div></div>
-        <div class="card card-pad"><div class="row"><span class="kbd">Ctrl</span><span class="kbd">P</span><span class="spacer"></span><span class="muted">Print the document</span></div></div>
-        <div class="card card-pad"><div class="row"><span class="kbd">Esc</span><span class="spacer"></span><span class="muted">Close a dialog</span></div></div>
-        <div class="card card-pad"><div class="row"><span class="kbd">Enter</span><span class="spacer"></span><span class="muted">Add a task, send a message</span></div></div>
-      </div>
+      <section class="card">
+        <h2>Yoph AI</h2>
+        <p class="muted small" style="margin-top:8px">
+          Ask for something in plain language. The assistant can read your files, write new ones, rename and delete them,
+          and it reports back what it touched. Every conversation is kept in the sidebar so you can pick up where you left off.
+        </p>
+        <p class="muted small" style="margin-top:10px">
+          It runs on Gemini and needs a Google AI Studio key. Add it once — Settings, or the connect box on the AI page.
+          The key stays in this browser.
+        </p>
+        <p class="muted small" style="margin-top:10px">
+          Settings also has a file access switch: <strong>Off</strong> for chat only, <strong>Read</strong> so it can look but not change anything,
+          <strong>Read and write</strong> for the full set of tools.
+        </p>
+      </section>
 
-      <h2>Frequently asked</h2>
-      <details class="faq" open><summary>What happens if I clear my cookies?</summary><p>Your files go with them. There is no copy anywhere else — that is the trade for having no account. Use the download button in Files before clearing site data.</p></details>
-      <details class="faq"><summary>Does any of this talk to a server?</summary><p>No. The pages are static files; the assistant is a script. The only network requests are the page loads themselves.</p></details>
-      <details class="faq"><summary>Can I use it on another device?</summary><p>Only by exporting. Files download as plain text or JSON, so you can carry them over and upload them again.</p></details>
-      <details class="faq"><summary>Why do my drawings look like JSON?</summary><p>Because that is what a <code>.yophpaint</code> file is: a list of strokes. It keeps the file small enough to live in a cookie and lets the canvas re-render at any size.</p></details>
-      <details class="faq"><summary>Is there a dark mode?</summary><p>This is it. The document paper stays light on purpose — a page you write on should look like paper.</p></details>
-      <details class="faq"><summary>What is the reset button for?</summary><p>Files → Reset restores the original seed tree (this site's own source files). Anything you added is discarded, so it asks first.</p></details>
+      <section class="card">
+        <h2>Shortcuts</h2>
+        <div class="stack" style="gap:8px;margin-top:10px">
+          <div class="row small"><span class="chip">Ctrl S</span><span class="muted">Save the document or drawing</span></div>
+          <div class="row small"><span class="chip">Ctrl B / I / U</span><span class="muted">Bold, italic, underline in Word</span></div>
+          <div class="row small"><span class="chip">Ctrl P</span><span class="muted">Print the document</span></div>
+          <div class="row small"><span class="chip">Ctrl Z</span><span class="muted">Undo the last stroke in Paint</span></div>
+          <div class="row small"><span class="chip">Enter</span><span class="muted">Send a message to Yoph AI</span></div>
+          <div class="row small"><span class="chip">Esc</span><span class="muted">Close a dialog</span></div>
+        </div>
+      </section>
 
-      <h2>Credits</h2>
-      <p>Rebuilt from the original Google Sites version of Yoph Suite. Same tools, same privacy position, a better surface. The whole site — including this page — is stored in your cookies the first time you open it, which you can verify in <a href="files.html" class="muted">Files</a>.</p>
+      <section class="card">
+        <h2>Where your work lives</h2>
+        <p class="muted small" style="margin-top:8px">
+          Everything you make stays in this browser, on this device. Nothing is uploaded, and there is no account to sign in to.
+          That also means clearing this site's data in your browser settings deletes your files, and another browser or another
+          computer will start empty. Download anything you would be sorry to lose.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>File types</h2>
+        <div class="stack" style="gap:6px;margin-top:10px">
+          <div class="row small"><span class="chip accent">.yophdoc</span><span class="muted">A Word document. Opens in the editor.</span></div>
+          <div class="row small"><span class="chip accent">.md</span><span class="muted">Markdown. Also opens in the editor.</span></div>
+          <div class="row small"><span class="chip accent">.yophpaint</span><span class="muted">A drawing, stored as strokes.</span></div>
+          <div class="row small"><span class="chip accent">.json</span><span class="muted">Planner, calendar and timeline data.</span></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Starting over</h2>
+        <p class="muted small" style="margin-top:8px">
+          Settings has a reset that puts the sample files back and removes everything you made. It asks first.
+        </p>
+      </section>
+
     </div>
-  </div>
+
+  </main>
 </div>
-<script src="assets/vfs.js?v=6"></script>
-<script src="assets/ui.js?v=6"></script>
-<script>UI.boot().then(() => UI.mountTopbar({ title: 'Help', sub: 'documentation, shortcuts and the limits of cookies' }));</script>
+
+<script src="assets/vfs.js?v=29"></script>
+<script src="assets/ui.js?v=29"></script>
+<script>UI.boot();</script>
 </body>
 </html>

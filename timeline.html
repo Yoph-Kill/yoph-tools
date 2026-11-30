@@ -3,35 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
 <title>Timeline — Yoph Suite</title>
-<meta name="description" content="Put your dates on a horizontal track. Stored locally in your cookie file system.">
-<link rel="stylesheet" href="assets/site.css?v=6">
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="stylesheet" href="assets/site.css?v=29">
 </head>
 <body>
-<div class="shell">
-  <aside class="rail"></aside>
-  <div class="main">
-    <div class="topbar"></div>
-    <div class="page">
-      <div class="row" style="margin-bottom:14px">
-        <div><span class="eyebrow">Timeline</span><h2 style="margin-top:4px">Everything, in order</h2></div>
-        <span class="spacer"></span>
-        <span class="chip" id="tl-count">0 points</span>
-      </div>
-      <form class="card card-pad row" id="add-form" style="margin-bottom:16px;flex-wrap:wrap">
-        <input class="field" type="date" id="tl-date" style="width:170px" required>
-        <input class="field" id="tl-title" placeholder="What happened?" style="flex:1;min-width:220px" required>
-        <button class="btn btn-primary" type="submit">Add to timeline</button>
-      </form>
-      <div class="card" style="padding:18px 18px 8px">
-        <div class="track-wrap"><div class="track" id="track"></div></div>
-      </div>
-      <p class="dim" style="font-size:12px;margin-top:12px">Click a card to remove it · stored in <span class="mono">/data/timeline.json</span></p>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
+
+    <div class="page-head">
+      <h1>Timeline</h1>
+      <div class="grow"></div>
+      <span class="chip" id="count"></span>
     </div>
-  </div>
+
+    <form class="row wrap" id="add" style="gap:8px;margin-bottom:16px">
+      <input class="input" type="date" id="date" style="width:180px">
+      <input class="input" id="title" placeholder="What happened?" style="flex:1;min-width:200px">
+      <button class="btn primary" type="submit">Add</button>
+    </form>
+
+    <div class="track-wrap">
+      <div class="track" id="track"></div>
+    </div>
+
+  </main>
 </div>
-<script src="assets/vfs.js?v=6"></script>
-<script src="assets/ui.js?v=6"></script>
-<script src="assets/app-timeline.js?v=6"></script>
+
+<script src="assets/vfs.js?v=29"></script>
+<script src="assets/ui.js?v=29"></script>
+<script src="assets/app-timeline.js?v=29"></script>
 </body>
 </html>

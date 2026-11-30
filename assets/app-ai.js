@@ -1,183 +1,231 @@
-/* Yoph AI — a local, rule-based assistant. No network, no model, no account.
- * It reads the sentence, decides what kind of thing you want, and writes the
- * file itself. Everything it claims to do, it does in the cookie VFS. */
+/* Yoph AI: chat list, thread, composer, tool activity. */
 (() => {
-  const log = document.getElementById('log');
+  const thread = document.getElementById('thread');
+  const chatsHost = document.getElementById('chats');
   const input = document.getElementById('input');
+  const sendBtn = document.getElementById('send');
   const suggestions = document.getElementById('suggestions');
 
-  const PLANNER = '/data/planner.json';
-  const CALENDAR = '/data/calendar.json';
-  const TIMELINE = '/data/timeline.json';
-
-  const uid = () => Math.random().toString(36).slice(2, 9);
-  const slug = s => (s || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'untitled';
-  const titleCase = s => s.replace(/\b\w/g, c => c.toUpperCase());
-  const todayISO = () => new Date().toISOString().slice(0, 10);
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-  function say(who, text) {
-    const el = document.createElement('div');
-    el.className = 'msg' + (who === 'me' ? ' me' : '');
-    el.innerHTML = `<span class="who">${who === 'me' ? 'You' : 'Yoph AI'}</span><div class="bubble">${text}</div>`;
-    log.appendChild(el);
-    log.scrollTop = log.scrollHeight;
-  }
-
-  function parseDate(text) {
-    const iso = text.match(/(\d{4}-\d{2}-\d{2})/);
-    if (iso) return iso[1];
-    const dm = text.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
-    if (dm) {
-      const year = dm[3] ? (dm[3].length === 2 ? '20' + dm[3] : dm[3]) : String(new Date().getFullYear());
-      return `${year}-${dm[1].padStart(2, '0')}-${dm[2].padStart(2, '0')}`;
-    }
-    const rel = text.match(/\b(today|tomorrow|next week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i);
-    if (rel) {
-      const d = new Date();
-      const word = rel[1].toLowerCase();
-      if (word === 'tomorrow') d.setDate(d.getDate() + 1);
-      else if (word === 'next week') d.setDate(d.getDate() + 7);
-      else {
-        const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-        const idx = days.indexOf(word);
-        if (idx > -1) d.setDate(d.getDate() + ((idx - d.getDay() + 7) % 7 || 7));
-      }
-      return d.toISOString().slice(0, 10);
-    }
-    return todayISO();
-  }
-
-  function draftDoc(topic) {
-    const t = titleCase(topic);
-    return `<h1>${t}</h1>
-<p>This document was started by Yoph AI. It is a skeleton, not a finished piece — the assistant can open the file, but the thinking is still yours.</p>
-<h2>What this is about</h2>
-<p>${t} in one paragraph. Replace this with the sentence you would say out loud if somebody asked.</p>
-<h2>Three points</h2>
-<ul><li>The thing that is definitely true.</li><li>The thing that is probably true.</li><li>The thing you are avoiding.</li></ul>
-<h2>Next</h2>
-<p>Decide what happens next, then put it in the planner.</p>`;
-  }
-
-  async function handle(raw) {
-    const text = raw.trim();
-    const lower = text.toLowerCase();
-
-    if (/^(hi|hey|hello|yo)\b/.test(lower)) {
-      return 'Hello. I can draft a document, add a task, put something on the calendar or the timeline, or set up a whole project. Try “create a project called launch week”.';
-    }
-    if (/\b(help|what can you do|capabilit)/.test(lower)) {
-      return 'I write files, not essays. Things that work:<br>• <b>write a document about the pricing page</b><br>• <b>add a task to review the draft</b><br>• <b>add an event on 2026-04-12 called launch</b><br>• <b>put a timeline point today: first draft</b><br>• <b>create a project called spring cleanup</b><br>• <b>what files do I have</b>';
-    }
-    if (/\b(what files|list files|my files|show files)\b/.test(lower)) {
-      const files = VFS.files();
-      if (!files.length) return 'The store is empty, which should be impossible — the site seeds itself. Try Files → Reset.';
-      return 'You have <b>' + files.length + '</b> files:<br>' + files.slice(0, 12).map(f => '<span class="mono">' + esc(f) + '</span>').join('<br>') +
-        (files.length > 12 ? '<br>…and ' + (files.length - 12) + ' more in Files.' : '');
-    }
-    if (/\b(project)\b/.test(lower)) {
-      const name = (text.match(/project (?:called|named)?\s*["“]?([^"”]+?)["”]?$/i) || [])[1] || 'untitled project';
-      const dir = '/projects/' + slug(name);
-      const readme = `# ${titleCase(name)}\n\nStarted by Yoph AI on ${todayISO()}.\n\n## Why\n\n## What done looks like\n\n## Next action\n`;
-      await VFS.mkdir(dir);
-      await VFS.write(dir + '/README.md', readme);
-
-      const planner = VFS.readJSON(PLANNER, { tasks: [] });
-      planner.tasks = planner.tasks || [];
-      planner.tasks.push({ id: uid(), title: 'Plan: ' + name, status: 'today', priority: 'high', created: Date.now() });
-      await VFS.writeJSON(PLANNER, planner);
-
-      const calendar = VFS.readJSON(CALENDAR, { events: [] });
-      const due = new Date(); due.setDate(due.getDate() + 7);
-      calendar.events = calendar.events || [];
-      calendar.events.push({ id: uid(), date: due.toISOString().slice(0, 10), title: name + ' — first review' });
-      await VFS.writeJSON(CALENDAR, calendar);
-
-      const timeline = VFS.readJSON(TIMELINE, { events: [] });
-      timeline.events = timeline.events || [];
-      timeline.events.push({ id: uid(), date: todayISO(), title: 'Started: ' + name });
-      await VFS.writeJSON(TIMELINE, timeline);
-
-      UI.renderMeter();
-      return `Set up <b>${esc(name)}</b>:<br>• <span class="mono">${dir}/README.md</span><br>• a task in the planner<br>• a review on the calendar, one week out<br>• a point on the timeline for today`;
-    }
-    if (/\b(document|doc|write|draft|essay|page)\b/.test(lower)) {
-      const topic = (text.match(/(?:about|on|for)\s+(.+)$/i) || [])[1] || text.replace(/^(write|draft|create|make)\s+(a\s+)?(document|doc|page|essay)\s*/i, '') || 'untitled';
-      const clean = topic.replace(/[.?!]+$/, '');
-      const path = '/documents/' + slug(clean) + '.yophdoc';
-      const payload = { app: 'yoph-word', version: 1, title: titleCase(clean), html: draftDoc(clean), savedAt: new Date().toISOString() };
-      await VFS.write(path, JSON.stringify(payload, null, 2));
-      UI.renderMeter();
-      return `Drafted <b>${esc(titleCase(clean))}</b> and saved it to <span class="mono">${path}</span>. It is a skeleton with a title, an argument and three points — open it in Word and make it true.`;
-    }
-    if (/\b(task|todo|to-do|remind)\b/.test(lower)) {
-      const what = (text.match(/(?:task|todo|to-do)\s*(?:to|:)?\s*(.+)$/i) || [])[1] || text;
-      const planner = VFS.readJSON(PLANNER, { tasks: [] });
-      planner.tasks = planner.tasks || [];
-      planner.tasks.push({ id: uid(), title: what.replace(/^(to|:)\s*/i, ''), status: 'today', priority: 'normal', created: Date.now() });
-      await VFS.writeJSON(PLANNER, planner);
-      UI.renderMeter();
-      return `Added to the planner: <b>${esc(what)}</b>. It is in <i>Today</i> — drag it across when it starts.`;
-    }
-    if (/\b(event|meeting|schedule|calendar|appointment)\b/.test(lower)) {
-      const date = parseDate(lower);
-      const title = (text.match(/(?:called|titled|about|for)\s+(.+)$/i) || [])[1] || text;
-      const calendar = VFS.readJSON(CALENDAR, { events: [] });
-      calendar.events = calendar.events || [];
-      calendar.events.push({ id: uid(), date, title: title.replace(/[.?!]+$/, '') });
-      await VFS.writeJSON(CALENDAR, calendar);
-      UI.renderMeter();
-      return `Put <b>${esc(title)}</b> on <span class="mono">${date}</span>. No invite, no notification — it is just on your calendar, which is the point.`;
-    }
-    if (/\b(timeline|milestone|history)\b/.test(lower)) {
-      const date = parseDate(lower);
-      const title = (text.match(/:\s*(.+)$/) || text.match(/(?:called|titled)\s+(.+)$/i) || [])[1] || text;
-      const timeline = VFS.readJSON(TIMELINE, { events: [] });
-      timeline.events = timeline.events || [];
-      timeline.events.push({ id: uid(), date, title: title.replace(/[.?!]+$/, '') });
-      await VFS.writeJSON(TIMELINE, timeline);
-      UI.renderMeter();
-      return `Added a timeline point on <span class="mono">${date}</span>: <b>${esc(title)}</b>.`;
-    }
-    if (/\b(delete|remove|clear|wipe)\b/.test(lower)) {
-      return 'I do not delete things — that is a job for the file manager, where you can see exactly what you are removing. Open <a href="files.html" style="color:var(--accent)">Files</a>.';
-    }
-
-    return 'I did not recognise that as a request for a file. I am a local script, not a model: I match a few patterns and write the result.<br><br>Try <b>write a document about …</b>, <b>add a task …</b>, <b>add an event on 2026-04-12 …</b>, <b>put a timeline point today: …</b>, or <b>create a project called …</b>.';
-  }
-
-  async function send(text) {
-    const value = (text || input.value).trim();
-    if (!value) return;
-    say('me', esc(value));
-    input.value = '';
-    input.style.height = 'auto';
-    const reply = await handle(value);
-    setTimeout(() => say('ai', reply), 180);
-  }
-
-  document.getElementById('send').onclick = () => send();
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
-  });
-  input.addEventListener('input', () => {
-    input.style.height = 'auto';
-    input.style.height = Math.min(160, input.scrollHeight) + 'px';
-  });
-
   const SUGGESTIONS = [
-    'Write a document about the pricing page',
-    'Add a task to review the draft',
-    'Create a project called launch week',
+    'Write a one-page project brief for a redesign',
+    'Add three tasks to the planner',
+    'Summarise my documents into a single page',
     'What files do I have?',
   ];
 
-  UI.boot().then(() => {
-    UI.mountTopbar({ title: 'Yoph AI', sub: 'local rules, local files, no network' });
-    suggestions.innerHTML = SUGGESTIONS.map(s => `<button class="btn btn-ghost" data-s="${esc(s)}">${esc(s)}</button>`).join('');
-    suggestions.querySelectorAll('[data-s]').forEach(b => b.onclick = () => send(b.dataset.s));
-    say('ai', 'I am the local version of Yoph AI. I do not call a model — I read your sentence, decide whether it is a document, a task, an event, a timeline point or a project, and write the file myself.<br><br>Everything I make shows up in <a href="files.html" style="color:var(--accent)">Files</a>, because it all lives in the same cookie.');
+  let chat = null;
+  let busy = false;
+
+  /* rendering ------------------------------------------------------------ */
+  function inline(text) {
+    return UI.esc(text)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  }
+
+  function toolLabel(step) {
+    const names = {
+      list_files: 'looked at', read_file: 'read', write_file: 'wrote',
+      create_folder: 'created', rename_file: 'moved', delete_file: 'deleted',
+    };
+    const target = step.args.path || step.args.new_path || '';
+    return (names[step.name] || step.name) + ' ' + target;
+  }
+
+  function bubbleHTML(message) {
+    if (message.role === 'user') return `<div class="bubble user">${UI.esc(message.text)}</div>`;
+    if (message.role === 'tool') {
+      return `<div class="tool-line">${UI.icon('check', 14)}<span>${UI.esc(toolLabel(message))}</span></div>`;
+    }
+    if (message.role === 'error') return `<div class="bubble err">${UI.esc(message.text)}</div>`;
+    return `<div class="bubble bot">${inline(message.text)}</div>`;
+  }
+
+  function renderThread() {
+    if (!chat) return;
+    const parts = [];
+
+    if (AI.needsKey()) {
+      parts.push(`<div class="card" style="max-width:520px">
+        <h2 style="font-size:15px">Connect Yoph AI</h2>
+        <p class="muted small" style="margin:8px 0 14px">The assistant runs on Gemini. Add a Google AI Studio key once and it stays in this browser.</p>
+        <div class="row" style="gap:8px">
+          <input class="input" id="key-inline" type="password" placeholder="Paste your API key" autocomplete="off">
+          <button class="btn primary" id="key-save">Connect</button>
+        </div>
+        <p class="hint" style="margin-top:10px">You can change the key, model and file access later in Settings.</p>
+      </div>`);
+    }
+
+    if (!chat.messages.length && !AI.needsKey()) {
+      parts.push(`<div class="empty" style="border:0;padding:36px 10px">
+        ${UI.icon('sparkle')}
+        <div>Ask for something. I can read your files, write new ones, and change what is already there.</div>
+      </div>`);
+    }
+
+    parts.push(chat.messages.map(bubbleHTML).join(''));
+
+    if (busy) {
+      parts.push(`<div class="tool-line"><span class="muted">working…</span></div>`);
+    }
+
+    thread.innerHTML = parts.join('');
+    suggestions.hidden = chat.messages.length > 0;
+
+    const keySave = document.getElementById('key-save');
+    if (keySave) {
+      const keyInput = document.getElementById('key-inline');
+      const connect = () => {
+        const value = keyInput.value.trim();
+        if (!value) return UI.toast('Paste a key first.');
+        UI.saveAIConfig({ key: value });
+        UI.toast('Key saved');
+        renderThread();
+        renderChats();
+      };
+      keySave.addEventListener('click', connect);
+      keyInput.addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+    }
+  }
+
+  function renderChats() {
+    const list = AI.list();
+    const head = `<button class="chat-item${chat && !list.find(c => c.id === chat.id) ? ' on' : ''}" data-id="__new" style="display:none"></button>`;
+    chatsHost.innerHTML = head + (list.length ? list.map(item => `
+      <div class="chat-item${chat && item.id === chat.id ? ' on' : ''}" data-id="${item.id}">
+        <span class="t">${UI.esc(item.title)}</span>
+        <button class="x" data-del="${item.id}" title="Delete chat">${UI.icon('close', 14)}</button>
+      </div>`).join('') : `<div class="muted small" style="padding:8px 10px">No chats yet.</div>`);
+
+    chatsHost.querySelectorAll('[data-id]').forEach(el => {
+      el.addEventListener('click', e => {
+        if (e.target.closest('[data-del]')) return;
+        open(el.dataset.id);
+      });
+    });
+
+    chatsHost.querySelectorAll('[data-del]').forEach(btn => {
+      btn.addEventListener('click', async e => {
+        e.stopPropagation();
+        const id = btn.dataset.del;
+        const ok = await UI.dialog({ title: 'Delete this chat?', body: 'The conversation is removed. Files it made stay.', confirm: 'Delete', danger: true });
+        if (!ok) return;
+        AI.remove(id);
+        if (chat && chat.id === id) {
+          chat = AI.list()[0] ? AI.load(AI.list()[0].id) : AI.create();
+        }
+        renderChats();
+        renderThread();
+      });
+    });
+  }
+
+  /* chat lifecycle ------------------------------------------------------- */
+  function open(id) {
+    const loaded = AI.load(id);
+    if (!loaded) return;
+    chat = loaded;
+    if (!chat.contents) chat.contents = rebuildContents(chat);
+    history.replaceState(null, '', '?chat=' + encodeURIComponent(chat.id));
+    renderChats();
+    renderThread();
     input.focus();
+  }
+
+  function rebuildContents(target) {
+    const contents = [];
+    for (const m of target.messages || []) {
+      if (m.role === 'user') contents.push({ role: 'user', parts: [{ text: m.text }] });
+      if (m.role === 'model') contents.push({ role: 'model', parts: [{ text: m.text }] });
+    }
+    return contents;
+  }
+
+  function newChat() {
+    chat = { id: null, title: 'New chat', messages: [], contents: [] };
+    history.replaceState(null, '', location.pathname);
+    renderChats();
+    renderThread();
+    input.focus();
+  }
+
+  /* sending -------------------------------------------------------------- */
+  async function submit(text) {
+    if (busy) return;
+    const message = (text || input.value).trim();
+    if (!message) return;
+    if (AI.needsKey()) return UI.toast('Add a key first.');
+
+    input.value = '';
+    autoGrow();
+    if (!chat.id) {
+      const created = AI.create();
+      chat.id = created.id;
+      history.replaceState(null, '', '?chat=' + encodeURIComponent(chat.id));
+    }
+    chat.messages.push({ role: 'user', text: message });
+    chat.contents.push({ role: 'user', parts: [{ text: message }] });
+    busy = true;
+    renderThread();
+    renderChats();
+    sendBtn.disabled = true;
+
+    try {
+      const { reply, contents } = await AI.send({
+        contents: chat.contents,
+        onEvent: event => {
+          chat.messages.push({ role: 'tool', name: event.name, args: event.args, result: event.result });
+          renderThread();
+        },
+      });
+      chat.contents = contents;
+      chat.messages.push({ role: 'model', text: reply });
+    } catch (err) {
+      chat.messages.push({ role: 'error', text: err.message });
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+      AI.save(chat);
+      renderThread();
+      renderChats();
+    }
+  }
+
+  function autoGrow() {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 180) + 'px';
+  }
+
+  /* start ---------------------------------------------------------------- */
+  UI.boot().then(() => {
+    sendBtn.innerHTML = UI.icon('send');
+    document.getElementById('new-chat').innerHTML = UI.icon('plus');
+
+    const params = new URLSearchParams(location.search);
+    const wanted = params.get('chat');
+    if (wanted && AI.load(wanted)) open(wanted);
+    else {
+      const first = AI.list()[0];
+      if (first) open(first.id);
+      else newChat();
+    }
+
+    document.getElementById('new-chat').addEventListener('click', newChat);
+
+    suggestions.innerHTML = SUGGESTIONS.map(s => `<button class="suggestion">${UI.esc(s)}</button>`).join('');
+    suggestions.querySelectorAll('.suggestion').forEach(btn => {
+      btn.addEventListener('click', () => submit(btn.textContent));
+    });
+
+    sendBtn.addEventListener('click', () => submit());
+    input.addEventListener('input', autoGrow);
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+    });
+
+    document.addEventListener('ai-config', renderThread);
+    document.addEventListener('vfs-ready', () => { if (chat) renderThread(); });
   });
 })();
