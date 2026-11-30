@@ -192,8 +192,13 @@ How to work:
               body: JSON.stringify(body),
               signal: stop.signal,
             });
-        const data = await res.json().catch(() => ({}));
-        const error = data && data.error;
+        const data = await res.json().catch(() => null);
+        if (data === null) {
+          throw new Error(cfg.proxy
+            ? 'The assistant service did not answer properly. Try again, or add your own key in Settings.'
+            : `Request failed (${res.status}).`);
+        }
+        const error = data.error;
         if (res.ok && !error) return data;
         const status = (error && error.code) || res.status;
         if (status === 401 || status === 403) {
