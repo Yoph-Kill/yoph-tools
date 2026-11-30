@@ -33,6 +33,8 @@ No build step, no dependencies, no backend.
 
 The key is entered in Settings and kept in `localStorage`, one per browser. `assets/ui.js` also has `AI_BUILTIN_KEY` for a key compiled into the page, which makes the assistant work on first visit — but it ships empty, because this repository is public. GitHub's push protection refuses to accept a key in a commit, and Google switches off keys it finds in public repositories, so a published key dies within the hour. Keep the constant empty and let people paste their own.
 
+For a copy that asks nobody for a key, use `proxy/gemini-proxy.gs`: a small Apps Script web app that holds the key on Google's side and forwards `{model, body}` to Gemini. Deploy it, put the `/exec` URL in `AI_PROXY` (also in `assets/ui.js`), and the page talks to that instead. See `proxy/README.md`.
+
 Model defaults to `gemini-3.5-flash-lite`; Settings → List shows what your key can reach.
 
 ## Files and where they go

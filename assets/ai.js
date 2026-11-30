@@ -98,9 +98,9 @@ How to work:
   function config() { return UI.aiConfig(); }
   function ready() {
     const cfg = config();
-    return Boolean(cfg.key) && cfg.access !== 'off';
+    return Boolean(cfg.key || cfg.proxy) && cfg.access !== 'off';
   }
-  function needsKey() { return !config().key; }
+  function needsKey() { return !config().key && !config().proxy; }
 
   function declarations(access) {
     const names = access === 'read' ? READ_TOOLS : access === 'write' ? READ_TOOLS.concat(WRITE_TOOLS) : [];
@@ -177,22 +177,33 @@ How to work:
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), REQUEST_TIMEOUT_MS);
       try {
-        const res = await fetch(`${ENDPOINT}/${model}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
-          body: JSON.stringify(body),
-          signal: stop.signal,
-        });
+        /* The proxy is a plain POST on purpose: text/plain needs no CORS
+         * preflight, which Apps Script cannot answer. */
+        const res = cfg.proxy
+          ? await fetch(cfg.proxy, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({ model, body }),
+              signal: stop.signal,
+            })
+          : await fetch(`${ENDPOINT}/${model}:generateContent`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+              body: JSON.stringify(body),
+              signal: stop.signal,
+            });
         const data = await res.json().catch(() => ({}));
-        if (res.ok) return data;
-        if (res.status === 401 || res.status === 403) {
+        const error = data && data.error;
+        if (res.ok && !error) return data;
+        const status = (error && error.code) || res.status;
+        if (status === 401 || status === 403) {
           throw new Error(cfg.key === UI.aiBuiltinKey()
             ? 'The key built into this page is no longer valid. Add your own in Settings.'
             : 'That key was rejected. Check it in Settings.');
         }
-        const message = (data && data.error && data.error.message) || `Request failed (${res.status})`;
+        const message = (error && error.message) || `Request failed (${status})`;
         lastError = new Error(message);
-        if (!retryable(res.status, message)) break;
+        if (!retryable(status, message)) break;
       } catch (err) {
         lastError = new Error(err.name === 'AbortError' ? `${model} did not answer in time.` : err.message);
         if (err.name !== 'AbortError') break;

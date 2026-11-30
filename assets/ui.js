@@ -79,6 +79,9 @@ const UI = (() => {
   /* Optional shipped key, so the assistant works on first visit. Leave it empty
    * for a key in Settings: Google disables any key it finds in a public repo. */
   const AI_BUILTIN_KEY = '';
+  /* Web app URL from proxy/gemini-proxy.gs. When set, the assistant talks to it
+   * instead of Google and visitors need no key at all. */
+  const AI_PROXY = '';
   const AI_DEFAULTS = { key: '', model: 'gemini-3.5-flash-lite', access: 'write' };
   function aiConfig() {
     let cfg;
@@ -87,6 +90,7 @@ const UI = (() => {
     if (!['off', 'read', 'write'].includes(cfg.access)) cfg.access = AI_DEFAULTS.access;
     if (!cfg.key) cfg.key = AI_BUILTIN_KEY;
     if (!cfg.model) cfg.model = AI_DEFAULTS.model;
+    cfg.proxy = AI_PROXY;
     return cfg;
   }
   function saveAIConfig(patch) {
