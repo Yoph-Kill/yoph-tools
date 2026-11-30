@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <title>Timeline — Yoph Suite</title>
-<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=40">
+<link rel="stylesheet" href="assets/site.css?v=41">
 </head>
 <body>
 <div class="app">
@@ -35,8 +35,8 @@
   </main>
 </div>
 
-<script src="assets/vfs.js?v=40"></script>
-<script src="assets/ui.js?v=40"></script>
-<script src="assets/app-timeline.js?v=40"></script>
+<script src="assets/vfs.js?v=41"></script>
+<script src="assets/ui.js?v=41"></script>
+<script src="assets/app-timeline.js?v=41"></script>
 </body>
 </html>

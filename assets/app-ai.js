@@ -110,7 +110,7 @@
       btn.addEventListener('click', async e => {
         e.stopPropagation();
         const id = btn.dataset.del;
-        const ok = await UI.dialog({ title: 'Delete this chat?', body: 'The conversation is removed. Files it made stay.', confirm: 'Delete', danger: true });
+        const ok = await UI.confirm({ title: 'Delete this chat?', body: 'The conversation is removed. Files it made stay.', confirm: 'Delete', danger: true });
         if (!ok) return;
         AI.remove(id);
         if (chat && chat.id === id) {

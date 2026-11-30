@@ -5,91 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <title>Help — Yoph Suite</title>
-<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=40">
+<link rel="stylesheet" href="assets/site.css?v=41">
 </head>
 <body>
 <div class="app">
   <nav class="rail"></nav>
   <main class="main">
-
-    <div class="page-head"><h1>Help</h1></div>
-
-    <div class="stack" style="max-width:760px">
-
-      <section class="card">
-        <h2>Getting around</h2>
-        <p class="muted small" style="margin-top:8px">
-          The rail on the left is the whole suite. Word and Paint open a list of your files first — pick one, or start a new one.
-          Planner, Calendar and Timeline are single pages: what you see is the whole thing.
-        </p>
-      </section>
-
-      <section class="card">
-        <h2>Yoph AI</h2>
-        <p class="muted small" style="margin-top:8px">
-          Ask for something in plain language. The assistant can read your files, write new ones, rename and delete them,
-          and it reports back what it touched. Every conversation is kept in the sidebar so you can pick up where you left off.
-        </p>
-        <p class="muted small" style="margin-top:10px">
-          It runs on Gemini. Nothing to set up: the page talks to a small proxy that keeps the key on Google's side.
-          If you would rather use your own key, paste it in Settings — it stays in this browser and nothing else on
-          the page can read it.
-        </p>
-        <p class="muted small" style="margin-top:10px">
-          Settings also has a file access switch: <strong>Off</strong> for chat only, <strong>Read</strong> so it can look but not change anything,
-          <strong>Read and write</strong> for the full set of tools.
-        </p>
-      </section>
-
-      <section class="card">
-        <h2>Shortcuts</h2>
-        <div class="stack" style="gap:8px;margin-top:10px">
-          <div class="row small"><span class="chip">Ctrl S</span><span class="muted">Save the document or drawing</span></div>
-          <div class="row small"><span class="chip">Ctrl B / I / U</span><span class="muted">Bold, italic, underline in Word</span></div>
-          <div class="row small"><span class="chip">Ctrl P</span><span class="muted">Print the document</span></div>
-          <div class="row small"><span class="chip">Ctrl Z</span><span class="muted">Undo the last stroke in Paint</span></div>
-          <div class="row small"><span class="chip">Enter</span><span class="muted">Send a message to Yoph AI</span></div>
-          <div class="row small"><span class="chip">Esc</span><span class="muted">Close a dialog</span></div>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Where your work lives</h2>
-        <p class="muted small" style="margin-top:8px">
-          Everything you make stays in this browser, on this device. Nothing is uploaded, and there is no account to sign in to.
-          That also means clearing this site's data in your browser settings deletes your files, and another browser or another
-          computer will start empty. Download anything you would be sorry to lose.
-        </p>
-      </section>
-
-      <section class="card">
-        <h2>File types</h2>
-        <div class="stack" style="gap:6px;margin-top:10px">
-          <div class="row small"><span class="chip accent">.yophdoc</span><span class="muted">A Word document. Opens in the editor.</span></div>
-          <div class="row small"><span class="chip accent">.md</span><span class="muted">Markdown. Also opens in the editor.</span></div>
-          <div class="row small"><span class="chip accent">.yophpaint</span><span class="muted">A drawing, stored as strokes.</span></div>
-          <div class="row small"><span class="chip accent">.json</span><span class="muted">Planner, calendar and timeline data.</span></div>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Starting over</h2>
-        <p class="muted small" style="margin-top:8px">
-          Settings has a reset that deletes everything in this browser and leaves you with empty folders. It asks first.
-        </p>
-      </section>
-
-    </div>
-
+    <div id="help"></div>
   </main>
 </div>
 
-<script src="assets/vfs.js?v=40"></script>
-<script src="assets/ui.js?v=40"></script>
-<script>UI.boot();</script>
+<script src="assets/vfs.js?v=41"></script>
+<script src="assets/ui.js?v=41"></script>
+<script src="assets/help-data.js?v=41"></script>
+<script src="assets/help.js?v=41"></script>
+<script>UI.boot({ active: 'help' }).then(() => HELPUI.render());</script>
 </body>
 </html>

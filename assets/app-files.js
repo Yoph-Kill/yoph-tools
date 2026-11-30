@@ -147,7 +147,7 @@
           render();
         }
         if (act === 'delete') {
-          const ok = await UI.dialog({ title: 'Delete this file?', body: UI.esc(name) + ' is removed for good.', confirm: 'Delete', danger: true });
+          const ok = await UI.confirm({ title: 'Delete this file?', body: UI.esc(name) + ' is removed for good.', confirm: 'Delete', danger: true });
           if (!ok) return;
           await VFS.remove(selected);
           selected = null;

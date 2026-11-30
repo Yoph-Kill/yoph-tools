@@ -15,14 +15,17 @@ calendar.html       month grid
 timeline.html       dates on a line
 ai.html             chat with the assistant
 files.html          file manager
-help.html           the manual
+settings.html       every preference in one page
+help.html           help hub                  help-*.html        one page per topic
 STYLE.md            design rules
 Profile-Hero.png    source art for the favicon and app icons
 favicon.ico         browser tab icon
-assets/             site.css, ui.js (shell, theme, settings), vfs.js (file store),
+assets/             site.css, ui.js (shell, theme, preferences), vfs.js (file store),
                     ai.js (Gemini + tools + chat store), paint-render.js, app-*.js,
+                    help-data.js (help text), help.js (help renderer), app-settings.js,
                     icon-*.png, apple-touch-icon.png
 tools/build_seed.py rebuilds seed.json (the folders a visitor starts with; no files)
+tools/build_help.py writes help.html and every help-*.html from assets/help-data.js
 ```
 
 No build step, no dependencies, no backend.
@@ -36,6 +39,29 @@ The key is entered in Settings and kept in `localStorage`, one per browser. `ass
 For a copy that asks nobody for a key, use `proxy/gemini-proxy.gs`: a small Apps Script web app that holds the key on Google's side and forwards `{model, body}` to Gemini. Deploy it, put the `/exec` URL in `AI_PROXY` (also in `assets/ui.js`), and the page talks to that instead. See `proxy/README.md`.
 
 Model defaults to `gemini-3.5-flash-lite`; Settings → List shows what your key can reach.
+
+## Preferences
+
+`settings.html` is a page, not a dialog. Everything on it is stored in `localStorage` under `yoph.prefs` as one JSON object, and applied by `UI.prefs` in `assets/ui.js`:
+
+| Key | Values | Effect |
+|---|---|---|
+| `motion` | `full` \| `reduced` | Turns transitions off (`data-motion` on `<html>`) |
+| `text` | `normal` \| `large` \| `larger` | `zoom` on `<body>`, so px sizes scale too |
+| `density` | `comfortable` \| `compact` | Tighter padding (`data-density`) |
+| `docFont` | `serif` \| `sans` | Document editor face (`data-docfont`) |
+| `autosave` | `on` \| `off` | Editor saves 1.2s after you stop typing |
+| `spellcheck` | `on` \| `off` | `spellcheck` on the editable paper |
+| `weekStart` | `mon` \| `sun` | First column of the calendar grid |
+| `confirmDelete` | `on` \| `off` | `UI.confirm()` skips the dialog when off |
+
+Each page also sets the four `data-*` attributes in an inline script in `<head>`, before the stylesheet, so the first paint is already right. Theme stays in its own key (`yoph.theme`) and the assistant config in `yoph.ai`.
+
+Settings also owns export and restore: one JSON file with every path and its contents, the folder list, the preferences and the theme.
+
+## Help
+
+`assets/help-data.js` holds the library as sections of articles; each article has a slug, a title, a summary and an HTML body. `assets/help.js` renders either the hub (`help.html`, no `data-help`) or one article (`<body data-help="calendar">`). `tools/build_help.py` writes the shells, taking the slug list from `help-data.js` and the asset version from `index.html` — so edit the data, run the tool, and the pages, titles and `?v=` stay in step.
 
 ## Files and where they go
 
@@ -52,7 +78,8 @@ Model defaults to `gemini-3.5-flash-lite`; Settings → List shows what your key
 
 ```bash
 python3 -m http.server 8000        # serve the folder
-python3 tools/build_seed.py        # after editing any page or asset
+python3 tools/build_help.py        # after editing assets/help-data.js
+python3 tools/build_seed.py        # after changing the folders a visitor starts with
 ```
 
 Then bump `?v=` on the asset links in the HTML so browsers pick up the change.

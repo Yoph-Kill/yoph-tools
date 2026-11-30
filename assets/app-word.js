@@ -238,7 +238,15 @@
       markDirty();
     });
 
-    paper.addEventListener('input', markDirty);
+    paper.spellcheck = UI.prefs.get('spellcheck') === 'on';
+
+    let autosave = 0;
+    paper.addEventListener('input', () => {
+      markDirty();
+      if (UI.prefs.get('autosave') !== 'on') return;
+      clearTimeout(autosave);
+      autosave = setTimeout(() => { if (dirty) save(true); }, 1200);
+    });
     titleInput.addEventListener('change', () => rename(titleInput.value));
     titleInput.addEventListener('keydown', e => { if (e.key === 'Enter') titleInput.blur(); });
 

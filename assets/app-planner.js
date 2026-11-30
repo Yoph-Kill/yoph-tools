@@ -61,7 +61,7 @@
           if (!next) return;
           task.title = next;
         } else if (pick === 'delete') {
-          const ok = await UI.dialog({
+          const ok = await UI.confirm({
             title: 'Delete task?',
             body: '“' + UI.esc(task.title) + '” is removed for good.',
             confirm: 'Delete',

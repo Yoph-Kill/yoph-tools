@@ -59,7 +59,7 @@
     track.querySelectorAll('[data-id]').forEach(pin => {
       pin.addEventListener('click', async () => {
         const event = state.events.find(x => x.id === pin.dataset.id);
-        const ok = await UI.dialog({
+        const ok = await UI.confirm({
           title: 'Remove this point?',
           body: UI.esc(event.title) + ' — ' + event.date,
           confirm: 'Remove',

@@ -1,7 +1,9 @@
 /* Calendar: a month grid. Click a day to add, click an event to delete. */
 (() => {
   const PATH = '/data/calendar.json';
-  const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const DOW_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const weekStart = () => (UI.prefs.get('weekStart') === 'sun' ? 0 : 1);
+  const dowLabels = () => Array.from({ length: 7 }, (_, i) => DOW_NAMES[(weekStart() + i) % 7]);
   const today = new Date();
   const grid = document.getElementById('grid');
   const monthLabel = document.getElementById('month');
@@ -24,7 +26,7 @@
   async function removeEvent(id) {
     const event = state.events.find(x => x.id === id);
     if (!event) return false;
-    const ok = await UI.dialog({
+    const ok = await UI.confirm({
       title: 'Delete event?',
       body: '“' + UI.esc(event.title) + '” on ' + longDate(event.date) + ' is removed for good.',
       confirm: 'Delete',
@@ -105,7 +107,7 @@
     countChip.textContent = state.events.length + (state.events.length === 1 ? ' event' : ' events');
 
     const first = new Date(view.getFullYear(), view.getMonth(), 1);
-    const offset = (first.getDay() + 6) % 7;
+    const offset = (first.getDay() - weekStart() + 7) % 7;
     const start = new Date(first);
     start.setDate(first.getDate() - offset);
 
@@ -128,7 +130,7 @@
       </div>`);
     }
 
-    grid.innerHTML = DOW.map(d => `<div class="cal-dow">${d}</div>`).join('') + cells.join('');
+    grid.innerHTML = dowLabels().map(d => `<div class="cal-dow">${d}</div>`).join('') + cells.join('');
 
     grid.querySelectorAll('.cal-day').forEach(cell => {
       cell.addEventListener('click', e => {

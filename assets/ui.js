@@ -1,5 +1,6 @@
 /* Shared shell: navigation, theme, settings, dialogs, toasts. */
 const UI = (() => {
+  const VERSION = '1.5';
   const ICONS = {
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/>',
     word: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/>',
@@ -46,6 +47,7 @@ const UI = (() => {
     more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
     external: '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v6H4V6h6"/>',
     doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>',
+    shield: '<path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6z"/>',
   };
 
   function icon(name, size) {
@@ -73,6 +75,56 @@ const UI = (() => {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (theme.get() === 'system') theme.apply('system');
   });
+
+  /* preferences ---------------------------------------------------------- */
+  const PREFS_KEY = 'yoph.prefs';
+  const PREFS_DEFAULTS = {
+    motion: 'full',          // full | reduced
+    text: 'normal',          // normal | large | larger
+    density: 'comfortable',  // comfortable | compact
+    docFont: 'serif',        // serif | sans
+    autosave: 'on',          // on | off
+    spellcheck: 'on',        // on | off
+    weekStart: 'mon',        // mon | sun
+    confirmDelete: 'on',     // on | off
+  };
+  function prefsAll() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (_) {}
+    const out = Object.assign({}, PREFS_DEFAULTS);
+    for (const key of Object.keys(PREFS_DEFAULTS)) {
+      if (typeof saved[key] === 'string' && saved[key]) out[key] = saved[key];
+    }
+    return out;
+  }
+  /* The attributes are also set by the inline script in each page head, so the
+   * layout is right before this file runs. */
+  function prefsApply() {
+    const root = document.documentElement;
+    const p = prefsAll();
+    root.dataset.motion = p.motion;
+    root.dataset.text = p.text;
+    root.dataset.density = p.density;
+    root.dataset.docfont = p.docFont;
+  }
+  const prefs = {
+    all: prefsAll,
+    get: key => prefsAll()[key],
+    set(key, value) {
+      const next = Object.assign(prefsAll(), { [key]: value });
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch (_) {}
+      prefsApply();
+      document.dispatchEvent(new CustomEvent('prefs-change', { detail: { key, value } }));
+      return next;
+    },
+    reset() {
+      try { localStorage.removeItem(PREFS_KEY); } catch (_) {}
+      prefsApply();
+      document.dispatchEvent(new CustomEvent('prefs-change', { detail: {} }));
+    },
+    defaults: () => Object.assign({}, PREFS_DEFAULTS),
+  };
+  prefsApply();
 
   /* ai config ------------------------------------------------------------ */
   const AI_KEY = 'yoph.ai';
@@ -131,7 +183,7 @@ const UI = (() => {
       <div class="spacer"></div>
       <div class="sep"></div>
       ${NAV_BOTTOM.map(item).join('')}
-      <button class="nav-item" id="open-settings" type="button">${icon('settings')}<span>Settings</span></button>`;
+      <a class="nav-item${active === 'settings' ? ' on' : ''}" href="settings.html">${icon('settings')}<span>Settings</span></a>`;
   }
 
   /* feedback ------------------------------------------------------------- */
@@ -238,146 +290,33 @@ const UI = (() => {
   }
 
   /* settings ------------------------------------------------------------- */
-  function segmented(name, options, current) {
-    return `<div class="segmented" data-seg="${name}">${options.map(([value, label, ic]) =>
-      `<button type="button" data-value="${value}" class="${value === current ? 'on' : ''}">${ic ? icon(ic) : ''}${label}</button>`
-    ).join('')}</div>`;
+  function openSettings() { location.href = 'settings.html'; }
+
+  /* Deletes ask first unless the visitor turned that off in Settings. */
+  function confirm(options) {
+    if (prefs.get('confirmDelete') === 'off') return Promise.resolve(true);
+    return dialog(options);
   }
 
-  function openSettings() {
-    const cfg = aiConfig();
-    const scrim = document.createElement('div');
-    scrim.className = 'scrim';
-    scrim.innerHTML = `<div class="sheet" style="width:min(520px,100%)" role="dialog" aria-modal="true">
-      <div class="row" style="justify-content:space-between">
-        <h2>Settings</h2>
-        <button class="btn icon" data-close>${icon('close')}</button>
-      </div>
-
-      <div class="setting">
-        <div class="label">Appearance</div>
-        <div class="desc">Light, dark, or whatever your system is set to.</div>
-        <div class="control" data-theme-seg>${segmented('theme', [
-          ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['system', 'System', 'monitor'],
-        ], theme.get())}</div>
-      </div>
-
-      <div class="setting">
-        <div class="label">AI file access</div>
-        <div class="desc">What the assistant may do with your files when you ask it to.</div>
-        <div class="control" data-access-seg>${segmented('access', [
-          ['off', 'Off'], ['read', 'Read'], ['write', 'Read and write'],
-        ], cfg.access)}</div>
-      </div>
-
-      <div class="setting">
-        <div class="label">AI key</div>
-        <div class="desc">${AI_PROXY
-          ? 'The built-in assistant is on, so no key is needed. A key here is only used if the built-in one stops working.'
-          : 'A Google AI Studio key, kept in this browser. A key compiled into the page is used while this is empty.'}</div>
-        <div class="control stack" style="gap:8px">
-          <input class="input" id="ai-key" type="password" autocomplete="off" spellcheck="false"
-                 placeholder="${AI_PROXY ? 'No key needed' : AI_BUILTIN_KEY ? 'Built-in key in use' : 'Paste your API key'}" value="${cfg.key ? '••••••••••••' : ''}">
-          <div class="row">
-            <input class="input" id="ai-model" value="${cfg.model}" spellcheck="false" placeholder="gemini-3.5-flash-lite">
-            <button class="btn outline sm" id="ai-models" type="button">List</button>
-          </div>
-          <div class="hint" id="ai-status"></div>
-        </div>
-      </div>
-
-      <div class="setting">
-        <div class="label">Files</div>
-        <div class="desc">Start over with the sample documents. Everything you made is removed.</div>
-        <div class="control"><button class="btn outline sm danger" id="reset-files" type="button">${icon('reset')}Reset files</button></div>
-      </div>
-
-      <div class="actions" style="margin-top:8px">
-        <button class="btn primary" data-close>Done</button>
-      </div>
-    </div>`;
-
-    const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); };
-    const onKey = e => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', onKey);
-    scrim.addEventListener('click', e => {
-      if (e.target === scrim || e.target.closest('[data-close]')) close();
-    });
-
-    scrim.querySelector('[data-theme-seg]').addEventListener('click', e => {
-      const btn = e.target.closest('button[data-value]');
-      if (!btn) return;
-      theme.set(btn.dataset.value);
-      scrim.querySelectorAll('[data-theme-seg] button').forEach(b => b.classList.toggle('on', b === btn));
-    });
-
-    scrim.querySelector('[data-access-seg]').addEventListener('click', e => {
-      const btn = e.target.closest('button[data-value]');
-      if (!btn) return;
-      saveAIConfig({ access: btn.dataset.value });
-      btn.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
-    });
-
-    const keyInput = scrim.querySelector('#ai-key');
-    const modelInput = scrim.querySelector('#ai-model');
-    const status = scrim.querySelector('#ai-status');
-    const say = text => { status.textContent = text; };
-    say(AI_PROXY && !cfg.key ? 'No key needed: using the built-in assistant.'
-      : !cfg.key ? 'No key yet.'
-      : (AI_BUILTIN_KEY && cfg.key === AI_BUILTIN_KEY) ? 'Using the built-in key.' : 'Using your own key.');
-
-    keyInput.addEventListener('focus', () => { if (keyInput.value.startsWith('••')) keyInput.value = ''; });
-    keyInput.addEventListener('change', () => {
-      const value = keyInput.value.trim();
-      if (!value || value.startsWith('••')) return;
-      saveAIConfig({ key: value });
-      keyInput.value = '••••••••••••';
-      say('Saved. Checking the key…');
-      fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1`, {
-        headers: { 'x-goog-api-key': value },
-      }).then(r => say(r.ok ? 'Key works.' : `Key rejected (${r.status}).`))
-        .catch(() => say('Could not reach Google. Check your connection.'));
-    });
-    modelInput.addEventListener('change', () => {
-      saveAIConfig({ model: modelInput.value.trim() || AI_DEFAULTS.model });
-      say('Model set to ' + (modelInput.value.trim() || AI_DEFAULTS.model) + '.');
-    });
-
-    scrim.querySelector('#ai-models').addEventListener('click', async () => {
-      const key = aiConfig().key;
-      if (!key) return say('Add a key first.');
-      say('Loading models…');
-      try {
-        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
-          headers: { 'x-goog-api-key': key },
-        });
-        if (!res.ok) throw new Error(res.status);
-        const data = await res.json();
-        const names = (data.models || [])
-          .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-          .map(m => m.name.split('/').pop())
-          .filter(n => n.startsWith('gemini'));
-        say(names.length ? 'Available: ' + names.slice(0, 8).join(', ') + (names.length > 8 ? '…' : '') : 'No text models found.');
-      } catch (err) {
-        say('Could not list models (' + err.message + ').');
-      }
-    });
-
-    scrim.querySelector('#reset-files').addEventListener('click', async () => {
-      const ok = await dialog({
-        title: 'Reset all files?',
-        body: 'Every document, drawing, chat and planner entry in this browser is deleted. You start again with empty folders. This cannot be undone.',
-        confirm: 'Reset everything',
-        danger: true,
-      });
-      if (!ok) return;
-      await VFS.wipe();
-      await VFS.init('seed.json');
-      close();
-      location.reload();
-    });
-
-    document.body.appendChild(scrim);
+  /* shortcuts ------------------------------------------------------------ */
+  const GO = {
+    h: 'index.html', w: 'word.html', p: 'planner.html', c: 'calendar.html', t: 'timeline.html',
+    d: 'paint.html', a: 'ai.html', f: 'files.html', s: 'settings.html', '?': 'help-shortcuts.html',
+  };
+  let goArmed = 0;
+  function onShortcut(e) {
+    const el = document.activeElement;
+    const tag = el ? el.tagName : '';
+    if (/^(input|textarea|select)$/i.test(tag) || (el && el.isContentEditable)) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === '?') { location.href = 'help-shortcuts.html'; return; }
+    if (goArmed && Date.now() < goArmed) {
+      const target = GO[e.key.toLowerCase()];
+      goArmed = 0;
+      if (target) { e.preventDefault(); location.href = target; }
+      return;
+    }
+    if (e.key.toLowerCase() === 'g') goArmed = Date.now() + 1200;
   }
 
   /* boot ----------------------------------------------------------------- */
@@ -436,11 +375,7 @@ const UI = (() => {
     const here = active || ALIAS[currentFile()] || currentFile().replace('.html', '');
     const rail = document.querySelector('.rail');
     if (rail) rail.innerHTML = railHTML(here);
-    const settingsBtn = document.getElementById('open-settings');
-    if (settingsBtn) settingsBtn.addEventListener('click', openSettings);
-    document.addEventListener('keydown', e => {
-      if (e.key === '?' && !/input|textarea/i.test(document.activeElement.tagName)) openSettings();
-    });
+    document.addEventListener('keydown', onShortcut);
     if (typeof VFS !== 'undefined') {
       await VFS.init('seed.json');
       await dropLegacySeed();
@@ -473,7 +408,8 @@ const UI = (() => {
   }
 
   return {
-    icon, boot, toast, dialog, prompt, choose, openSettings,
+    version: VERSION,
+    icon, boot, toast, dialog, prompt, choose, confirm, openSettings, prefs,
     theme, aiConfig, aiBuiltinKey: () => AI_BUILTIN_KEY, saveAIConfig, fmtBytes, fmtDate, esc, currentFile,
   };
 })();

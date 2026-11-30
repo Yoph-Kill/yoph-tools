@@ -2,13 +2,29 @@
 
 - Yoph Suite is a no-build static site: `*.html` + `assets/*.js`, state in cookies via `assets/vfs.js`
   (VFS needs `await VFS.init('seed.json')` before use), `seed.json` built by `tools/build_seed.py`.
-  Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=40`).
+  Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=41`).
 - `seed.json` is now folders only (`/data`, `/documents`, `/drawings`), no files: the suite starts
   empty. `ui.js` `dropSampleContent()` removes the old sample doc/drawing/`seed\d+` data entries once
   per browser (localStorage `yoph.seed.samples`), matching them by content, not by name.
   `dropLegacySeed()` deletes the site's own pages/scripts that once showed up in the Files UI.
-- Rail entries are `<a>`, except Settings which is a `<button>`; `.nav-item` must reset `border` and
-  `background` or that one item wears the UA button frame (this was the "highlight" around Settings).
+- Rail entries are all `<a>` now that Settings is a page (`settings.html`); `.nav-item` still resets
+  `border`/`background` so a stray `<button>` there would not wear the UA frame.
+- Settings is a full page, not a dialog: `settings.html` + `assets/app-settings.js`, sections
+  Appearance / Writing / Assistant / Calendar / Files and data / About, with a sticky section list
+  and a live filter over `data-search` keywords. `openSettings()` in `ui.js` just navigates there.
+- Preferences live in localStorage `yoph.prefs` as one JSON object and are applied by `UI.prefs`
+  (motion, text, density, docFont, autosave, spellcheck, weekStart, confirmDelete). Four of them
+  are `data-*` attributes on `<html>`, set by the inline script in every page head *before* the
+  stylesheet so there is no flash; text size uses `zoom` on `<body>` because most sizes are px.
+  `UI.confirm()` replaces `UI.dialog()` for deletes and returns true at once when the setting is off.
+- Help is a library: `assets/help-data.js` (sections -> articles -> HTML body), `assets/help.js`
+  renders the hub or one article from `<body data-help="slug">`. `tools/build_help.py` writes
+  `help.html` + `help-<slug>.html` (slugs and the asset version are read from the data file and
+  `index.html`). Never hand-edit the generated shells; edit the data and re-run the tool.
+- Author `display: block` (e.g. `.help-card`) beats the UA `[hidden]` rule, so filtering silently
+  fails. `site.css` now carries `[hidden] { display: none !important; }` near the reset.
+- Mobile rail (<=980px) gives every item `flex: 1 1 0` with icons only, so all ten tools fit on a
+  360px screen; the old fixed padding pushed Settings off the end.
 - Mobile (<=760px): sheets dock to the bottom, `.paint-tools` wraps, calendar cells show dots and a
   day opens a sheet, planner cards carry a `⋯` menu (`UI.choose`) because drag does not work on
   touch, inputs are 16px to stop iOS zooming.
@@ -25,5 +41,7 @@
   even for errors, so the client reads `error.code`.
 - Model notes (this environment): 3.5-flash-lite and 3.1-flash-lite work; 3.8/3.7-flash 503;
   3.6-flash and gemini-flash-latest hang; gemini-pro-latest 429.
-- `git push` from this sandbox returns 403 (GitHub App token lacks contents:write), even though
-  `GET /repos/...` reports push:true. Local commits are fine; pushing needs a refreshed credential.
+- `git push` with the ambient credential returns 403 (GitHub App token lacks contents:write). The
+  working path is the owner's classic token: `git remote set-url origin
+  https://x-access-token:$TOKEN@github.com/Yoph-Kill/yoph-tools.git`, push, then put the plain URL
+  back. Never commit the token.

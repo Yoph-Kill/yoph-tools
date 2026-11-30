@@ -94,7 +94,7 @@
       });
 
       row.querySelector('[data-act="delete"]').addEventListener('click', async () => {
-        const ok = await UI.dialog({
+        const ok = await UI.confirm({
           title: 'Delete this document?',
           body: UI.esc(path.split('/').pop()) + ' is removed for good.',
           confirm: 'Delete',
