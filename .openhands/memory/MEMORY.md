@@ -2,9 +2,16 @@
 
 - Yoph Suite is a no-build static site: `*.html` + `assets/*.js`, state in cookies via `assets/vfs.js`
   (VFS needs `await VFS.init('seed.json')` before use), `seed.json` built by `tools/build_seed.py`.
-  Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=30`).
-- `seed.json` carries sample user content only — never the site's own pages/scripts, which used to
-  show up in the Files UI. `ui.js` `dropLegacySeed()` deletes the old seeded copies once per browser.
+  Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=40`).
+- `seed.json` is now folders only (`/data`, `/documents`, `/drawings`), no files: the suite starts
+  empty. `ui.js` `dropSampleContent()` removes the old sample doc/drawing/`seed\d+` data entries once
+  per browser (localStorage `yoph.seed.samples`), matching them by content, not by name.
+  `dropLegacySeed()` deletes the site's own pages/scripts that once showed up in the Files UI.
+- Rail entries are `<a>`, except Settings which is a `<button>`; `.nav-item` must reset `border` and
+  `background` or that one item wears the UA button frame (this was the "highlight" around Settings).
+- Mobile (<=760px): sheets dock to the bottom, `.paint-tools` wraps, calendar cells show dots and a
+  day opens a sheet, planner cards carry a `⋯` menu (`UI.choose`) because drag does not work on
+  touch, inputs are 16px to stop iOS zooming.
 - Yoph AI has an optional shipped key, `AI_BUILTIN_KEY` in `assets/ui.js` (used by `aiConfig()` when
   the stored key is empty), and it is committed **empty on purpose**. Tried it with a real key:
   GitHub push protection blocked the commit until the owner allowed it, and once public Google
