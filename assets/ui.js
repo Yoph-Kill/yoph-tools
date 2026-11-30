@@ -243,10 +243,12 @@ const UI = (() => {
 
       <div class="setting">
         <div class="label">AI key</div>
-        <div class="desc">A Google AI Studio key, kept in this browser. A key compiled into the page is used while this is empty.</div>
+        <div class="desc">${AI_PROXY
+          ? 'The built-in assistant is on, so no key is needed. A key here is only used if the built-in one stops working.'
+          : 'A Google AI Studio key, kept in this browser. A key compiled into the page is used while this is empty.'}</div>
         <div class="control stack" style="gap:8px">
           <input class="input" id="ai-key" type="password" autocomplete="off" spellcheck="false"
-                 placeholder="${AI_BUILTIN_KEY ? 'Built-in key in use' : 'Paste your API key'}" value="${cfg.key ? '••••••••••••' : ''}">
+                 placeholder="${AI_PROXY ? 'No key needed' : AI_BUILTIN_KEY ? 'Built-in key in use' : 'Paste your API key'}" value="${cfg.key ? '••••••••••••' : ''}">
           <div class="row">
             <input class="input" id="ai-model" value="${cfg.model}" spellcheck="false" placeholder="gemini-3.5-flash-lite">
             <button class="btn outline sm" id="ai-models" type="button">List</button>
@@ -291,7 +293,9 @@ const UI = (() => {
     const modelInput = scrim.querySelector('#ai-model');
     const status = scrim.querySelector('#ai-status');
     const say = text => { status.textContent = text; };
-    say(!cfg.key ? 'No key yet.' : (AI_BUILTIN_KEY && cfg.key === AI_BUILTIN_KEY) ? 'Using the built-in key.' : 'Using your own key.');
+    say(AI_PROXY && !cfg.key ? 'No key needed: using the built-in assistant.'
+      : !cfg.key ? 'No key yet.'
+      : (AI_BUILTIN_KEY && cfg.key === AI_BUILTIN_KEY) ? 'Using the built-in key.' : 'Using your own key.');
 
     keyInput.addEventListener('focus', () => { if (keyInput.value.startsWith('••')) keyInput.value = ''; });
     keyInput.addEventListener('change', () => {
