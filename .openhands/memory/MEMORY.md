@@ -5,10 +5,10 @@
   Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=30`).
 - `seed.json` carries sample user content only — never the site's own pages/scripts, which used to
   show up in the Files UI. `ui.js` `dropLegacySeed()` deletes the old seeded copies once per browser.
-- Yoph AI ships a key: `AI_BUILTIN_KEY` in `assets/ui.js`, used by `aiConfig()` when the stored key
-  is empty, so the AI page never shows its connect box. GitHub push protection flags that key
-  ("GCP API Key Bound to a Service Account"); the owner allowed it once, so it is on the repo's
-  allow list — editing the existing value pushes fine, a new key value would be blocked again.
+- Yoph AI has an optional shipped key, `AI_BUILTIN_KEY` in `assets/ui.js` (used by `aiConfig()` when
+  the stored key is empty), and it is committed **empty on purpose**. Tried it with a real key:
+  GitHub push protection blocked the commit until the owner allowed it, and once public Google
+  disabled the key (401 `ACCESS_TOKEN_TYPE_UNSUPPORTED`). A key cannot live in this public repo.
   Settings writes localStorage `yoph.ai` (`key`, `model`, `access`). `access` must be
   off|read|write; anything else sends zero tool declarations and the model answers
   MALFORMED_FUNCTION_CALL. `aiConfig()` now normalises it. Details in 2026-11-30.md.

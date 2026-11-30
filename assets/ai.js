@@ -185,6 +185,11 @@ How to work:
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) return data;
+        if (res.status === 401 || res.status === 403) {
+          throw new Error(cfg.key === UI.aiBuiltinKey()
+            ? 'The key built into this page is no longer valid. Add your own in Settings.'
+            : 'That key was rejected. Check it in Settings.');
+        }
         const message = (data && data.error && data.error.message) || `Request failed (${res.status})`;
         lastError = new Error(message);
         if (!retryable(res.status, message)) break;
