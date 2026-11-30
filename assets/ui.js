@@ -34,18 +34,19 @@ const UI = (() => {
     return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"${size ? ` width="${size}" height="${size}"` : ''} aria-hidden="true">${body}</svg>`;
   }
 
+  // Relative links: the site is served from a subpath on GitHub Pages.
   const NAV = [
-    ['/', 'Home', 'home'],
-    ['/word.html', 'Word', 'word'],
-    ['/planner.html', 'Planner', 'planner'],
-    ['/calendar.html', 'Calendar', 'calendar'],
-    ['/timeline.html', 'Timeline', 'timeline'],
-    ['/paint.html', 'Paint', 'paint'],
-    ['/ai.html', 'Yoph AI', 'ai'],
+    ['index.html', 'Home', 'home'],
+    ['word.html', 'Word', 'word'],
+    ['planner.html', 'Planner', 'planner'],
+    ['calendar.html', 'Calendar', 'calendar'],
+    ['timeline.html', 'Timeline', 'timeline'],
+    ['paint.html', 'Paint', 'paint'],
+    ['ai.html', 'Yoph AI', 'ai'],
   ];
   const NAV_2 = [
-    ['/files.html', 'Files', 'files'],
-    ['/help.html', 'Help', 'help'],
+    ['files.html', 'Files', 'files'],
+    ['help.html', 'Help', 'help'],
   ];
 
   function currentFile() {
@@ -56,7 +57,7 @@ const UI = (() => {
   function railHTML() {
     const here = currentFile();
     const link = ([href, label, ic]) => {
-      const file = href === '/' ? 'index.html' : href.slice(1);
+      const file = href;
       const on = file === here ? ' aria-current="page"' : '';
       return `<a href="${href}"${on} title="${label}">${icon(ic)}<span>${label}</span></a>`;
     };
