@@ -2,8 +2,13 @@
 
 - Yoph Suite is a no-build static site: `*.html` + `assets/*.js`, state in cookies via `assets/vfs.js`
   (VFS needs `await VFS.init('seed.json')` before use), `seed.json` built by `tools/build_seed.py`.
-  Rebuild seed after editing assets; bump the `?v=NN` cache-bust strings in the HTML.
-- Yoph AI: Settings writes localStorage `yoph.ai` (`key`, `model`, `access`). `access` must be
+  Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=30`).
+- `seed.json` carries sample user content only — never the site's own pages/scripts, which used to
+  show up in the Files UI. `ui.js` `dropLegacySeed()` deletes the old seeded copies once per browser.
+- Yoph AI has an optional shipped key: `AI_BUILTIN_KEY` in `assets/ui.js`, used by `aiConfig()` when
+  the stored key is empty. It is committed empty — GitHub push protection blocks GCP keys
+  ("bound to a Service Account"), so filling it in needs an owner-side unblock or repo setting.
+  Settings writes localStorage `yoph.ai` (`key`, `model`, `access`). `access` must be
   off|read|write; anything else sends zero tool declarations and the model answers
   MALFORMED_FUNCTION_CALL. `aiConfig()` now normalises it. Details in 2026-11-30.md.
 - Model notes (this environment): 3.5-flash-lite and 3.1-flash-lite work; 3.8/3.7-flash 503;

@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Collect the site's own source files into seed.json.
+"""Build seed.json: the sample documents, drawings and app data.
 
-The suite writes this into the browser on first visit, so a fresh visitor has
-sample documents and a working file tree. Re-run after editing any page.
+The suite writes this into the browser on first visit. Only user content goes
+in here, never the site's own pages or scripts, so the file manager shows what
+a person made and nothing else. Re-run after changing the samples.
 """
 import json
 from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-INCLUDE = ["*.html", "assets/*.css", "assets/*.js", "README.md", "STYLE.md", "tools/*.py"]
-SKIP = {"seed.json"}
 
 WELCOME = """<h1>Welcome</h1>
 <p>This is a document. Type anywhere on the page and it saves when you press <strong>Ctrl S</strong> or the Save button.</p>
@@ -63,12 +62,6 @@ DATA = {
 
 def collect():
     files = {}
-    for pattern in INCLUDE:
-        for path in sorted(ROOT.glob(pattern)):
-            if not path.is_file() or path.name in SKIP:
-                continue
-            rel = "/" + path.relative_to(ROOT).as_posix()
-            files[rel] = path.read_text(encoding="utf-8")
     files["/documents/Welcome.yophdoc"] = WELCOME
     files["/drawings/Starter sketch.yophpaint"] = json.dumps(DRAWING)
     files.update(DATA)

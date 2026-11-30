@@ -76,12 +76,17 @@ const UI = (() => {
 
   /* ai config ------------------------------------------------------------ */
   const AI_KEY = 'yoph.ai';
+  /* Optional shipped key, so the assistant works on first visit. Anyone who
+   * opens this page can read it, so leave it empty unless that is acceptable. */
+  const AI_BUILTIN_KEY = '';
   const AI_DEFAULTS = { key: '', model: 'gemini-3.5-flash-lite', access: 'write' };
   function aiConfig() {
     let cfg;
     try { cfg = Object.assign({}, AI_DEFAULTS, JSON.parse(localStorage.getItem(AI_KEY) || '{}')); }
     catch (_) { cfg = Object.assign({}, AI_DEFAULTS); }
     if (!['off', 'read', 'write'].includes(cfg.access)) cfg.access = AI_DEFAULTS.access;
+    if (!cfg.key) cfg.key = AI_BUILTIN_KEY;
+    if (!cfg.model) cfg.model = AI_DEFAULTS.model;
     return cfg;
   }
   function saveAIConfig(patch) {
@@ -233,11 +238,11 @@ const UI = (() => {
       </div>
 
       <div class="setting">
-        <div class="label">Google AI Studio key</div>
-        <div class="desc">Stored in this browser only. Create one at aistudio.google.com.</div>
+        <div class="label">AI key</div>
+        <div class="desc">A Google AI Studio key, kept in this browser. A key compiled into the page is used while this is empty.</div>
         <div class="control stack" style="gap:8px">
           <input class="input" id="ai-key" type="password" autocomplete="off" spellcheck="false"
-                 placeholder="Paste your API key" value="${cfg.key ? '••••••••••••' : ''}">
+                 placeholder="${AI_BUILTIN_KEY ? 'Built-in key in use' : 'Paste your API key'}" value="${cfg.key ? '••••••••••••' : ''}">
           <div class="row">
             <input class="input" id="ai-model" value="${cfg.model}" spellcheck="false" placeholder="gemini-3.5-flash-lite">
             <button class="btn outline sm" id="ai-models" type="button">List</button>
@@ -282,6 +287,7 @@ const UI = (() => {
     const modelInput = scrim.querySelector('#ai-model');
     const status = scrim.querySelector('#ai-status');
     const say = text => { status.textContent = text; };
+    say(!cfg.key ? 'No key yet.' : (AI_BUILTIN_KEY && cfg.key === AI_BUILTIN_KEY) ? 'Using the built-in key.' : 'Using your own key.');
 
     keyInput.addEventListener('focus', () => { if (keyInput.value.startsWith('••')) keyInput.value = ''; });
     keyInput.addEventListener('change', () => {
@@ -338,6 +344,22 @@ const UI = (() => {
   }
 
   /* boot ----------------------------------------------------------------- */
+  /* Earlier seeds copied the site's own source into the file store, which
+   * then showed up in Files. Drop those copies once for existing visitors. */
+  const LEGACY_SEED_DIRS = ['/assets', '/tools', '/debug'];
+  const LEGACY_SEED_FILES = [
+    '/README.md', '/STYLE.md', '/ai.html', '/calendar.html', '/files.html', '/help.html',
+    '/index.html', '/paint-canvas.html', '/paint.html', '/planner.html', '/timeline.html',
+    '/word-editor.html', '/word.html',
+  ];
+  async function dropLegacySeed() {
+    const flag = 'yoph.seed.pruned';
+    try { if (localStorage.getItem(flag)) return; } catch (_) {}
+    for (const dir of LEGACY_SEED_DIRS) if (VFS.stat(dir)) await VFS.remove(dir);
+    for (const path of LEGACY_SEED_FILES) if (VFS.stat(path)) await VFS.remove(path);
+    try { localStorage.setItem(flag, '1'); } catch (_) {}
+  }
+
   async function boot({ active } = {}) {
     const here = active || ALIAS[currentFile()] || currentFile().replace('.html', '');
     const rail = document.querySelector('.rail');
@@ -347,7 +369,10 @@ const UI = (() => {
     document.addEventListener('keydown', e => {
       if (e.key === '?' && !/input|textarea/i.test(document.activeElement.tagName)) openSettings();
     });
-    if (typeof VFS !== 'undefined') await VFS.init('seed.json');
+    if (typeof VFS !== 'undefined') {
+      await VFS.init('seed.json');
+      await dropLegacySeed();
+    }
     document.dispatchEvent(new CustomEvent('vfs-ready'));
     return typeof VFS !== 'undefined' ? VFS : null;
   }
