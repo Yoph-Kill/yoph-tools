@@ -1,6 +1,6 @@
 # Yoph Suite — style guide
 
-The suite should feel like one calm product: white surfaces, soft corners, one accent, nothing shouting. When in doubt, remove something.
+The suite should feel like one calm product: white surfaces, soft corners, one accent, nothing shouting. When in doubt, remove something. A new visitor starts with empty folders — no sample documents, drawings or tasks.
 
 ## Colour
 
@@ -57,6 +57,7 @@ One family for UI, one for documents.
 - Content is one column, max 1180px, with a single left edge. No centred marketing blocks inside tools.
 - Page headers are a small title plus actions on the right. No subtitles, no eyebrows, no breadcrumb theatre.
 - Two-pane screens (AI, Files) put the list on the left, the working area on the right, 16px apart.
+- Under 760px sheets dock to the bottom of the screen, and rows wrap rather than scroll sideways. Nothing may depend on a drag or a hover: planner cards carry a menu, calendar days open a sheet, delete buttons stay visible.
 
 ## Writing
 

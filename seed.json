@@ -5,11 +5,5 @@
 "/documents",
 "/drawings"
 ],
-"files": {
-"/documents/Welcome.yophdoc": "<h1>Welcome</h1>\n<p>This is a document. Type anywhere on the page and it saves when you press <strong>Ctrl S</strong> or the Save button.</p>\n<p>The toolbar has the usual things: headings, lists, quotes, links, tables. <em>Italic</em>, <strong>bold</strong>, <u>underline</u>.</p>\n<h2>Two ways out</h2>\n<p>Download the document as-is, or use the Markdown button to get a <code>.md</code> copy for somewhere else.</p>\n<blockquote>Everything here stays in your browser. Download anything you would be sorry to lose.</blockquote>",
-"/drawings/Starter sketch.yophpaint": "{\"app\": \"yoph-paint\", \"version\": 1, \"width\": 1200, \"height\": 800, \"strokes\": [{\"id\": \"s1\", \"tool\": \"brush\", \"color\": \"#dd7e6b\", \"size\": 10, \"points\": [[220, 470], [280, 400], [340, 470], [400, 400], [460, 470], [520, 400]]}, {\"id\": \"s2\", \"tool\": \"circle\", \"color\": \"#1f1f1f\", \"size\": 6, \"a\": [700, 400], \"b\": [790, 490]}, {\"id\": \"s3\", \"tool\": \"line\", \"color\": \"#747775\", \"size\": 6, \"a\": [180, 560], \"b\": [1000, 560]}], \"savedAt\": \"2026-01-01T00:00:00.000Z\"}",
-"/data/planner.json": "{\n  \"tasks\": [\n    {\n      \"id\": \"seed1\",\n      \"title\": \"Read the help page\",\n      \"status\": \"today\",\n      \"priority\": \"high\",\n      \"created\": 1767225600000\n    },\n    {\n      \"id\": \"seed2\",\n      \"title\": \"Draft the week\",\n      \"status\": \"doing\",\n      \"priority\": \"normal\",\n      \"created\": 1767225600000\n    },\n    {\n      \"id\": \"seed3\",\n      \"title\": \"Open the file manager\",\n      \"status\": \"done\",\n      \"priority\": \"low\",\n      \"created\": 1767225600000\n    }\n  ]\n}",
-"/data/calendar.json": "{\n  \"events\": [\n    {\n      \"id\": \"seed4\",\n      \"date\": \"2026-12-03\",\n      \"title\": \"Read the help page\"\n    },\n    {\n      \"id\": \"seed5\",\n      \"date\": \"2026-12-10\",\n      \"title\": \"Review the suite\"\n    }\n  ]\n}",
-"/data/timeline.json": "{\n  \"events\": [\n    {\n      \"id\": \"seed6\",\n      \"date\": \"2026-10-31\",\n      \"title\": \"Suite rebuilt\"\n    },\n    {\n      \"id\": \"seed7\",\n      \"date\": \"2026-11-30\",\n      \"title\": \"Today\"\n    }\n  ]\n}"
-}
+"files": {}
 }

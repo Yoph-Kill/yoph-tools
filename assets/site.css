@@ -96,24 +96,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--surface);
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 10px 14px;
-}
-
-.brand .mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  font-size: 15px;
-}
+.brand { padding: 4px 12px 14px; }
 
 .brand .name { font-weight: 600; font-size: 14.5px; letter-spacing: -0.01em; }
 
@@ -122,9 +105,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
   align-items: center;
   gap: 11px;
   padding: 9px 12px;
+  border: 0;
+  background: none;
   border-radius: var(--r-pill);
   color: var(--text-2);
   font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
   transition: background 0.14s, color 0.14s;
 }
 .nav-item svg { width: 18px; height: 18px; flex: 0 0 18px; opacity: 0.85; }
@@ -206,6 +193,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   transition: border-color 0.14s, box-shadow 0.14s;
 }
 .input::placeholder, .textarea::placeholder { color: var(--dim); }
+.search { width: 220px; }
 .input:focus, .select:focus, .textarea:focus {
   outline: none;
   border-color: var(--accent);
@@ -348,6 +336,27 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sheet h2 { font-size: 17px; margin-bottom: 6px; }
 .sheet .body { color: var(--text-2); font-size: 13.5px; margin: 10px 0 18px; }
 .sheet .actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.choose-list { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.choose-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.choose-item:hover { background: var(--surface-3); }
+.choose-item svg { width: 17px; height: 17px; color: var(--text-2); flex: 0 0 17px; }
+.choose-item.danger, .choose-item.danger svg { color: #c0392b; }
+
+.day-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; max-height: 52dvh; overflow: auto; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.99); } }
 
@@ -594,6 +603,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .cal-day.out { color: var(--dim); opacity: 0.55; }
 .cal-day.today { border-color: var(--accent-line); background: var(--accent-soft); }
 .cal-day .n { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-dots { display: flex; gap: 3px; flex-wrap: wrap; padding-top: 2px; }
+.cal-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .cal-ev {
   width: 100%;
   min-width: 0;
@@ -655,6 +666,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* chat ------------------------------------------------------------------ */
 .chat { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
+.chat-main { min-width: 0; display: flex; flex-direction: column; min-height: calc(100dvh - 90px); }
 .chat-list {
   display: flex;
   flex-direction: column;
@@ -827,7 +839,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (max-width: 980px) {
   .app { flex-direction: column; }
   .rail {
-    position: static;
+    position: sticky;
+    top: 0;
+    z-index: 30;
     height: auto;
     width: 100%;
     flex: none;
@@ -835,24 +849,74 @@ button, input, select, textarea { font: inherit; color: inherit; }
     align-items: center;
     gap: 2px;
     overflow-x: auto;
-    padding: 8px 10px;
+    padding: 6px 8px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
   }
-  .brand { padding: 0 10px 0 2px; }
-  .brand .name { display: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .brand { display: none; }
   .rail .spacer, .rail .sep { display: none; }
-  .nav-item { padding: 8px 12px; white-space: nowrap; }
+  .nav-item { padding: 10px 12px; white-space: nowrap; }
   .nav-item span { display: none; }
   .nav-item svg { width: 20px; height: 20px; }
-  .main { padding: 20px 18px 48px; }
+  .main { padding: 18px 16px 56px; }
   .chat, .files-split { grid-template-columns: 1fr; }
-  .chat-list { position: static; max-height: 220px; }
+  .chat-list { position: static; max-height: 200px; }
+  .chat-main { min-height: 0; }
   .board { grid-template-columns: 1fr; }
   .paper { padding: 34px 24px; }
   .preview { position: static; }
   .file-row { grid-template-columns: minmax(0, 1fr) 80px; }
   .file-row .dt { display: none; }
+}
+
+@media (max-width: 760px) {
+  .main { padding: 14px 12px 48px; }
+  .page-head { gap: 8px; margin-bottom: 14px; }
+  .page-head .row { flex: 1 1 100%; min-width: 0; }
+  .page-head .search { flex: 1 1 auto; width: auto; min-width: 0; }
+  .page-head h1 { font-size: 19px; }
+  /* 16px stops iOS zooming the page when a field takes focus. */
+  .input, .select, .textarea, .composer textarea { font-size: 16px; }
+
+  .scrim { padding: 0; place-items: end stretch; }
+  .sheet {
+    width: 100%;
+    max-width: 100%;
+    max-height: 90dvh;
+    border-radius: 18px 18px 0 0;
+    padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .editor-bar { flex-wrap: nowrap; overflow-x: auto; border-radius: var(--r-md); }
+  .editor-bar .divider { flex: 0 0 1px; }
+  .paper { padding: 26px 18px; min-height: 56dvh; }
+
+  .paint-shell { flex-direction: column; align-items: stretch; }
+  .paint-tools { flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 6px; width: 100%; }
+  .paint-tools > div[style] { display: none; }
+  .paint-stage { padding: 8px; }
+  .swatches { grid-auto-flow: column; grid-template-columns: none; }
+
+  /* Pins are placed by percentage, so the line can shrink to the screen. */
+  .track { min-width: 100%; }
+  .cal-grid { gap: 2px; padding: 6px; }
+  .cal-day { min-height: 46px; padding: 4px 3px; gap: 3px; }
+  .cal-day .n { font-size: 11px; }
+  .cal-ev { display: none; }
+  .cal-head { flex-wrap: wrap; }
+  .cal-head .month { min-width: 0; flex: 1; font-size: 14px; }
+
+  .doc-row { gap: 10px; padding: 11px 12px; }
+  .toasts { left: 12px; right: 12px; transform: none; bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .toast { text-align: center; }
+}
+
+/* Touch screens have no hover, so controls that only appear on hover are lost. */
+@media (hover: none) {
+  .task .x, .chat-item .x, .doc-row .actions { opacity: 0.65; }
 }
 
 @media print {

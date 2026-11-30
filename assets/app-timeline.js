@@ -74,12 +74,7 @@
   }
 
   UI.boot().then(() => {
-    state = VFS.readJSON(PATH, {
-      events: [
-        { id: uid(), date: new Date(Date.now() - 12096e5).toISOString().slice(0, 10), title: 'Started the suite' },
-        { id: uid(), date: new Date().toISOString().slice(0, 10), title: 'Today' },
-      ],
-    });
+    state = VFS.readJSON(PATH, { events: [] });
     if (!Array.isArray(state.events)) state.events = [];
     dateInput.value = new Date().toISOString().slice(0, 10);
 

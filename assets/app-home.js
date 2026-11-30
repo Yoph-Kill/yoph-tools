@@ -2,7 +2,7 @@
 (() => {
   const TOOLS = [
     ['word.html', 'Word', 'word', 'Write a document with real formatting, then export it as Markdown.'],
-    ['planner.html', 'Planner', 'planner', 'Three columns and a drag. Today, doing, done.'],
+    ['planner.html', 'Planner', 'planner', 'Three columns: today, doing, done. Drag on a desktop, tap the dots on a phone.'],
     ['calendar.html', 'Calendar', 'calendar', 'A month at a time, with events you click into.'],
     ['timeline.html', 'Timeline', 'timeline', 'Your dates on one line, in order.'],
     ['paint.html', 'Paint', 'paint', 'Brush, eraser, line, circle, fill. Saves strokes, exports PNG.'],

@@ -126,7 +126,7 @@ const UI = (() => {
       const on = ic === active ? ' on' : '';
       return `<a class="nav-item${on}" href="${href}">${icon(ic)}<span>${label}</span></a>`;
     };
-    return `<div class="brand"><div class="mark">Y</div><div class="name">Yoph Suite</div></div>
+    return `<div class="brand"><div class="name">Yoph Suite</div></div>
       ${NAV.map(item).join('')}
       <div class="spacer"></div>
       <div class="sep"></div>
@@ -205,6 +205,35 @@ const UI = (() => {
       document.body.appendChild(scrim);
       input.focus();
       input.select();
+    });
+  }
+
+  /* A list of buttons in a sheet. Resolves the chosen option's value, or null. */
+  function choose({ title, options, cancel = 'Cancel' }) {
+    return new Promise(resolve => {
+      const scrim = document.createElement('div');
+      scrim.className = 'scrim';
+      scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
+        <h2>${title}</h2>
+        <div class="choose-list">
+          ${options.map((o, i) => `<button class="choose-item${o.danger ? ' danger' : ''}" type="button" data-pick="${i}">
+            ${o.icon ? icon(o.icon) : ''}<span>${o.label}</span>
+          </button>`).join('')}
+        </div>
+        <div class="actions" style="margin-top:14px">
+          <button class="btn ghost" data-answer="0">${cancel}</button>
+        </div>
+      </div>`;
+      const close = value => { scrim.remove(); document.removeEventListener('keydown', onKey); resolve(value); };
+      const onKey = e => { if (e.key === 'Escape') close(null); };
+      scrim.addEventListener('click', e => {
+        if (e.target === scrim) return close(null);
+        if (e.target.closest('[data-answer]')) return close(null);
+        const pick = e.target.closest('[data-pick]');
+        if (pick) close(options[Number(pick.dataset.pick)].value);
+      });
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(scrim);
     });
   }
 
@@ -337,7 +366,7 @@ const UI = (() => {
     scrim.querySelector('#reset-files').addEventListener('click', async () => {
       const ok = await dialog({
         title: 'Reset all files?',
-        body: 'Your documents, drawings, chats and settings inside the suite are replaced with the sample set. This cannot be undone.',
+        body: 'Every document, drawing, chat and planner entry in this browser is deleted. You start again with empty folders. This cannot be undone.',
         confirm: 'Reset everything',
         danger: true,
       });
@@ -368,6 +397,41 @@ const UI = (() => {
     try { localStorage.setItem(flag, '1'); } catch (_) {}
   }
 
+  /* The sample document, drawing and data files shipped with the first build. They
+   * are gone from seed.json now, but a visitor who loaded the site before still has
+   * them in their cookies. Remove the ones that were never touched. */
+  const SAMPLE_TASK_IDS = /^seed\d+$/;
+  function looksLikeSampleDoc(body) {
+    return typeof body === 'string' && body.includes('<h1>Welcome</h1>') && body.includes('<h2>Two ways out</h2>');
+  }
+  function looksLikeSampleDrawing(body) {
+    try {
+      const doc = JSON.parse(body);
+      return doc && doc.app === 'yoph-paint' && doc.savedAt === '2026-01-01T00:00:00.000Z';
+    } catch (_) { return false; }
+  }
+  function stripSampleEntries(path) {
+    const body = VFS.read(path);
+    if (!body) return false;
+    let doc;
+    try { doc = JSON.parse(body); } catch (_) { return false; }
+    const list = Array.isArray(doc.tasks) ? 'tasks' : Array.isArray(doc.events) ? 'events' : null;
+    if (!list) return false;
+    const kept = doc[list].filter(item => !SAMPLE_TASK_IDS.test(String(item && item.id)));
+    if (kept.length === doc[list].length) return false;
+    doc[list] = kept;
+    VFS.writeJSON(path, doc).catch(() => {});
+    return true;
+  }
+  async function dropSampleContent() {
+    const flag = 'yoph.seed.samples';
+    try { if (localStorage.getItem(flag)) return; } catch (_) {}
+    if (looksLikeSampleDoc(VFS.read('/documents/Welcome.yophdoc'))) await VFS.remove('/documents/Welcome.yophdoc');
+    if (looksLikeSampleDrawing(VFS.read('/drawings/Starter sketch.yophpaint'))) await VFS.remove('/drawings/Starter sketch.yophpaint');
+    for (const path of ['/data/planner.json', '/data/calendar.json', '/data/timeline.json']) stripSampleEntries(path);
+    try { localStorage.setItem(flag, '1'); } catch (_) {}
+  }
+
   async function boot({ active } = {}) {
     const here = active || ALIAS[currentFile()] || currentFile().replace('.html', '');
     const rail = document.querySelector('.rail');
@@ -380,6 +444,7 @@ const UI = (() => {
     if (typeof VFS !== 'undefined') {
       await VFS.init('seed.json');
       await dropLegacySeed();
+      await dropSampleContent();
     }
     document.dispatchEvent(new CustomEvent('vfs-ready'));
     return typeof VFS !== 'undefined' ? VFS : null;
@@ -408,7 +473,7 @@ const UI = (() => {
   }
 
   return {
-    icon, boot, toast, dialog, prompt, openSettings,
+    icon, boot, toast, dialog, prompt, choose, openSettings,
     theme, aiConfig, aiBuiltinKey: () => AI_BUILTIN_KEY, saveAIConfig, fmtBytes, fmtDate, esc, currentFile,
   };
 })();

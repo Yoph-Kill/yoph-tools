@@ -22,7 +22,7 @@ favicon.ico         browser tab icon
 assets/             site.css, ui.js (shell, theme, settings), vfs.js (file store),
                     ai.js (Gemini + tools + chat store), paint-render.js, app-*.js,
                     icon-*.png, apple-touch-icon.png
-tools/build_seed.py rebuilds seed.json from the sample content
+tools/build_seed.py rebuilds seed.json (the folders a visitor starts with; no files)
 ```
 
 No build step, no dependencies, no backend.
@@ -41,7 +41,7 @@ Model defaults to `gemini-3.5-flash-lite`; Settings → List shows what your key
 
 `assets/vfs.js` keeps a JSON tree in the browser: gzip, base64, split into numbered chunks across cookies (a single cookie caps at ~4 KB, so the tree is sliced at 3.3 KB). Capacity is about 150 KB of text.
 
-`seed.json` holds only sample content — a document, a drawing and the three data files — so the file manager shows things a person made, not the site's own pages and scripts.
+`seed.json` starts a visitor with empty folders and no files. Nothing is preloaded, so the file manager only ever shows things a person made. The app data files (`/data/*.json`) are created the first time something is saved.
 
 - `/documents` — `.yophdoc` (HTML) and `.md`
 - `/drawings` — `.yophpaint` (vector strokes, so drawings stay small)
