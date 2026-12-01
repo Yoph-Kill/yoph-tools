@@ -7,7 +7,7 @@
 
   const grid = document.getElementById('grid');
   const monthLabel = document.getElementById('month');
-  const upcoming = document.getElementById('upcoming');
+  const dayPanel = document.getElementById('day-panel');
   const countChip = document.getElementById('count');
   const calList = document.getElementById('cal-list');
   const importInput = document.getElementById('import-file');
@@ -16,6 +16,7 @@
   let view = new Date(today.getFullYear(), today.getMonth(), 1);
 
   const iso = CAL.day;
+  let selected = iso(today);
   const longDate = key => new Date(key + 'T00:00:00')
     .toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -188,6 +189,7 @@
       const classes = ['cal-day'];
       if (d.getMonth() !== view.getMonth()) classes.push('out');
       if (key === iso(today)) classes.push('today');
+      if (key === selected) classes.push('sel');
 
       let body;
       if (narrow.matches) {
@@ -213,7 +215,7 @@
     grid.innerHTML = dowLabels().map(d => `<div class="cal-dow">${d}</div>`).join('') + cells.join('');
 
     grid.querySelectorAll('.cal-day').forEach(cell => {
-      cell.addEventListener('click', () => openDay(cell.dataset.day));
+      cell.addEventListener('click', () => select(cell.dataset.day));
     });
   }
 
@@ -301,36 +303,61 @@
     scrim.querySelector('input[name="title"]').focus();
   }
 
-  function renderUpcoming() {
-    const now = iso(today);
-    const items = [];
-    CAL.visibleEvents().forEach(e => {
-      if (e.date >= now) items.push({ date: e.date, kind: 'event', event: e });
-    });
-    PLAN.allTasks().forEach(t => {
-      if (t.due && t.due >= now && !t.done) items.push({ date: t.due, kind: 'task', task: t });
-    });
-    items.sort((a, b) => a.date.localeCompare(b.date));
+  function select(day) {
+    selected = day;
+    const inView = day.slice(0, 7) === iso(view).slice(0, 7);
+    if (!inView) {
+      const d = new Date(day + 'T00:00:00');
+      view = new Date(d.getFullYear(), d.getMonth(), 1);
+    }
+    renderGrid();
+    renderDayPanel();
+    if (narrow.matches) openDay(day);
+  }
 
-    upcoming.innerHTML = items.length
-      ? items.slice(0, 6).map(item => item.kind === 'event'
-        ? `<div class="doc-row">
-            <span class="chip-swatch sm" style="--c:${CAL.colorOf(item.event.calendarId)}"></span>
-            <div class="grow">
-              <div class="title">${UI.esc(item.event.title)}</div>
-              <div class="meta">${longDate(item.date)} · ${UI.esc(CAL.nameOf(item.event.calendarId))}</div>
-            </div>
-            <button class="btn icon danger" data-del="${item.event.id}" type="button" title="Delete">${UI.icon('trash')}</button>
-          </div>`
-        : `<div class="doc-row">
-            <span class="chip-swatch sm" style="--c:var(--dim)"></span>
-            <div class="grow">
-              <div class="title">${UI.esc(item.task.title)}</div>
-              <div class="meta">${longDate(item.date)} · Planner</div>
-            </div>
-            <a class="btn icon" href="planner.html" title="Open the planner">${UI.icon('right')}</a>
-          </div>`).join('')
-      : `<div class="empty">${UI.icon('calendar')}<div>No upcoming events.</div></div>`;
+  function renderDayPanel() {
+    const events = CAL.onDate(selected);
+    const tasks = PLAN.dueOn(selected);
+    const options = CAL.calendars()
+      .map(c => `<option value="${c.id}">${UI.esc(c.name)}</option>`)
+      .join('');
+    const bits = [];
+    if (events.length) bits.push(events.length + (events.length === 1 ? ' event' : ' events'));
+    if (tasks.length) bits.push(tasks.length + (tasks.length === 1 ? ' task' : ' tasks'));
+
+    dayPanel.innerHTML = `
+      <div>
+        <div class="dp-date">${longDate(selected)}</div>
+        <div class="dp-sub">${bits.length ? bits.join(' · ') : 'Nothing planned'}</div>
+      </div>
+      <div class="dp-list">
+        ${events.map(e => `<div class="dp-item">
+          <span class="chip-swatch sm" style="--c:${CAL.colorOf(e.calendarId)}"></span>
+          <div class="grow">
+            <div class="t">${UI.esc(e.title)}</div>
+            <div class="m">${UI.esc(CAL.nameOf(e.calendarId))}</div>
+          </div>
+          <button class="btn icon sm danger" data-del="${e.id}" type="button" title="Delete">${UI.icon('trash', 15)}</button>
+        </div>`).join('')}
+        ${tasks.map(t => `<div class="dp-item">
+          <button class="check" data-check="${t.id}" role="checkbox" aria-checked="false"
+            title="Mark as done">${UI.icon('check', 13)}</button>
+          <div class="grow">
+            <div class="t">${UI.esc(t.title)}</div>
+            <div class="m">Planner</div>
+          </div>
+        </div>`).join('')}
+        ${!events.length && !tasks.length
+          ? `<div class="empty" style="border:0;padding:18px 0">${UI.icon('calendar')}<div>Free day.</div></div>`
+          : ''}
+      </div>
+      <form class="dp-add" data-add>
+        <input class="input" name="title" placeholder="Add an event…" autocomplete="off">
+        <div class="row" style="gap:6px">
+          <select class="input" name="calendar" style="flex:1">${options}</select>
+          <button class="btn primary sm" type="submit">Add</button>
+        </div>
+      </form>`;
   }
 
   function render() {
@@ -338,7 +365,7 @@
     countChip.textContent = shown + (shown === 1 ? ' event' : ' events');
     renderCalendars();
     renderGrid();
-    renderUpcoming();
+    renderDayPanel();
   }
 
   document.addEventListener('cloud-changed', () => { if (typeof render === 'function') render(); });
@@ -368,23 +395,38 @@
       importFile(file);
     });
 
-    upcoming.addEventListener('click', async e => {
+    dayPanel.addEventListener('click', async e => {
       const del = e.target.closest('[data-del]');
-      if (!del) return;
-      const event = CAL.events().find(x => x.id === del.dataset.del);
-      if (!event) return;
-      const ok = await UI.confirm({
-        title: 'Delete event?',
-        body: '“' + UI.esc(event.title) + '” on ' + longDate(event.date) + ' will be deleted.',
-        confirm: 'Delete',
-        danger: true,
-      });
-      if (!ok) return;
-      CAL.removeEvent(event.id);
-      render();
+      if (del) {
+        const event = CAL.events().find(x => x.id === del.dataset.del);
+        if (!event) return;
+        const ok = await UI.confirm({
+          title: 'Delete event?',
+          body: '“' + UI.esc(event.title) + '” on ' + longDate(event.date) + ' will be deleted.',
+          confirm: 'Delete',
+          danger: true,
+        });
+        if (!ok) return;
+        CAL.removeEvent(event.id);
+        render();
+        return;
+      }
+      const check = e.target.closest('[data-check]');
+      if (check) { PLAN.toggleTask(check.dataset.check); render(); }
     });
 
-    narrow.addEventListener('change', renderGrid);
+    dayPanel.addEventListener('submit', e => {
+      e.preventDefault();
+      const input = dayPanel.querySelector('input[name="title"]');
+      const title = input.value.trim();
+      if (!title) return;
+      CAL.addEvent({ calendarId: dayPanel.querySelector('select[name="calendar"]').value, date: selected, title });
+      input.value = '';
+      render();
+      dayPanel.querySelector('input[name="title"]').focus();
+    });
+
+    narrow.addEventListener('change', () => { renderGrid(); renderDayPanel(); });
     render();
   });
 })();

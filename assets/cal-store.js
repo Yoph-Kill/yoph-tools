@@ -169,17 +169,20 @@ const CAL = (() => {
   }
 
   /* visibility is a view preference, so it lives in localStorage */
-  function hiddenIds() {
+  /* Each view keeps its own set of hidden calendars: hiding one on the grid
+     should not empty the timeline, and the timeline starts with everything on. */
+  const keyFor = scope => HIDDEN_KEY + '.' + (scope || 'calendar');
+  function hiddenIds(scope) {
     try {
-      const list = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]');
+      const list = JSON.parse(localStorage.getItem(keyFor(scope)) || '[]');
       return Array.isArray(list) ? list : [];
     } catch (_) { return []; }
   }
-  function isVisible(id) { return !hiddenIds().includes(id); }
-  function toggleVisible(id) {
-    const hidden = hiddenIds();
+  function isVisible(id, scope) { return !hiddenIds(scope).includes(id); }
+  function toggleVisible(id, scope) {
+    const hidden = hiddenIds(scope);
     const next = hidden.includes(id) ? hidden.filter(x => x !== id) : hidden.concat(id);
-    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(next)); } catch (_) {}
+    try { localStorage.setItem(keyFor(scope), JSON.stringify(next)); } catch (_) {}
     return next;
   }
 
@@ -189,8 +192,8 @@ const CAL = (() => {
   const nameOf = id => (calendar(id) || {}).name || 'Calendar';
   const events = () => state.events;
 
-  function visibleEvents() {
-    return state.events.filter(e => isVisible(e.calendarId));
+  function visibleEvents(scope) {
+    return state.events.filter(e => isVisible(e.calendarId, scope));
   }
 
   function onDate(date) {

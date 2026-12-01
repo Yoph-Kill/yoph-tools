@@ -355,7 +355,7 @@ const Cloud = (() => {
             call('files.put', { files: [{ id: item.id, baseRev: item.conflict.rev, content: now.get(path) }] })
               .then(() => snapshot.set(path, now.get(path) || ''))
               .catch(() => {});
-            if (window.UI && UI.toast) UI.toast('Someone else edited that file; your version was saved on top.');
+            if (typeof UI !== 'undefined' && UI.toast) UI.toast('Someone else edited that file; your version was saved on top.');
             return;
           }
           if (item.error) return;
@@ -390,12 +390,28 @@ const Cloud = (() => {
       })));
     }
 
+    let pendingPushes = 0;
+    let pushFailed = false;
+
     async function flush(state) {
       live = state;
+      pendingPushes += 1;
+      /* The page will ask before closing while a write is still on its way. */
+      if (typeof UI !== 'undefined' && UI.dirty) UI.dirty.mark('cloud');
       busy(1);
-      queue = queue.then(() => push(state)).catch(err => {
-        if (window.UI && UI.toast) UI.toast(err.message || 'Cloud sync failed.');
-      }).then(() => busy(-1));
+      queue = queue.then(() => push(state))
+        .then(() => { pushFailed = false; })
+        .catch(err => {
+          pushFailed = true;
+          if (typeof UI !== 'undefined' && UI.toast) UI.toast(err.message || 'Cloud sync failed.');
+        })
+        .then(() => {
+          pendingPushes -= 1;
+          busy(-1);
+          if (pendingPushes > 0 || typeof UI === 'undefined' || !UI.dirty) return;
+          if (pushFailed) UI.dirty.mark('failed'); else UI.dirty.clear('failed');
+          UI.dirty.clear('cloud');
+        });
       /* Deliberately not awaited: the tree is already updated in memory, so the
          page moves on and the sheet catches up. */
     }

@@ -192,3 +192,11 @@ Each calendar is its own file, `/data/calendars/<id>.json`, holding
 `{ id, name, color, events }`. Sharing a calendar shares that one file, and the
 Share button on Calendar and Timeline asks which calendar first. The old single
 `/data/calendars.json` is folded in on first load and then removed.
+
+## Unsaved work
+
+`UI.dirty` holds a set of reasons. `Cloud` marks `cloud` while a push is in the
+queue and clears it when the queue drains, so the browser asks before a tab
+closes with a write still on its way. A failed push leaves `failed` marked until
+a later push succeeds. Dialogs mark `dialog` once something is typed into them,
+and the timeline's add field marks `form`.

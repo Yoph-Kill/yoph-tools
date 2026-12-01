@@ -21,7 +21,7 @@
 
   function renderLegend() {
     legend.innerHTML = CAL.calendars().map(cal => {
-      const on = CAL.isVisible(cal.id);
+      const on = CAL.isVisible(cal.id, 'timeline');
       return `<button class="cal-chip ${on ? '' : 'off'}" data-toggle="${cal.id}" type="button"
         aria-pressed="${on}" title="${on ? 'Hide' : 'Show'} ${UI.esc(cal.name)}">
         <span class="chip-swatch sm" style="--c:${cal.color}"></span>${UI.esc(cal.name)}
@@ -38,7 +38,7 @@
   }
 
   function render() {
-    const events = [...CAL.visibleEvents()].sort((a, b) => a.date.localeCompare(b.date));
+    const events = [...CAL.visibleEvents('timeline')].sort((a, b) => a.date.localeCompare(b.date));
     countChip.textContent = events.length + (events.length === 1 ? ' point' : ' points');
     renderLegend();
     renderSelect();
@@ -106,14 +106,19 @@
       if (!date || !title) return;
       CAL.addEvent({ calendarId: calendarSelect.value, date, title });
       titleInput.value = '';
+      UI.dirty.clear('form');
       render();
       save();
+    });
+
+    titleInput.addEventListener('input', () => {
+      if (titleInput.value.trim()) UI.dirty.mark('form'); else UI.dirty.clear('form');
     });
 
     legend.addEventListener('click', e => {
       const btn = e.target.closest('[data-toggle]');
       if (!btn) return;
-      CAL.toggleVisible(btn.dataset.toggle);
+      CAL.toggleVisible(btn.dataset.toggle, 'timeline');
       render();
     });
 
