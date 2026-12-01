@@ -9,24 +9,30 @@
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=57">
+<link rel="stylesheet" href="assets/site.css?v=58">
 </head>
-<body>
+<body class="chat-body">
 <div class="app">
   <nav class="rail"></nav>
-  <main class="main wide">
+  <main class="main wide chat-page">
 
     <div class="chat">
-      <aside class="chat-list">
+      <aside class="chat-list" id="chat-list">
         <div class="head">
           <strong style="font-size:13px">Chats</strong>
           <span class="grow"></span>
           <button class="btn icon" id="new-chat" title="New chat"></button>
+          <button class="btn icon chat-close" id="chats-close" title="Close"></button>
         </div>
         <div id="chats"></div>
       </aside>
 
       <section class="chat-main">
+        <div class="chat-top">
+          <button class="btn icon" id="chats-toggle" aria-label="Chats" aria-expanded="false" aria-controls="chat-list"></button>
+          <span class="chat-title" id="chat-title">Yoph AI</span>
+          <button class="btn icon" id="new-chat-top" aria-label="New chat"></button>
+        </div>
         <div class="thread" id="thread" style="flex:1"></div>
 
         <div class="composer">
@@ -40,15 +46,16 @@
 
   </main>
 </div>
+<div class="chat-scrim" id="chat-scrim" hidden></div>
 
-<script src="assets/vfs.js?v=57"></script>
-<script src="assets/cloud.js?v=57"></script>
-<script src="assets/icons.js?v=57"></script>
-<script src="assets/ui.js?v=57"></script>
-<script src="assets/cal-store.js?v=57"></script>
-<script src="assets/plan-store.js?v=57"></script>
-<script src="assets/help-data.js?v=57"></script>
-<script src="assets/ai.js?v=57"></script>
-<script src="assets/app-ai.js?v=57"></script>
+<script src="assets/vfs.js?v=58"></script>
+<script src="assets/cloud.js?v=58"></script>
+<script src="assets/icons.js?v=58"></script>
+<script src="assets/ui.js?v=58"></script>
+<script src="assets/cal-store.js?v=58"></script>
+<script src="assets/plan-store.js?v=58"></script>
+<script src="assets/help-data.js?v=58"></script>
+<script src="assets/ai.js?v=58"></script>
+<script src="assets/app-ai.js?v=58"></script>
 </body>
 </html>
