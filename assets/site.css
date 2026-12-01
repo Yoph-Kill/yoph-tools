@@ -870,6 +870,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: sticky;
   bottom: 0;
   padding-top: 10px;
+  /* Same trick as the editor bar: sticky pins to the floor, so the page's
+     bottom gap lives inside the box and is cancelled by a negative margin. */
+  padding-bottom: 16px;
+  margin-bottom: -16px;
   background: linear-gradient(to top, var(--bg) 62%, transparent);
 }
 .composer .box {
