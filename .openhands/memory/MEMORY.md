@@ -41,10 +41,14 @@
   even for errors, so the client reads `error.code`.
 - Model notes (this environment): 3.5-flash-lite and 3.1-flash-lite work; 3.8/3.7-flash 503;
   3.6-flash and gemini-flash-latest hang; gemini-pro-latest 429.
-- `git push` with the ambient credential returns 403 (GitHub App token lacks contents:write). The
-  working path is the owner's classic token: `git remote set-url origin
-  https://x-access-token:$TOKEN@github.com/Yoph-Kill/yoph-tools.git`, push, then put the plain URL
-  back. Never commit the token.
+- `git push` with the ambient credential returns 403: `$GITHUB_TOKEN` is a GitHub App installation
+  token with metadata only (`POST /git/refs` -> "Resource not accessible by integration"), and
+  `$OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB` is dead (401). Needs the owner's classic PAT, used inline
+  (`git push https://<pat>@github.com/Yoph-Kill/yoph-tools.git <branch>`) so the remote URL stays
+  clean. Never commit or echo the token; scrub `~/.bash_history` after use.
+- GitHub Pages serves `main`, so work is only live after a merge there (build takes ~30s; check
+  `GET /repos/{o}/{r}/pages/builds/latest` then curl the live `?v=`). Merge with
+  `PUT /pulls/N/merge-async` (`merge_method=squash`) and poll `/merge-async/<uuid>`.
 - Data lives in two stores shared across pages: `plan-store.js` (`/data/planner.json`, lists of
   tasks) and `cal-store.js` (`/data/calendars.json`, calendars + events; the timeline is a view of
   it). Paint strokes and flood fill are in `paint-render.js`.
