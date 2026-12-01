@@ -1706,3 +1706,69 @@ html[data-motion="reduced"] .account-chip .face-spin { animation-duration: 2s; }
   .account-chip .face-name { display: none; }
   .account-chip { padding: 6px; }
 }
+
+/* chat on a phone --------------------------------------------------------- */
+/* The list is a drawer over the thread, the thread takes the height, and the
+   composer sits at the foot with the safe area respected. */
+.chat-top { display: none; }
+.chat-close { display: none; }
+.chat-scrim { display: none; }
+
+@media (max-width: 980px) {
+  /* The page itself never scrolls: the thread is the only scrolling part. */
+  body.chat-body { overflow: hidden; }
+  .main.chat-page { padding-bottom: 0; }
+  .chat {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    height: calc(100dvh - var(--rail-h) - 22px);
+    min-height: 0;
+  }
+  .chat-top {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    padding-bottom: 8px;
+  }
+  .chat-top .chat-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .chat-list {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    top: calc(var(--rail-h) + 8px);
+    max-height: min(62dvh, 420px);
+    z-index: 46;
+    box-shadow: 0 14px 36px rgba(24, 20, 16, .18);
+    opacity: 0;
+    transform: translateY(-10px);
+    pointer-events: none;
+    transition: opacity 150ms ease, transform 150ms ease;
+  }
+  .chat-list.open { opacity: 1; transform: none; pointer-events: auto; }
+  .chat-close { display: inline-flex; }
+  .chat-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    background: rgba(24, 20, 16, .32);
+  }
+  .chat-scrim[hidden] { display: none; }
+  .thread { gap: 10px; }
+  .bubble { max-width: 92%; font-size: 14px; padding: 11px 14px; }
+  .composer { padding-top: 8px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  .composer .box { padding-left: 14px; }
+  /* 16px keeps iOS from zooming the page when the field is focused. */
+  .composer textarea { font-size: 16px; }
+  .cookie-notice { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}

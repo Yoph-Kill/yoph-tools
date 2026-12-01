@@ -4,6 +4,11 @@
   const chatsHost = document.getElementById('chats');
   const input = document.getElementById('input');
   const sendBtn = document.getElementById('send');
+  const listEl = document.getElementById('chat-list');
+  const scrim = document.getElementById('chat-scrim');
+  const toggleBtn = document.getElementById('chats-toggle');
+  const titleEl = document.getElementById('chat-title');
+  const wide = matchMedia('(min-width: 981px)');
 
   let chat = null;
   let busy = false;
@@ -115,6 +120,17 @@
     });
   }
 
+  /* On a phone the chat list is a drawer over the thread, not a column. */
+  function showList(open) {
+    listEl.classList.toggle('open', open);
+    scrim.hidden = !open;
+    toggleBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  function setTitle(text) {
+    if (titleEl) titleEl.textContent = text || 'Yoph AI';
+  }
+
   /* chat lifecycle ------------------------------------------------------- */
   function open(id) {
     const loaded = AI.load(id);
@@ -122,9 +138,11 @@
     chat = loaded;
     if (!chat.contents) chat.contents = rebuildContents(chat);
     history.replaceState(null, '', '?chat=' + encodeURIComponent(chat.id));
+    setTitle(chat.title);
+    showList(false);
     renderChats();
     renderThread();
-    input.focus();
+    if (wide.matches) input.focus();
   }
 
   function rebuildContents(target) {
@@ -139,9 +157,11 @@
   function newChat() {
     chat = { id: null, title: 'New chat', messages: [], contents: [] };
     history.replaceState(null, '', location.pathname);
+    setTitle('New chat');
+    showList(false);
     renderChats();
     renderThread();
-    input.focus();
+    if (wide.matches) input.focus();
   }
 
   /* sending -------------------------------------------------------------- */
@@ -206,6 +226,15 @@
     }
 
     document.getElementById('new-chat').addEventListener('click', newChat);
+    document.getElementById('new-chat-top').innerHTML = UI.icon('plus');
+    document.getElementById('chats-toggle').innerHTML = UI.icon('more');
+    document.getElementById('chats-close').innerHTML = UI.icon('close');
+    toggleBtn.addEventListener('click', () => showList(!listEl.classList.contains('open')));
+    document.getElementById('chats-close').addEventListener('click', () => showList(false));
+    document.getElementById('new-chat-top').addEventListener('click', newChat);
+    scrim.addEventListener('click', () => showList(false));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') showList(false); });
+    wide.addEventListener('change', () => showList(false));
 
     sendBtn.addEventListener('click', () => submit());
     input.addEventListener('input', autoGrow);
