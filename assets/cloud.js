@@ -154,8 +154,18 @@ const Cloud = (() => {
         const got = await call('files.get', { ids: ids.slice(i, i + 30) });
         (got.files || []).forEach(file => contents.set(file.id, file));
       }
+      /* Build paths from the folder tree rather than trusting the cached path
+         column: a rename updates the name first, and the cached path can lag. */
+      const byId = new Map(files.map(file => [file.id, file]));
+      const pathOf = file => {
+        const parts = [];
+        let cursor = file;
+        let guard = 0;
+        while (cursor && guard++ < 40) { parts.unshift(cursor.name); cursor = byId.get(cursor.parentId); }
+        return '/' + parts.join('/');
+      };
       files.forEach(file => {
-        const path = file.path || ('/' + file.name);
+        const path = pathOf(file);
         meta.set(path, { id: file.id, rev: file.rev, access: file.access, owner: file.owner, type: file.type });
         if (file.type === 'folder') {
           if (!state.dirs.includes(path)) state.dirs.push(path);
