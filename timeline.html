@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=41">
+<link rel="stylesheet" href="assets/site.css?v=43">
 </head>
 <body>
 <div class="app">
@@ -22,11 +22,14 @@
       <span class="chip" id="count"></span>
     </div>
 
-    <form class="row wrap" id="add" style="gap:8px;margin-bottom:16px">
+    <form class="row wrap" id="add" style="gap:8px;margin-bottom:12px">
       <input class="input" type="date" id="date" style="width:180px">
       <input class="input" id="title" placeholder="What happened?" style="flex:1;min-width:200px">
+      <select class="input" id="calendar" style="width:auto" title="Calendar"></select>
       <button class="btn primary" type="submit">Add</button>
     </form>
+
+    <div class="cal-legend" id="legend"></div>
 
     <div class="track-wrap">
       <div class="track" id="track"></div>
@@ -35,8 +38,9 @@
   </main>
 </div>
 
-<script src="assets/vfs.js?v=41"></script>
-<script src="assets/ui.js?v=41"></script>
-<script src="assets/app-timeline.js?v=41"></script>
+<script src="assets/vfs.js?v=43"></script>
+<script src="assets/ui.js?v=43"></script>
+<script src="assets/cal-store.js?v=43"></script>
+<script src="assets/app-timeline.js?v=43"></script>
 </body>
 </html>

@@ -1,0 +1,283 @@
+/* Calendars: one store shared by the calendar and the timeline.
+ *
+ * /data/calendars.json
+ *   calendars: [{ id, name, color }]
+ *   events:    [{ id, calendarId, date: 'YYYY-MM-DD', title, notes, uid }]
+ *
+ * The old /data/calendar.json and /data/timeline.json are folded into one
+ * default calendar the first time this loads, then removed.
+ */
+const CAL = (() => {
+  const PATH = '/data/calendars.json';
+  const LEGACY = ['/data/calendar.json', '/data/timeline.json'];
+  const HIDDEN_KEY = 'yoph.calendar.hidden';
+  const PALETTE = ['#dd7e6b', '#5b8def', '#3f9d7a', '#b07cd6', '#d9a441', '#5aa9c9', '#c2668a', '#7a8699'];
+
+  let state = null;
+  let loading = null;
+
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const save = () => VFS.writeJSON(PATH, state).catch(err => UI.toast(err.message));
+  const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  function blank() {
+    return { calendars: [{ id: 'main', name: 'Calendar', color: PALETTE[0] }], events: [] };
+  }
+
+  function normalise(raw) {
+    const out = blank();
+    if (raw && Array.isArray(raw.calendars) && raw.calendars.length) {
+      out.calendars = raw.calendars.map((cal, i) => ({
+        id: cal.id || uid(),
+        name: String(cal.name || 'Calendar'),
+        color: /^#[0-9a-f]{6}$/i.test(cal.color || '') ? cal.color : PALETTE[i % PALETTE.length],
+      }));
+    }
+    if (raw && Array.isArray(raw.events)) {
+      out.events = raw.events
+        .filter(e => e && e.date && e.title)
+        .map(e => ({
+          id: e.id || uid(),
+          calendarId: e.calendarId || out.calendars[0].id,
+          date: String(e.date).slice(0, 10),
+          title: String(e.title),
+          notes: e.notes ? String(e.notes) : '',
+          uid: e.uid ? String(e.uid) : '',
+        }));
+    }
+    return out;
+  }
+
+  async function migrate() {
+    const fresh = blank();
+    const seen = new Set();
+    for (const path of LEGACY) {
+      const old = VFS.readJSON(path, null);
+      if (old && Array.isArray(old.events)) {
+        for (const e of old.events) {
+          if (!e || !e.date || !e.title) continue;
+          const id = e.id || uid();
+          if (seen.has(id)) continue;
+          seen.add(id);
+          fresh.events.push({
+            id, calendarId: 'main', date: String(e.date).slice(0, 10),
+            title: String(e.title), notes: '', uid: '',
+          });
+        }
+        VFS.remove(path);
+      }
+    }
+    return fresh;
+  }
+
+  async function ensure() {
+    if (state) return state;
+    if (!loading) {
+      loading = (async () => {
+        await VFS.init('seed.json');
+        const raw = VFS.readJSON(PATH, null);
+        state = raw ? normalise(raw) : await migrate();
+        await VFS.writeJSON(PATH, state);
+        return state;
+      })();
+    }
+    return loading;
+  }
+
+  /* visibility is a view preference, so it lives in localStorage */
+  function hiddenIds() {
+    try {
+      const list = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (_) { return []; }
+  }
+  function isVisible(id) { return !hiddenIds().includes(id); }
+  function toggleVisible(id) {
+    const hidden = hiddenIds();
+    const next = hidden.includes(id) ? hidden.filter(x => x !== id) : hidden.concat(id);
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(next)); } catch (_) {}
+    return next;
+  }
+
+  const calendars = () => state.calendars;
+  const calendar = id => state.calendars.find(c => c.id === id) || null;
+  const colorOf = id => (calendar(id) || {}).color || PALETTE[0];
+  const nameOf = id => (calendar(id) || {}).name || 'Calendar';
+  const events = () => state.events;
+
+  function visibleEvents() {
+    return state.events.filter(e => isVisible(e.calendarId));
+  }
+
+  function onDate(date) {
+    return visibleEvents().filter(e => e.date === date).sort((a, b) => a.title.localeCompare(b.title));
+  }
+
+  function addCalendar(name, color) {
+    const used = state.calendars.length;
+    const cal = {
+      id: uid(),
+      name: String(name || 'Calendar').trim() || 'Calendar',
+      color: color || PALETTE[used % PALETTE.length],
+    };
+    state.calendars.push(cal);
+    save();
+    return cal;
+  }
+
+  function renameCalendar(id, name) {
+    const cal = calendar(id);
+    if (!cal) return null;
+    cal.name = String(name || '').trim() || cal.name;
+    save();
+    return cal;
+  }
+
+  function setColor(id, color) {
+    const cal = calendar(id);
+    if (!cal || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+    cal.color = color;
+    save();
+    return cal;
+  }
+
+  function removeCalendar(id) {
+    if (state.calendars.length < 2) return false;
+    state.calendars = state.calendars.filter(c => c.id !== id);
+    state.events = state.events.filter(e => e.calendarId !== id);
+    save();
+    return true;
+  }
+
+  function addEvent({ calendarId, date, title, notes, uid: sourceUid }) {
+    const target = calendar(calendarId) || state.calendars[0];
+    const event = {
+      id: uid(),
+      calendarId: target.id,
+      date: String(date).slice(0, 10),
+      title: String(title || '').trim() || 'Untitled',
+      notes: notes ? String(notes) : '',
+      uid: sourceUid ? String(sourceUid) : '',
+    };
+    state.events.push(event);
+    save();
+    return event;
+  }
+
+  function updateEvent(id, patch) {
+    const event = state.events.find(e => e.id === id);
+    if (!event) return null;
+    if (patch.date) event.date = String(patch.date).slice(0, 10);
+    if (patch.title) event.title = String(patch.title);
+    if (patch.notes != null) event.notes = String(patch.notes);
+    if (patch.calendarId && calendar(patch.calendarId)) event.calendarId = patch.calendarId;
+    save();
+    return event;
+  }
+
+  function removeEvent(id) {
+    const before = state.events.length;
+    state.events = state.events.filter(e => e.id !== id);
+    if (state.events.length !== before) save();
+    return state.events.length !== before;
+  }
+
+  /* iCalendar ------------------------------------------------------------ */
+  function unescapeICS(value) {
+    return String(value)
+      .replace(/\\n/gi, '\n')
+      .replace(/\\,/g, ',')
+      .replace(/\\;/g, ';')
+      .replace(/\\\\/g, '\\')
+      .trim();
+  }
+
+  function icsDate(value) {
+    const hit = String(value).trim().match(/(\d{4})(\d{2})(\d{2})/);
+    return hit ? `${hit[1]}-${hit[2]}-${hit[3]}` : '';
+  }
+
+  function parseICS(text) {
+    const lines = String(text).replace(/\r\n[ \t]/g, '').replace(/\r/g, '\n').split('\n');
+    const found = [];
+    let name = '';
+    let current = null;
+    for (const raw of lines) {
+      const line = raw.trim();
+      const colon = line.indexOf(':');
+      if (colon < 0) continue;
+      const head = line.slice(0, colon);
+      const value = line.slice(colon + 1);
+      const key = head.split(';')[0].toUpperCase();
+
+      if (key === 'BEGIN' && /^VEVENT$/i.test(value.trim())) { current = {}; continue; }
+      if (key === 'END' && /^VEVENT$/i.test(value.trim())) {
+        if (current) found.push(current);
+        current = null;
+        continue;
+      }
+      if (!current) {
+        if (key === 'X-WR-CALNAME') name = unescapeICS(value);
+        continue;
+      }
+      if (key === 'SUMMARY') current.title = unescapeICS(value);
+      else if (key === 'DTSTART') current.date = icsDate(value);
+      else if (key === 'DESCRIPTION') current.notes = unescapeICS(value).slice(0, 500);
+      else if (key === 'UID') current.uid = value.trim();
+      else if (key === 'STATUS' && /CANCELLED/i.test(value)) current.cancelled = true;
+    }
+    return { name, events: found.filter(e => e.date && e.title && !e.cancelled) };
+  }
+
+  function importICS(text, fallbackName) {
+    const parsed = parseICS(text);
+    const name = parsed.name || fallbackName || 'Imported calendar';
+    const known = new Set(state.events.filter(e => e.uid).map(e => e.uid));
+    const fresh = parsed.events.filter(e => !(e.uid && known.has(e.uid)));
+    const skipped = parsed.events.length - fresh.length;
+    if (!fresh.length) return { calendar: null, added: 0, skipped };
+
+    /* Importing the same file twice should top up its calendar, not make another. */
+    const cal = state.calendars.find(c => c.name.toLowerCase() === name.toLowerCase()) || addCalendar(name);
+    let added = 0;
+    for (const e of fresh) {
+      state.events.push({
+        id: uid(),
+        calendarId: cal.id,
+        date: e.date,
+        title: e.title,
+        notes: e.notes || '',
+        uid: e.uid || '',
+      });
+      if (e.uid) known.add(e.uid);
+      added++;
+    }
+    save();
+    return { calendar: cal, added, skipped };
+  }
+
+  return {
+    PALETTE,
+    ensure,
+    save,
+    day,
+    calendars,
+    calendar,
+    colorOf,
+    nameOf,
+    isVisible,
+    toggleVisible,
+    events,
+    visibleEvents,
+    onDate,
+    addCalendar,
+    renameCalendar,
+    setColor,
+    removeCalendar,
+    addEvent,
+    updateEvent,
+    removeEvent,
+    importICS,
+    parseICS,
+  };
+})();

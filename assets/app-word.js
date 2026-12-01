@@ -289,5 +289,14 @@
     paper.focus();
   }
 
-  UI.boot().then(start);
+  UI.boot().then(() => {
+    start();
+    /* The bar sticks to the top; the shadow says it is covering text. */
+    const top = document.getElementById('editor-top');
+    if (top) {
+      const shade = () => top.classList.toggle('stuck', window.scrollY > 6);
+      window.addEventListener('scroll', shade, { passive: true });
+      shade();
+    }
+  });
 })();

@@ -215,53 +215,60 @@ const HELP = {
           slug: 'planner',
           title: 'Planner',
           icon: 'planner',
-          summary: 'Three columns, priorities, and moving work along.',
+          summary: 'A board of lists, with priorities, dates and drag between columns.',
           body: `
-<p>The planner is three columns: <strong>Today</strong>, <strong>Doing</strong> and <strong>Done</strong>. Everything is a task with a title and a priority.</p>
+<p>The planner is a board of lists. It starts with <strong>Today</strong>, <strong>Doing</strong> and <strong>Done</strong>, and you can add as many more as your work needs: one per project, one per person, one per week.</p>
 
-<h2>Adding</h2>
-<p>Each column has a field at the bottom. Type and press <kbd>Enter</kbd>. New tasks start with normal priority.</p>
+<h2>Adding a task</h2>
+<p>Each list has a field at the bottom. Type and press <kbd>Enter</kbd>. The task appears at the top of the list with a checkbox, a priority dot and a menu.</p>
+
+<h2>Ticking work off</h2>
+<p>The checkbox on the left marks a task done and fades it. Ticked tasks stay where they are, so Done is a place you can see rather than a filter you have to remember. The chip at the top right counts the tasks still open across every list.</p>
 
 <h2>Priority</h2>
-<p>The small dot on the left of a task is its priority. Click it to cycle through normal, high and low. The colour is the only difference, so it is safe to ignore.</p>
+<p>The dot beside a task is its priority. Click it to cycle normal, high and low. The colour is the only difference, so it is safe to ignore.</p>
 
-<h2>Moving work</h2>
+<h2>Dates, names and moving</h2>
+<p><strong>...</strong> on a task opens its menu: <strong>Due</strong> sets a date, <strong>Rename</strong> edits the title, <strong>Move</strong> sends it to another list, <strong>Delete</strong> asks first. A task with a date shows a chip — <em>Today</em>, <em>Tomorrow</em> or a short date — and the same date appears on the calendar.</p>
 <ul>
-  <li><strong>On a computer:</strong> drag a card into another column.</li>
-  <li><strong>On a phone or tablet:</strong> tap the <strong>three dots</strong> on the card and choose the column. Dragging is unreliable on touch, so the menu is the way.</li>
+  <li><strong>On a computer:</strong> drag a card into another list.</li>
+  <li><strong>On a phone or tablet:</strong> use the menu and <strong>Move</strong>. Dragging is unreliable on touch.</li>
 </ul>
 
-<h2>Renaming and deleting</h2>
-<p>The same menu has <strong>Rename</strong> and <strong>Delete</strong>. Delete asks first, and says which task it is about to remove.</p>
+<h2>Lists</h2>
+<p><strong>New list</strong> at the top right adds a column and asks for its name. The menu in a list header renames it, or deletes it and its tasks after asking.</p>
 
-<h2>The count</h2>
-<p>The chip at the top right counts open tasks: everything that is not in Done. The Done column keeps finished work rather than hiding it.</p>
-
-<div class="help-callout">The planner holds one list. If you want work split by project, put the project in the task title.</div>
+<div class="help-callout">On a narrow screen the lists stack into one column, so a long board reads top to bottom instead of sideways.</div>
 `,
         },
         {
           slug: 'calendar',
           title: 'Calendar',
           icon: 'calendar',
-          summary: 'A month at a time, with events you can add and remove.',
+          summary: 'A month at a time, several calendars, colours and .ics import.',
           body: `
-<p>The calendar shows one month. Arrows move back and forward, <strong>Today</strong> comes back to the current month, and the chip counts your events.</p>
+<p>The calendar shows one month. Arrows move back and forward, <strong>Today</strong> comes back to the current month, and the chip counts the events you can see.</p>
+
+<h2>Calendars and colours</h2>
+<p>Every event belongs to a calendar, and each calendar has a name and a colour. The panel on the left lists them with a count. <strong>+</strong> adds one, the menu renames or deletes it, the swatch opens a colour picker, and the eye hides a calendar without deleting anything. Hiding is how you keep work and home apart without losing either.</p>
 
 <h2>Adding an event</h2>
-<p>Click or tap a day. A sheet asks for a title and the date, prefilled with the day you picked. Press <kbd>Enter</kbd> or <strong>Add</strong>.</p>
+<p>Click or tap a day. A sheet lists that day's events and offers a field at the bottom: type a title, choose the calendar, press <kbd>Enter</kbd> or <strong>Add</strong>.</p>
 
 <h2>Removing an event</h2>
-<p>Click the event. A dialog names it and its date and asks before deleting, so a stray click cannot lose anything. On a phone, open the day first: the sheet lists that day's events, each with a bin.</p>
+<p>Each event in the sheet has a bin, and so does each row of <strong>Next up</strong>. Deleting asks first and names the event, so a stray click cannot lose anything.</p>
+
+<h2>Tasks with dates</h2>
+<p>A planner task with a due date appears on its day in grey, with a small tick. It is a reminder of the date, not a second copy: ticking it off in the planner clears it here too.</p>
+
+<h2>Importing</h2>
+<p><strong>Import .ics</strong> takes a calendar exported from Google Calendar, Apple Calendar or Outlook. The file becomes a new calendar with its own colour, and importing the same file twice skips what is already there.</p>
 
 <h2>Next up</h2>
-<p>Below the grid, the next few events in date order, each with a bin beside it. This is the fastest way to clear something you just added by mistake.</p>
+<p>Below the grid, the next few events in date order. This is the fastest way to clear something you just added by mistake.</p>
 
 <h2>On a phone</h2>
-<p>A month of cells is too narrow for titles, so each cell shows dots instead: one per event. Tap a day to see the full list in a sheet.</p>
-
-<h2>Week start</h2>
-<p>Monday by default. Change it to Sunday in <a href="help-settings.html">Settings</a>; the grid redraws from the new first column.</p>
+<p>A month of cells is too narrow for titles, so each cell shows dots instead: one per event, coloured by calendar. Tap a day to see the full list in a sheet.</p>
 
 <div class="help-callout">Events have no times, only dates. For a schedule, put the time in the title.</div>
 `,
@@ -270,21 +277,21 @@ const HELP = {
           slug: 'timeline',
           title: 'Timeline',
           icon: 'timeline',
-          summary: 'Dates on one line, oldest to newest.',
+          summary: 'Your events on one line, oldest to newest, coloured by calendar.',
           body: `
-<p>The timeline puts dated points on a single horizontal line, spaced by how far apart they are. Two things a week apart sit close together; two things a year apart sit far apart.</p>
+<p>The timeline puts dated points on a single line, oldest to newest, spaced by how far apart they are. Two things a week apart sit close together; two things a year apart sit far apart.</p>
+
+<h2>What appears</h2>
+<p>Every event in the calendars you can see, coloured by its calendar. The legend above the line lists those calendars: click one to hide or show its points. It is the same switch as on the calendar page, so the two pages always agree.</p>
 
 <h2>Adding a point</h2>
-<p>Pick a date, type what happened, press <strong>Add</strong>. The line re-scales to fit everything.</p>
-
-<h2>Removing a point</h2>
-<p>Click the point. It asks before removing, and names what it is about to delete.</p>
+<p>Pick a date, type what happened, choose the calendar, press <strong>Add</strong>. A point is an event, so it appears in the calendar too, and the line re-scales to fit.</p>
 
 <h2>Reading it</h2>
 <p>Points alternate above and below the line so the labels do not collide, and the ends are nudged inwards so nothing is cut off at the edge. Year marks appear when the range is wide enough to need them.</p>
 
 <h2>On a phone</h2>
-<p>The line fits the screen width instead of scrolling sideways, so points can sit close together. Tapping one still works; the label is the button.</p>
+<p>The line fits the screen width instead of scrolling sideways, so points can sit close together. The label is the button; tapping it opens the event.</p>
 
 <div class="help-callout">An empty timeline says so. Add two points a month apart to see how the spacing works.</div>
 `,
@@ -293,7 +300,7 @@ const HELP = {
           slug: 'paint',
           title: 'Paint',
           icon: 'paint',
-          summary: 'Brush, eraser, line, circle and fill, saved as strokes.',
+          summary: 'Brush, eraser, shapes, text, fill and a colour picker, saved as strokes.',
           body: `
 <p>Paint opens a list of drawings. <strong>New drawing</strong> starts a blank canvas.</p>
 
@@ -303,21 +310,27 @@ const HELP = {
   <tr><td>Brush</td><td>Freehand. Size and colour apply.</td></tr>
   <tr><td>Eraser</td><td>Removes what is under the pointer, without touching the rest.</td></tr>
   <tr><td>Line</td><td>Press, drag to the end point, release.</td></tr>
-  <tr><td>Circle</td><td>Drag out an ellipse from corner to corner.</td></tr>
-  <tr><td>Fill</td><td>Floods the area under the pointer with the current colour.</td></tr>
+  <tr><td>Rectangle</td><td>Drag from corner to corner.</td></tr>
+  <tr><td>Ellipse</td><td>Drag out a circle or oval.</td></tr>
+  <tr><td>Text</td><td>Click where the words should start and type them in the sheet.</td></tr>
+  <tr><td>Fill</td><td>Floods the area under the pointer with the current colour, stopping at the first edge it meets.</td></tr>
+  <tr><td>Picker</td><td>Copies the colour under the pointer into the current colour.</td></tr>
 </table>
 
-<h2>Colour and size</h2>
-<p>Eight swatches and a size slider. Changing either affects the next stroke, not the ones already drawn.</p>
+<h2>Filled shapes</h2>
+<p>The square button under the swatches switches shapes between outline and filled. It applies to the next shape, not the ones already drawn.</p>
 
-<h2>Undo and clear</h2>
-<p>The curved arrow removes the last stroke. The bin clears the whole canvas, and asks first.</p>
+<h2>Colour and size</h2>
+<p>Eight swatches, a colour picker for anything else, and a size slider. Changing either affects the next stroke.</p>
+
+<h2>Undo, redo and clear</h2>
+<p>The curved arrows step back and forward one stroke at a time. The bin clears the whole canvas and asks first.</p>
 
 <h2>Saving and exporting</h2>
 <p>A drawing is stored as a list of strokes, which is why it stays sharp and small. <kbd>Ctrl</kbd> + <kbd>S</kbd> or <strong>Save</strong> writes it. The download button gives you a PNG at the canvas size.</p>
 
 <h2>On a phone</h2>
-<p>The toolbar wraps onto several rows instead of scrolling sideways, so every tool stays reachable. Draw with one finger; the canvas does not scroll while you are drawing.</p>
+<p>The toolbar becomes a row above the canvas, so every tool stays reachable and the canvas keeps its width. Draw with one finger; the page does not scroll while you draw.</p>
 
 <div class="help-callout">Strokes take more room than text. A few large drawings can fill the cookie budget; check the meter in Settings if saves start failing.</div>
 `,
@@ -334,7 +347,7 @@ const HELP = {
 <ul>
   <li>Writing a first draft of a document from a sentence of instruction.</li>
   <li>Summarising or rewriting something you already wrote.</li>
-  <li>Adding tasks to the planner, or events to the calendar.</li>
+  <li>Adding tasks to the planner, or events to the calendar, and moving work between lists.</li>
   <li>Finding things: "what files do I have about the launch?"</li>
 </ul>
 

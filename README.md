@@ -10,7 +10,7 @@ Live: https://yoph-kill.github.io/yoph-tools/
 index.html          home: tool grid + recent files
 word.html           documents list          word-editor.html   the editor
 paint.html          drawings list           paint-canvas.html  the canvas
-planner.html        three-column board
+planner.html        board of lists
 calendar.html       month grid
 timeline.html       dates on a line
 ai.html             chat with the assistant
@@ -21,9 +21,11 @@ STYLE.md            design rules
 Profile-Hero.png    source art for the favicon and app icons
 favicon.ico         browser tab icon
 assets/             site.css, ui.js (shell, theme, preferences), vfs.js (file store),
-                    ai.js (Gemini + tools + chat store), paint-render.js, app-*.js,
-                    help-data.js (help text), help.js (help renderer), app-settings.js,
-                    icon-*.png, apple-touch-icon.png
+                    ai.js (Gemini + tools + chat store), paint-render.js (strokes and
+                    flood fill), plan-store.js and cal-store.js (planner and calendar
+                    data, shared by the board, the calendar and the timeline),
+                    app-*.js (one per page), help-data.js (help text), help.js
+                    (help renderer), icon-*.png, apple-touch-icon.png
 tools/build_seed.py rebuilds seed.json (the folders a visitor starts with; no files)
 tools/build_help.py writes help.html and every help-*.html from assets/help-data.js
 ```
@@ -71,7 +73,8 @@ Settings also owns export and restore: one JSON file with every path and its con
 
 - `/documents` — `.yophdoc` (HTML) and `.md`
 - `/drawings` — `.yophpaint` (vector strokes, so drawings stay small)
-- `/data` — planner, calendar, timeline
+- `/data` — `planner.json` (lists and tasks), `calendars.json` (calendars and
+events, read by both the calendar and the timeline)
 - `/chats` — assistant conversations
 
 ## Working on it

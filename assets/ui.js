@@ -45,6 +45,12 @@ const UI = (() => {
     check: '<path d="M5 12.5 10 17.5 19 7"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+    eyeOff: '<path d="M4 4l16 16"/><path d="M9.9 5.9A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.3 4"/><path d="M6.1 7.6A17.5 17.5 0 0 0 2.5 12S6 18.5 12 18.5a9.4 9.4 0 0 0 3.7-.8"/><path d="M9.9 10a3 3 0 0 0 4.2 4.2"/>',
+    square: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+    text: '<path d="M5 6h14"/><path d="M12 6v12"/><path d="M9 18h6"/>',
+    picker: '<path d="M15.5 3.5a2.1 2.1 0 0 1 3 0l2 2a2.1 2.1 0 0 1 0 3l-1.5 1.5-5-5z"/><path d="M14 5 5 14v5h5l9-9"/>',
+    redo: '<path d="M15 7h4V3"/><path d="M19 7a8 8 0 1 0 1 8"/>',
     external: '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v6H4V6h6"/>',
     doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>',
     shield: '<path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6z"/>',
@@ -374,7 +380,13 @@ const UI = (() => {
   async function boot({ active } = {}) {
     const here = active || ALIAS[currentFile()] || currentFile().replace('.html', '');
     const rail = document.querySelector('.rail');
-    if (rail) rail.innerHTML = railHTML(here);
+    if (rail) {
+      rail.innerHTML = railHTML(here);
+      /* Pages that stick something below the rail on a phone need its height. */
+      const measure = () => document.documentElement.style.setProperty('--rail-h', rail.offsetHeight + 'px');
+      measure();
+      window.addEventListener('resize', measure);
+    }
     document.addEventListener('keydown', onShortcut);
     if (typeof VFS !== 'undefined') {
       await VFS.init('seed.json');

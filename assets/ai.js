@@ -14,11 +14,18 @@ You can read and change the user's files with the tools you have been given. Pat
 Where things live:
 - /documents — written documents. ".yophdoc" holds HTML, ".md" holds Markdown.
 - /drawings — drawings saved as ".yophpaint".
-- /data — the other apps' own data. planner.json is {"tasks":[{"id","title","status","priority","created"}]} with status today|doing|done and priority low|normal|high. calendar.json and timeline.json are {"events":[{"id","date","title"}]} with date as YYYY-MM-DD. Edit these files directly, keep the JSON valid, and give anything you add a new id.
+- /data — the other apps' own data. Prefer the planner and calendar tools over editing these files by hand.
+  planner.json is {"lists":[{"id","name"}],"tasks":[{"id","listId","title","done","due","priority","created"}]} with due as YYYY-MM-DD ("" for none) and priority low|normal|high. A task with a due date shows on the calendar until it is ticked off.
+  calendars.json is {"calendars":[{"id","name","color"}],"events":[{"id","calendarId","date","title","notes","uid"}]} with date as YYYY-MM-DD. The calendar and the timeline read this one file, so an event added here appears in both.
 - /chats — conversation history. Leave it alone.
 - Anything else is a normal folder the user made.
 
-Your tools are named exactly: list_files, read_file, write_file, create_folder, rename_file, delete_file. Use those names verbatim.
+Your tools are named exactly: list_files, read_file, write_file, create_folder, rename_file, delete_file,
+list_planner, create_list, rename_list, delete_list, add_task, update_task, complete_task, delete_task,
+list_calendars, create_calendar, list_events, add_event, update_event, delete_event. Use those names verbatim.
+
+For the planner and the calendar use the dedicated tools, not write_file: they keep ids and links intact.
+Tasks and events are addressed by id or by their exact title, so call list_planner or list_events first when you are not sure.
 
 How to work:
 - Read a file before you change it. List a folder before you guess at its contents. If the user mentions the planner, calendar or timeline, the file is under /data — look there before saying it does not exist.
@@ -90,10 +97,163 @@ How to work:
         required: ['path'],
       },
     },
+    list_planner: {
+      name: 'list_planner',
+      description: 'List the planner lists and every task in them, with ids, due dates and done state. Read this before changing a task.',
+      parameters: { type: 'object', properties: {} },
+    },
+    create_list: {
+      name: 'create_list',
+      description: 'Create a planner list (one column of tasks).',
+      parameters: {
+        type: 'object',
+        properties: { name: { type: 'string', description: 'List name, for example Work.' } },
+        required: ['name'],
+      },
+    },
+    rename_list: {
+      name: 'rename_list',
+      description: 'Rename a planner list, by its name or id.',
+      parameters: {
+        type: 'object',
+        properties: {
+          list: { type: 'string', description: 'Current list name or id.' },
+          name: { type: 'string', description: 'New name.' },
+        },
+        required: ['list', 'name'],
+      },
+    },
+    delete_list: {
+      name: 'delete_list',
+      description: 'Delete a planner list and every task in it.',
+      parameters: {
+        type: 'object',
+        properties: { list: { type: 'string', description: 'List name or id.' } },
+        required: ['list'],
+      },
+    },
+    add_task: {
+      name: 'add_task',
+      description: 'Add a task to a planner list. With a due date the task also appears on the calendar.',
+      parameters: {
+        type: 'object',
+        properties: {
+          list: { type: 'string', description: 'List name or id. Defaults to the first list.' },
+          title: { type: 'string', description: 'What needs doing.' },
+          due: { type: 'string', description: 'Optional due date, YYYY-MM-DD.' },
+        },
+        required: ['title'],
+      },
+    },
+    update_task: {
+      name: 'update_task',
+      description: 'Change a task: title, due date, list, priority or done. Send only the fields that change.',
+      parameters: {
+        type: 'object',
+        properties: {
+          task: { type: 'string', description: 'Task id, or its exact title.' },
+          title: { type: 'string', description: 'New title.' },
+          due: { type: 'string', description: 'New due date YYYY-MM-DD, or an empty string to clear it.' },
+          list: { type: 'string', description: 'Move to this list, by name or id.' },
+          priority: { type: 'string', description: 'low, normal or high.' },
+          done: { type: 'boolean', description: 'true ticks the task off, false reopens it.' },
+        },
+        required: ['task'],
+      },
+    },
+    complete_task: {
+      name: 'complete_task',
+      description: 'Tick a task off as done.',
+      parameters: {
+        type: 'object',
+        properties: { task: { type: 'string', description: 'Task id, or its exact title.' } },
+        required: ['task'],
+      },
+    },
+    delete_task: {
+      name: 'delete_task',
+      description: 'Delete a task.',
+      parameters: {
+        type: 'object',
+        properties: { task: { type: 'string', description: 'Task id, or its exact title.' } },
+        required: ['task'],
+      },
+    },
+    list_calendars: {
+      name: 'list_calendars',
+      description: 'List the calendars with their ids, colours and how many events each holds.',
+      parameters: { type: 'object', properties: {} },
+    },
+    create_calendar: {
+      name: 'create_calendar',
+      description: 'Create a calendar. Its colour marks its events in the calendar and the timeline.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Calendar name, for example Work.' },
+          color: { type: 'string', description: 'Optional #rrggbb colour.' },
+        },
+        required: ['name'],
+      },
+    },
+    list_events: {
+      name: 'list_events',
+      description: 'List events, optionally between two dates and in one calendar. Dates are YYYY-MM-DD.',
+      parameters: {
+        type: 'object',
+        properties: {
+          from: { type: 'string', description: 'First date, YYYY-MM-DD.' },
+          to: { type: 'string', description: 'Last date, YYYY-MM-DD.' },
+          calendar: { type: 'string', description: 'Only this calendar, by name or id.' },
+        },
+      },
+    },
+    add_event: {
+      name: 'add_event',
+      description: 'Add an event on a date. It appears in the calendar and on the timeline.',
+      parameters: {
+        type: 'object',
+        properties: {
+          date: { type: 'string', description: 'YYYY-MM-DD.' },
+          title: { type: 'string', description: 'What is happening.' },
+          calendar: { type: 'string', description: 'Calendar name or id. Defaults to the first calendar.' },
+          notes: { type: 'string', description: 'Optional details.' },
+        },
+        required: ['date', 'title'],
+      },
+    },
+    update_event: {
+      name: 'update_event',
+      description: 'Change an event: date, title, calendar or notes.',
+      parameters: {
+        type: 'object',
+        properties: {
+          event: { type: 'string', description: 'Event id, or its exact title.' },
+          date: { type: 'string', description: 'New date YYYY-MM-DD.' },
+          title: { type: 'string', description: 'New title.' },
+          calendar: { type: 'string', description: 'Move to this calendar, by name or id.' },
+          notes: { type: 'string', description: 'New notes.' },
+        },
+        required: ['event'],
+      },
+    },
+    delete_event: {
+      name: 'delete_event',
+      description: 'Delete an event.',
+      parameters: {
+        type: 'object',
+        properties: { event: { type: 'string', description: 'Event id, or its exact title.' } },
+        required: ['event'],
+      },
+    },
   };
 
-  const READ_TOOLS = ['list_files', 'read_file'];
-  const WRITE_TOOLS = ['write_file', 'create_folder', 'rename_file', 'delete_file'];
+  const READ_TOOLS = ['list_files', 'read_file', 'list_planner', 'list_calendars', 'list_events'];
+  const WRITE_TOOLS = [
+    'write_file', 'create_folder', 'rename_file', 'delete_file',
+    'create_list', 'rename_list', 'delete_list', 'add_task', 'update_task', 'complete_task', 'delete_task',
+    'create_calendar', 'add_event', 'update_event', 'delete_event',
+  ];
 
   function config() { return UI.aiConfig(); }
   function ready() {
@@ -115,7 +275,55 @@ How to work:
     return JSON.stringify({ path, folders, files });
   }
 
-  function runTool(name, args) {
+  /* The planner and the calendar keep ids and links, so they get tools of
+   * their own rather than raw JSON edits. */
+  async function stores() {
+    await PLAN.ensure();
+    await CAL.ensure();
+  }
+
+  function taskLine(task) {
+    const list = PLAN.list(task.listId);
+    return {
+      id: task.id,
+      list: list ? list.name : '',
+      title: task.title,
+      done: task.done,
+      due: task.due || null,
+      priority: task.priority,
+    };
+  }
+
+  function eventLine(event) {
+    return {
+      id: event.id,
+      calendar: CAL.nameOf(event.calendarId),
+      date: event.date,
+      title: event.title,
+      notes: event.notes || '',
+    };
+  }
+
+  function noTask(ref) {
+    return 'No single task matches "' + ref + '". Call list_planner to see the ids.';
+  }
+
+  function noEvent(ref) {
+    return 'No single event matches "' + ref + '". Call list_events to see the ids.';
+  }
+
+  function findEvent(ref, events) {
+    const text = String(ref || '').trim().toLowerCase();
+    if (!text) return null;
+    const byId = events.find(e => e.id === text);
+    if (byId) return byId;
+    const exact = events.filter(e => e.title.toLowerCase() === text);
+    if (exact.length === 1) return exact[0];
+    const loose = events.filter(e => e.title.toLowerCase().includes(text));
+    return loose.length === 1 ? loose[0] : null;
+  }
+
+  async function runTool(name, args) {
     switch (name) {
       case 'list_files':
         return describe(args.path || '/');
@@ -143,6 +351,141 @@ How to work:
         if (!VFS.stat(args.path)) return 'No such path: ' + args.path;
         VFS.remove(args.path);
         return 'Deleted ' + args.path + '.';
+
+      case 'list_planner': {
+        await stores();
+        return JSON.stringify({
+          lists: PLAN.lists().map(l => ({
+            id: l.id,
+            name: l.name,
+            open: PLAN.tasks(l.id).filter(t => !t.done).length,
+          })),
+          tasks: PLAN.allTasks().map(taskLine),
+        });
+      }
+      case 'create_list': {
+        await stores();
+        const list = PLAN.addList(args.name);
+        return 'Created the list "' + list.name + '" (' + list.id + ').';
+      }
+      case 'rename_list': {
+        await stores();
+        const list = PLAN.findList(args.list);
+        if (!list) return 'No list matches "' + args.list + '". Call list_planner to see them.';
+        PLAN.renameList(list.id, args.name);
+        return 'Renamed "' + list.name + '" to "' + args.name + '".';
+      }
+      case 'delete_list': {
+        await stores();
+        const list = PLAN.findList(args.list);
+        if (!list) return 'No list matches "' + args.list + '". Call list_planner to see them.';
+        const count = PLAN.tasks(list.id).length;
+        if (!PLAN.removeList(list.id)) return 'That is the only list; the planner needs at least one.';
+        return 'Deleted the list "' + list.name + '"' + (count ? ' and its ' + count + ' tasks' : '') + '.';
+      }
+      case 'add_task': {
+        await stores();
+        const list = args.list ? PLAN.findList(args.list) : PLAN.lists()[0];
+        if (!list) return 'No list matches "' + args.list + '". Call list_planner to see them.';
+        const task = PLAN.addTask({ listId: list.id, title: args.title, due: args.due || '' });
+        return 'Added "' + task.title + '" to ' + list.name + (task.due ? ', due ' + task.due : '') + ' (' + task.id + ').';
+      }
+      case 'update_task': {
+        await stores();
+        const task = PLAN.findTask(args.task);
+        if (!task) return noTask(args.task);
+        const patch = {};
+        if (args.title != null) patch.title = args.title;
+        if (args.due !== undefined) patch.due = args.due;
+        if (args.priority) patch.priority = args.priority;
+        if (typeof args.done === 'boolean') patch.done = args.done;
+        if (args.list) {
+          const list = PLAN.findList(args.list);
+          if (!list) return 'No list matches "' + args.list + '".';
+          patch.listId = list.id;
+        }
+        PLAN.updateTask(task.id, patch);
+        return 'Updated "' + task.title + '": ' + JSON.stringify(taskLine(task)) + '.';
+      }
+      case 'complete_task': {
+        await stores();
+        const task = PLAN.findTask(args.task);
+        if (!task) return noTask(args.task);
+        if (!task.done) PLAN.toggleTask(task.id);
+        return 'Ticked off "' + task.title + '".';
+      }
+      case 'delete_task': {
+        await stores();
+        const task = PLAN.findTask(args.task);
+        if (!task) return noTask(args.task);
+        PLAN.removeTask(task.id);
+        return 'Deleted the task "' + task.title + '".';
+      }
+
+      case 'list_calendars': {
+        await stores();
+        return JSON.stringify(CAL.calendars().map(c => ({
+          id: c.id,
+          name: c.name,
+          color: c.color,
+          events: CAL.events().filter(e => e.calendarId === c.id).length,
+        })));
+      }
+      case 'create_calendar': {
+        await stores();
+        const cal = CAL.addCalendar(args.name, args.color);
+        return 'Created the calendar "' + cal.name + '" (' + cal.id + '), colour ' + cal.color + '.';
+      }
+      case 'list_events': {
+        await stores();
+        let events = CAL.events();
+        if (args.calendar) {
+          const cal = CAL.calendars().find(c => c.id === args.calendar)
+            || CAL.calendars().find(c => c.name.toLowerCase() === String(args.calendar).toLowerCase());
+          if (!cal) return 'No calendar matches "' + args.calendar + '".';
+          events = events.filter(e => e.calendarId === cal.id);
+        }
+        if (args.from) events = events.filter(e => e.date >= String(args.from).slice(0, 10));
+        if (args.to) events = events.filter(e => e.date <= String(args.to).slice(0, 10));
+        events = events.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+        const cut = events.slice(0, 200).map(eventLine);
+        return JSON.stringify({ count: events.length, shown: cut.length, events: cut });
+      }
+      case 'add_event': {
+        await stores();
+        const cal = args.calendar
+          ? CAL.calendars().find(c => c.id === args.calendar)
+            || CAL.calendars().find(c => c.name.toLowerCase() === String(args.calendar).toLowerCase())
+          : CAL.calendars()[0];
+        if (!cal) return 'No calendar matches "' + args.calendar + '".';
+        const event = CAL.addEvent({ calendarId: cal.id, date: args.date, title: args.title, notes: args.notes });
+        return 'Added "' + event.title + '" on ' + event.date + ' to ' + cal.name + ' (' + event.id + ').';
+      }
+      case 'update_event': {
+        await stores();
+        const event = findEvent(args.event, CAL.events());
+        if (!event) return noEvent(args.event);
+        const patch = {};
+        if (args.date) patch.date = args.date;
+        if (args.title) patch.title = args.title;
+        if (args.notes != null) patch.notes = args.notes;
+        if (args.calendar) {
+          const cal = CAL.calendars().find(c => c.id === args.calendar)
+            || CAL.calendars().find(c => c.name.toLowerCase() === String(args.calendar).toLowerCase());
+          if (!cal) return 'No calendar matches "' + args.calendar + '".';
+          patch.calendarId = cal.id;
+        }
+        CAL.updateEvent(event.id, patch);
+        return 'Updated the event: ' + JSON.stringify(eventLine(event)) + '.';
+      }
+      case 'delete_event': {
+        await stores();
+        const event = findEvent(args.event, CAL.events());
+        if (!event) return noEvent(args.event);
+        CAL.removeEvent(event.id);
+        return 'Deleted "' + event.title + '" on ' + event.date + '.';
+      }
+
       default:
         return 'Unknown tool: ' + name;
     }
@@ -249,15 +592,16 @@ How to work:
       history.push({ role: 'model', parts });
 
       if (calls.length && cfg.access !== 'off') {
-        const responses = calls.map(c => {
+        const responses = [];
+        for (const c of calls) {
           const name = c.functionCall.name;
           const args = c.functionCall.args || {};
           let result;
-          try { result = runTool(name, args); }
+          try { result = await runTool(name, args); }
           catch (err) { result = 'Error: ' + err.message; }
           if (onEvent) onEvent({ type: 'tool', name, args, result });
-          return { functionResponse: { name, response: { result } } };
-        });
+          responses.push({ functionResponse: { name, response: { result } } });
+        }
         history.push({ role: 'user', parts: responses });
         steps += 1;
         continue;
