@@ -9,18 +9,24 @@
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=51">
+<link rel="stylesheet" href="assets/site.css?v=54">
 </head>
 <body>
 <div class="app">
   <nav class="rail"></nav>
-  <main class="main">
+  <main class="main cal-page">
 
-    <div class="page-head">
+    <div class="cal-top">
       <h1>Calendar</h1>
+      <div class="cal-nav">
+        <button class="btn icon" id="prev" title="Previous month"></button>
+        <span class="month" id="month"></span>
+        <button class="btn icon" id="next" title="Next month"></button>
+        <button class="btn sm outline" id="today">Today</button>
+      </div>
       <div class="grow"></div>
-      <button class="btn ghost sm" data-share-cal title="Share">Share</button>
       <span class="chip" id="count"></span>
+      <button class="btn ghost sm" data-share-cal title="Share">Share</button>
     </div>
 
     <div class="cal-shell">
@@ -34,32 +40,24 @@
         <input type="file" id="import-file" accept=".ics,text/calendar" hidden>
       </aside>
 
-      <div class="cal-main">
-        <div class="cal-head">
-          <button class="btn icon" id="prev" title="Previous month"></button>
-          <div class="month" id="month"></div>
-          <button class="btn icon" id="next" title="Next month"></button>
-          <button class="btn sm outline" id="today">Today</button>
-        </div>
-
+      <section class="cal-main">
         <div class="cal-grid" id="grid"></div>
+      </section>
 
-        <div class="section-title">Next up</div>
-        <div class="doc-list" id="upcoming"></div>
-      </div>
+      <aside class="cal-day-panel" id="day-panel"></aside>
     </div>
 
   </main>
 </div>
 
-<script src="assets/vfs.js?v=51"></script>
-<script src="assets/cloud.js?v=51"></script>
-<script src="assets/share.js?v=51"></script>
-<script src="assets/icons.js?v=51"></script>
-<script src="assets/ui.js?v=51"></script>
-<script src="assets/cal-store.js?v=51"></script>
-<script src="assets/plan-store.js?v=51"></script>
-<script src="assets/app-calendar.js?v=51"></script>
+<script src="assets/vfs.js?v=54"></script>
+<script src="assets/cloud.js?v=54"></script>
+<script src="assets/share.js?v=54"></script>
+<script src="assets/icons.js?v=54"></script>
+<script src="assets/ui.js?v=54"></script>
+<script src="assets/cal-store.js?v=54"></script>
+<script src="assets/plan-store.js?v=54"></script>
+<script src="assets/app-calendar.js?v=54"></script>
 <script>
 document.querySelector('[data-share-cal]')?.addEventListener('click', () => {
   if (typeof Share === 'undefined') return;

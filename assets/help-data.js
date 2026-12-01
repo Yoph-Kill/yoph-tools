@@ -272,10 +272,10 @@ const HELP = {
 <p>Every event belongs to a calendar, and each calendar has a name and a colour. The panel on the left lists them with a count. <strong>+</strong> adds one, the menu renames or deletes it, the swatch opens a colour picker, and the eye hides a calendar without deleting anything. Hiding is how you keep work and home apart without losing either.</p>
 
 <h2>Adding an event</h2>
-<p>Click or tap a day. A sheet lists that day's events and offers a field at the bottom: type a title, choose the calendar, press <kbd>Enter</kbd> or <strong>Add</strong>.</p>
+<p>Click or tap a day. On a wide screen the day opens in the panel on the right: it lists that day's events and has a field at the bottom where you type a title, choose the calendar and press <strong>Add</strong>. On a phone the same list opens as a sheet.</p>
 
 <h2>Removing an event</h2>
-<p>Each event in the sheet has a bin, and so does each row of <strong>Next up</strong>. Deleting asks first and names the event, so a stray click cannot lose anything.</p>
+<p>Each event in the day panel has a bin. Deleting asks first and names the event, so a stray click cannot lose anything.</p>
 
 <h2>Tasks with dates</h2>
 <p>A planner task with a due date appears on its day in grey, with a small tick. It is a reminder of the date, not a second copy: ticking it off in the planner clears it here too.</p>
@@ -283,11 +283,11 @@ const HELP = {
 <h2>Importing</h2>
 <p><strong>Import .ics</strong> takes a calendar exported from Google Calendar, Apple Calendar or Outlook. The file becomes a new calendar with its own colour, and importing the same file twice skips what is already there.</p>
 
-<h2>Next up</h2>
-<p>Below the grid, the next few events in date order. This is the fastest way to clear something you just added by mistake.</p>
+<h2>Filling the screen</h2>
+<p>The month takes the whole page: the calendars sit on the left, the grid in the middle, and the day you picked on the right. Nothing scrolls unless the window is short.</p>
 
 <h2>On a phone</h2>
-<p>A month of cells is too narrow for titles, so each cell shows dots instead: one per event, coloured by calendar. Tap a day to see the full list in a sheet.</p>
+<p>A month of cells is too narrow for titles, so each cell shows dots instead: one per event, coloured by calendar. The calendar list and the day panel step aside, and tapping a day opens the full list as a sheet.</p>
 
 <div class="help-callout">Events have no times, only dates. For a schedule, put the time in the title.</div>
 `,
@@ -301,7 +301,7 @@ const HELP = {
 <p>The timeline puts dated points on a single line, oldest to newest, spaced by how far apart they are. Two things a week apart sit close together; two things a year apart sit far apart.</p>
 
 <h2>What appears</h2>
-<p>Every event in the calendars you can see, coloured by its calendar. The legend above the line lists those calendars: click one to hide or show its points. It is the same switch as on the calendar page, so the two pages always agree.</p>
+<p>Every event in every calendar, coloured by its calendar, so the line is the whole picture rather than one calendar's slice. The legend above the line lists the calendars: click one to hide or show its points. The timeline keeps its own switches, so hiding a calendar on the grid leaves the line alone.</p>
 
 <h2>Adding a point</h2>
 <p>Pick a date, type what happened, choose the calendar, press <strong>Add</strong>. A point is an event, so it appears in the calendar too, and the line re-scales to fit.</p>

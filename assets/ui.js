@@ -36,6 +36,29 @@ const UI = (() => {
     if (theme.get() === 'system') theme.apply('system');
   });
 
+  /* unsaved changes ------------------------------------------------------- */
+  const dirtyReasons = new Set();
+
+  function warnBeforeLeaving(event) {
+    event.preventDefault();
+    event.returnValue = 'Your last change has not reached your account yet.';
+    return event.returnValue;
+  }
+
+  const dirty = {
+    /** Something is not stored yet; the browser asks before the page goes. */
+    mark(reason) {
+      if (!dirtyReasons.size) window.addEventListener('beforeunload', warnBeforeLeaving);
+      dirtyReasons.add(reason || 'edit');
+    },
+    clear(reason) {
+      dirtyReasons.delete(reason || 'edit');
+      if (!dirtyReasons.size) window.removeEventListener('beforeunload', warnBeforeLeaving);
+    },
+    is: () => dirtyReasons.size > 0,
+    reasons: () => [...dirtyReasons],
+  };
+
   /* preferences ---------------------------------------------------------- */
   const PREFS_KEY = 'yoph.prefs';
   const PREFS_DEFAULTS = {
@@ -248,8 +271,14 @@ const UI = (() => {
           <button class="btn ${danger ? 'danger' : 'primary'}" data-answer="1">${confirm}</button>
         </div>
       </div>`;
-      const close = value => { scrim.remove(); document.removeEventListener('keydown', onKey); resolve(value); };
+      const close = value => {
+        scrim.remove();
+        document.removeEventListener('keydown', onKey);
+        dirty.clear('dialog');
+        resolve(value);
+      };
       const onKey = e => { if (e.key === 'Escape') close(false); };
+      scrim.addEventListener('input', () => dirty.mark('dialog'));
       scrim.addEventListener('click', e => {
         if (e.target === scrim) return close(false);
         const btn = e.target.closest('[data-answer]');
@@ -488,7 +517,7 @@ const UI = (() => {
 
   return {
     version: VERSION,
-    icon, boot, toast, dialog, prompt, choose, confirm, openSettings, prefs,
+    icon, boot, toast, dialog, prompt, choose, confirm, openSettings, prefs, dirty,
     theme, aiConfig, aiBuiltinKey: () => AI_BUILTIN_KEY, saveAIConfig, fmtBytes, fmtDate, esc, currentFile,
     providers: () => AI_PROVIDERS, activeKey,
     nav: () => NAV.concat(NAV_BOTTOM).map(([href, label, ic, core]) => ({ href, label, ic, core })),
