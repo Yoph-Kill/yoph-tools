@@ -36,6 +36,9 @@ How to work:
 - Reply in plain prose. Short lists are fine. No headings unless the user asks for a document.`;
 
   /* The clock is read on every turn, so "today" is never stale in a long chat. */
+  const LOCKED_DIRS = ['/documents', '/drawings', '/chats', '/data'];
+  const lockedPath = path => LOCKED_DIRS.includes(VFS.normalise(path));
+
   function systemPrompt() {
     const now = new Date();
     const stamp = now.toLocaleString(undefined, {
@@ -390,10 +393,12 @@ How to work:
         return 'Folder ready: ' + VFS.normalise(args.path);
       case 'rename_file':
         if (!VFS.stat(args.path)) return 'No such path: ' + args.path;
+        if (lockedPath(args.path) || lockedPath(args.new_path)) return 'System folders cannot be moved or renamed.';
         VFS.rename(args.path, args.new_path);
         return 'Moved ' + args.path + ' to ' + args.new_path + '.';
       case 'delete_file':
         if (!VFS.stat(args.path)) return 'No such path: ' + args.path;
+        if (lockedPath(args.path)) return 'System folders cannot be deleted.';
         VFS.remove(args.path);
         return 'Deleted ' + args.path + '.';
 
