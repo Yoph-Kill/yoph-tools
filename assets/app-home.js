@@ -1,12 +1,12 @@
 /* Home: the tool grid and the most recently touched files. */
 (() => {
   const TOOLS = [
-    ['word.html', 'Word', 'word', 'Write a document with real formatting, then export it as Markdown.'],
-    ['planner.html', 'Planner', 'planner', 'Three columns: today, doing, done. Drag on a desktop, tap the dots on a phone.'],
-    ['calendar.html', 'Calendar', 'calendar', 'A month at a time, with events you click into.'],
-    ['timeline.html', 'Timeline', 'timeline', 'Your dates on one line, in order.'],
-    ['paint.html', 'Paint', 'paint', 'Brush, eraser, line, circle, fill. Saves strokes, exports PNG.'],
-    ['ai.html', 'Yoph AI', 'ai', 'Ask for a document, a plan, or a change to something you already wrote.'],
+    ['word.html', 'Word', 'word', 'Documents and Markdown.'],
+    ['planner.html', 'Planner', 'planner', 'Tasks in lists.'],
+    ['calendar.html', 'Calendar', 'calendar', 'Events by month.'],
+    ['timeline.html', 'Timeline', 'timeline', 'Dates in order.'],
+    ['paint.html', 'Paint', 'paint', 'Drawings, exported as PNG.'],
+    ['ai.html', 'Yoph AI', 'ai', 'Assistant for your files.'],
   ];
 
   const KINDS = {
@@ -52,7 +52,7 @@
 
     const host = document.getElementById('recent');
     if (!items.length) {
-      host.innerHTML = `<div class="empty">${UI.icon('file')}<div>Nothing yet. Open Word and write something.</div></div>`;
+      host.innerHTML = `<div class="empty">${UI.icon('file')}<div>No files yet.</div></div>`;
       return;
     }
     host.innerHTML = items.slice(0, 6).map(item => `

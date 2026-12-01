@@ -48,7 +48,7 @@
 
     const host = document.getElementById('docs');
     if (!list.length) {
-      host.innerHTML = `<div class="empty">${UI.icon('word')}<div>${all.length ? 'No document matches that.' : 'No documents yet.'}</div></div>`;
+      host.innerHTML = `<div class="empty">${UI.icon('word')}<div>${all.length ? 'No results.' : 'No documents yet.'}</div></div>`;
       return;
     }
 
@@ -75,10 +75,10 @@
       row.querySelector('[data-act="rename"]').addEventListener('click', async () => {
         const current = path.split('/').pop().replace(/\.(yophdoc|md)$/i, '');
         const ext = path.slice(path.lastIndexOf('.'));
-        const next = await UI.prompt({ title: 'Rename document', label: 'Title', value: current, confirm: 'Rename' });
+        const next = await UI.prompt({ title: 'Rename', label: 'Name', value: current, confirm: 'Rename' });
         if (!next || next === current) return;
         const target = `${DIR}/${next}${ext}`;
-        if (VFS.stat(target)) return UI.toast('A document with that name already exists.');
+        if (VFS.stat(target)) return UI.toast('Name already in use.');
         await VFS.rename(path, target);
         render();
       });
@@ -109,7 +109,7 @@
 
   UI.boot().then(() => {
     const btn = document.getElementById('new-doc');
-    btn.innerHTML = UI.icon('plus') + 'New document';
+    btn.innerHTML = UI.icon('plus') + 'New';
     btn.addEventListener('click', newDocument);
     document.getElementById('search').addEventListener('input', e => {
       filter = e.target.value.trim();

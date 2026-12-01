@@ -140,7 +140,7 @@
     if (!clean || !path) return;
     const target = `${DIR}/${clean}${ext()}`;
     if (target === path) return;
-    if (VFS.stat(target)) { UI.toast('That name is taken.'); titleInput.value = baseName(); return; }
+    if (VFS.stat(target)) { UI.toast('Name already in use.'); titleInput.value = baseName(); return; }
     await VFS.rename(path, target);
     path = target;
     document.title = baseName() + ' — Yoph Suite';
@@ -222,7 +222,7 @@
 
     document.getElementById('link').addEventListener('mousedown', e => e.preventDefault());
     document.getElementById('link').addEventListener('click', async () => {
-      const url = await UI.prompt({ title: 'Add a link', label: 'Address', placeholder: 'https://', confirm: 'Add' });
+      const url = await UI.prompt({ title: 'Add link', label: 'Address', placeholder: 'https://', confirm: 'Add' });
       if (!url) return;
       document.execCommand('createLink', false, url);
       paper.focus();
@@ -266,7 +266,7 @@
     const params = new URLSearchParams(location.search);
     let requested = params.get('doc');
     if (requested && !VFS.stat(requested)) {
-      UI.toast('That document is gone. Starting a new one.');
+      UI.toast('Document not found. Started a new one.');
       requested = null;
     }
     if (!requested) {

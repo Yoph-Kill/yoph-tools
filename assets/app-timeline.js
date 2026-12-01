@@ -44,7 +44,7 @@
     renderSelect();
 
     if (!events.length) {
-      track.innerHTML = '<div class="empty" style="border:0">Nothing on the line yet.</div>';
+      track.innerHTML = '<div class="empty" style="border:0">No events.</div>';
       return;
     }
 
@@ -82,9 +82,9 @@
         const event = CAL.events().find(x => x.id === pin.dataset.id);
         if (!event) return;
         const ok = await UI.confirm({
-          title: 'Remove this point?',
+          title: 'Delete event?',
           body: UI.esc(event.title) + ' — ' + event.date + ' (' + CAL.nameOf(event.calendarId) + ')',
-          confirm: 'Remove',
+          confirm: 'Delete',
           danger: true,
         });
         if (!ok) return;

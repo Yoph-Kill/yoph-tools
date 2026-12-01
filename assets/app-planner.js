@@ -29,7 +29,7 @@
       scrim.className = 'scrim';
       scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
         <h2>Due date</h2>
-        <p class="meta" style="margin:2px 0 14px">The calendar shows the task on this day. Leave it empty for none.</p>
+        <p class="meta" style="margin:2px 0 14px">Shown in the calendar on this date.</p>
         <input class="input" type="date" id="due-input" value="${current || ''}">
         <div class="row" style="justify-content:flex-end;gap:8px;margin-top:16px">
           <button class="btn ghost" data-cancel type="button">Cancel</button>
@@ -97,7 +97,7 @@
   }
 
   async function renameTask(task) {
-    const next = await UI.prompt({ title: 'Rename task', label: 'Task', value: task.title, confirm: 'Save' });
+    const next = await UI.prompt({ title: 'Rename', label: 'Task', value: task.title, confirm: 'Save' });
     if (next == null) return;
     PLAN.updateTask(task.id, { title: next });
     render();
@@ -106,7 +106,7 @@
   async function deleteTask(task) {
     const ok = await UI.confirm({
       title: 'Delete task?',
-      body: '“' + UI.esc(task.title) + '” is removed for good.',
+      body: '“' + UI.esc(task.title) + '” will be deleted.',
       confirm: 'Delete',
       danger: true,
     });
@@ -175,7 +175,7 @@
       const count = PLAN.tasks(list.id).length;
       const ok = await UI.confirm({
         title: 'Delete “' + UI.esc(list.name) + '”?',
-        body: count ? 'The list and its ' + count + ' tasks are removed for good.' : 'The list is removed for good.',
+        body: count ? count + ' tasks are deleted with it.' : 'The list is empty.',
         confirm: 'Delete list',
         danger: true,
       });

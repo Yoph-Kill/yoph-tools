@@ -37,7 +37,7 @@
     return new Promise(resolve => {
       const { scrim, close } = sheet(`
         <h2>Colour for ${UI.esc(cal.name)}</h2>
-        <p class="meta" style="margin:2px 0 14px">This colour marks its events in the calendar and the timeline.</p>
+        <p class="meta" style="margin:2px 0 14px">Used in the calendar and the timeline.</p>
         <div class="swatch-grid">
           ${CAL.PALETTE.map(c => `<button class="chip-swatch ${c === cal.color ? 'on' : ''}" data-pick="${c}"
             style="--c:${c}" title="${c}" aria-label="Use ${c}"></button>`).join('')}
@@ -56,7 +56,7 @@
   }
 
   async function renameCalendar(cal) {
-    const name = await UI.prompt({ title: 'Rename calendar', label: 'Calendar name', value: cal.name, confirm: 'Save' });
+    const name = await UI.prompt({ title: 'Rename', label: 'Name', value: cal.name, confirm: 'Save' });
     if (name == null) return;
     CAL.renameCalendar(cal.id, name);
     render();
@@ -66,7 +66,7 @@
     const count = CAL.events().filter(e => e.calendarId === cal.id).length;
     const ok = await UI.confirm({
       title: 'Delete “' + UI.esc(cal.name) + '”?',
-      body: count ? 'Its ' + count + ' events are removed too.' : 'The calendar is empty, so nothing else is lost.',
+      body: count ? count + ' events are deleted with it.' : 'The calendar has no events.',
       confirm: 'Delete calendar',
       danger: true,
     });
@@ -112,7 +112,7 @@
     const text = await file.text();
     const result = CAL.importICS(text, file.name.replace(/\.ics$/i, ''));
     if (!result.added) {
-      UI.toast(result.skipped ? 'Nothing new in that file.' : 'No events found in that file.');
+      UI.toast(result.skipped ? 'No new events in that file.' : 'No events in that file.');
       return;
     }
     render();
@@ -250,7 +250,7 @@
             <a class="btn icon" href="planner.html" title="Open the planner">${UI.icon('right')}</a>
           </div>`).join('')}
           ${!events.length && !tasks.length
-            ? `<div class="empty">${UI.icon('calendar')}<div>Nothing on this day.</div></div>` : ''}
+            ? `<div class="empty">${UI.icon('calendar')}<div>No events.</div></div>` : ''}
         </div>
         <form class="row wrap" data-add style="margin-top:14px;gap:8px">
           <input class="input" name="title" placeholder="Add something…" autocomplete="off" style="flex:1;min-width:180px">
@@ -269,7 +269,7 @@
         if (!event) return;
         const ok = await UI.confirm({
           title: 'Delete event?',
-          body: '“' + UI.esc(event.title) + '” on ' + longDate(event.date) + ' is removed for good.',
+          body: '“' + UI.esc(event.title) + '” on ' + longDate(event.date) + ' will be deleted.',
           confirm: 'Delete',
           danger: true,
         });
@@ -330,7 +330,7 @@
             </div>
             <a class="btn icon" href="planner.html" title="Open the planner">${UI.icon('right')}</a>
           </div>`).join('')
-      : `<div class="empty">${UI.icon('calendar')}<div>Nothing scheduled. Click a day to add something.</div></div>`;
+      : `<div class="empty">${UI.icon('calendar')}<div>No upcoming events.</div></div>`;
   }
 
   function render() {
@@ -373,7 +373,7 @@
       if (!event) return;
       const ok = await UI.confirm({
         title: 'Delete event?',
-        body: '“' + UI.esc(event.title) + '” on ' + longDate(event.date) + ' is removed for good.',
+        body: '“' + UI.esc(event.title) + '” on ' + longDate(event.date) + ' will be deleted.',
         confirm: 'Delete',
         danger: true,
       });

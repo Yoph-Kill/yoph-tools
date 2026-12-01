@@ -34,7 +34,7 @@
     const list = drawings();
     const host = document.getElementById('drawings');
     if (!list.length) {
-      host.innerHTML = `<div class="empty" style="grid-column:1/-1">${UI.icon('paint')}<div>No drawings yet. Start one.</div></div>`;
+      host.innerHTML = `<div class="empty" style="grid-column:1/-1">${UI.icon('paint')}<div>No drawings yet.</div></div>`;
       return;
     }
 
@@ -68,7 +68,7 @@
 
   UI.boot().then(() => {
     const btn = document.getElementById('new-drawing');
-    btn.innerHTML = UI.icon('plus') + 'New drawing';
+    btn.innerHTML = UI.icon('plus') + 'New';
     btn.addEventListener('click', create);
     render();
   });

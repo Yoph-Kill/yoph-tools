@@ -37,58 +37,58 @@
 
   function appearanceHTML() {
     const p = prefs.all();
-    return section('appearance', 'Appearance', 'How the suite looks on this device.',
+    return section('appearance', 'Appearance', '',
       row({
         keys: 'theme light dark system appearance colour color',
         label: 'Theme',
-        desc: 'System follows the setting of your phone or computer.',
+        desc: '',
         control: seg('theme', UI.theme.get(), [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]),
       }) +
       row({
         keys: 'text size larger zoom readability appearance',
         label: 'Text size',
-        desc: 'Scales everything, including the rail.',
+        desc: 'Scales the interface.',
         control: seg('text', p.text, [['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']]),
       }) +
       row({
         keys: 'density compact spacing appearance',
         label: 'Density',
-        desc: 'Compact tightens padding so more fits on screen.',
+        desc: 'Tighter spacing.',
         control: seg('density', p.density, [['comfortable', 'Comfortable'], ['compact', 'Compact']]),
       }) +
       row({
         keys: 'motion animation reduce accessibility appearance',
         label: 'Reduce motion',
-        desc: 'Turns off the small transitions and dialog animations.',
+        desc: 'Disables transitions.',
         control: sw('motion', 'Reduce motion', p.motion === 'reduced'),
       }));
   }
 
   function writingHTML() {
     const p = prefs.all();
-    return section('writing', 'Writing', 'The document editor.',
+    return section('writing', 'Writing', '',
       row({
         keys: 'font serif sans document writing',
         label: 'Document font',
-        desc: 'Serif reads like paper. Sans matches the rest of the suite.',
+        desc: '',
         control: seg('docFont', p.docFont, [['serif', 'Serif'], ['sans', 'Sans']]),
       }) +
       row({
         keys: 'autosave save writing',
         label: 'Autosave',
-        desc: 'Save a document shortly after you stop typing. Off means Ctrl S or the Save button.',
+        desc: 'Saves shortly after you stop typing.',
         control: sw('autosave', 'Autosave', p.autosave === 'on'),
       }) +
       row({
         keys: 'spellcheck spelling writing',
         label: 'Spellcheck',
-        desc: 'Let the browser underline words it does not know.',
+        desc: 'Browser spellcheck in the editor.',
         control: sw('spellcheck', 'Spellcheck', p.spellcheck === 'on'),
       }) +
       row({
         keys: 'delete confirm warning writing',
         label: 'Ask before deleting',
-        desc: 'Confirmations on documents, drawings, tasks, events and chats.',
+        desc: 'Confirms deletes in every tool.',
         control: sw('confirmDelete', 'Ask before deleting', p.confirmDelete === 'on'),
       }));
   }
@@ -98,17 +98,17 @@
     const status = !cfg.proxy && !cfg.key ? 'No key yet.'
       : cfg.proxy && !cfg.key ? 'Using the built-in assistant.'
       : UI.aiBuiltinKey() && cfg.key === UI.aiBuiltinKey() ? 'Using the built-in key.' : 'Using your own key.';
-    return section('assistant', 'Assistant', 'Yoph AI and what it may do with your files.',
+    return section('assistant', 'Assistant', '',
       row({
         keys: 'ai access read write assistant permissions',
         label: 'File access',
-        desc: 'Off is chat only. Read can look at your files. Read and write can create, change and delete them.',
+        desc: 'Off: chat only. Read: view files. Read and write: create, edit and delete.',
         control: seg('access', cfg.access, [['off', 'Off'], ['read', 'Read'], ['write', 'Read and write']]),
       }) +
       row({
         keys: 'ai model assistant gemini',
         label: 'Model',
-        desc: 'The Gemini model the assistant asks for.',
+        desc: '',
         control: `<input class="input" id="ai-model" value="${UI.esc(cfg.model)}" spellcheck="false" style="width:220px">
           <button class="btn outline sm" id="ai-models" type="button">List</button>`,
       }) +
@@ -116,8 +116,8 @@
         keys: 'ai key api assistant',
         label: 'API key',
         desc: cfg.proxy
-          ? 'Not needed: the built-in assistant works through a proxy that keeps the key on Google side. Add one only if the built-in stops working.'
-          : 'A Google AI Studio key, kept in this browser. Leave empty to use the built-in key.',
+          ? 'Not required. The built-in assistant supplies the key.'
+          : 'Google AI Studio key, stored in this browser.',
         control: `<input class="input" id="ai-key" type="password" autocomplete="off" spellcheck="false"
             placeholder="${cfg.proxy ? 'No key needed' : 'Paste your key'}"
             value="${cfg.key ? '••••••••••••' : ''}" style="width:220px">`,
@@ -125,28 +125,28 @@
       row({
         keys: 'ai status assistant',
         label: 'Status',
-        desc: 'Checked when you add a key.',
+        desc: '',
         control: `<span class="chip" id="ai-status">${UI.esc(status)}</span>`,
       }));
   }
 
   function calendarHTML() {
     const p = prefs.all();
-    return section('calendar', 'Calendar', 'How dates are laid out.',
+    return section('calendar', 'Calendar', '',
       row({
         keys: 'week start monday sunday calendar',
         label: 'Week starts on',
-        desc: 'Changes the first column of the month grid.',
+        desc: 'First column of the month grid.',
         control: seg('weekStart', p.weekStart, [['mon', 'Monday'], ['sun', 'Sunday']]),
       }));
   }
 
   function dataHTML() {
-    return section('data', 'Files and data', 'What is stored, and how to take it with you.',
+    return section('data', 'Files and data', '',
       row({
         keys: 'storage usage space cookies data',
         label: 'Storage used',
-        desc: 'Everything lives in cookies in this browser. About 158 KB is the ceiling.',
+        desc: 'Stored in this browser. Limit about 158 KB.',
         control: `<div style="width:240px">
           <div class="meter"><span id="usage-bar" style="width:0%"></span></div>
           <div class="hint" id="usage-text" style="margin-top:6px">Measuring…</div>
@@ -156,21 +156,21 @@
       row({
         keys: 'backup export download data',
         label: 'Export a backup',
-        desc: 'One JSON file with every document, drawing, chat and setting.',
+        desc: 'One JSON file: files, chats and settings.',
         control: `<button class="btn outline sm" id="export" type="button">${UI.icon('download')}Export</button>`,
       }) +
       row({
         keys: 'restore import backup data',
         label: 'Restore a backup',
-        desc: 'Replaces everything here with the contents of a backup file.',
+        desc: 'Replaces everything here.',
         control: `<button class="btn outline sm" id="import" type="button">${UI.icon('upload')}Restore</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden>`,
       }) +
       row({
         keys: 'reset delete everything data',
-        label: 'Delete everything',
-        desc: 'Files, chats and settings. You start again with empty folders.',
-        control: `<button class="btn outline sm danger" id="reset" type="button">${UI.icon('reset')}Delete everything</button>`,
+        label: 'Delete all data',
+        desc: 'Files, chats and settings.',
+        control: `<button class="btn outline sm danger" id="reset" type="button">${UI.icon('reset')}Delete</button>`,
       }));
   }
 
@@ -179,25 +179,25 @@
       row({
         keys: 'version build about',
         label: 'Yoph Suite',
-        desc: 'A static page, no build step, no account.',
+        desc: '',
         control: `<span class="chip">Version ${UI.version}</span>`,
       }) +
       row({
         keys: 'privacy storage about',
-        label: 'Where your work lives',
-        desc: 'In this browser, on this device. Nothing is uploaded. Clearing site data deletes it.',
+        label: 'Storage',
+        desc: 'In this browser, on this device.',
         control: `<a class="btn ghost sm" href="help-privacy.html">Read more</a>`,
       }) +
       row({
         keys: 'help docs about',
         label: 'Help',
-        desc: 'Guides for every tool in the suite.',
+        desc: '',
         control: `<a class="btn ghost sm" href="help.html">Open help</a>`,
       }) +
       row({
         keys: 'reset preferences defaults about',
         label: 'Reset preferences',
-        desc: 'Back to the default theme, text size, density and font. Files are untouched.',
+        desc: 'Theme, text size, density and font.',
         control: `<button class="btn outline sm" id="reset-prefs" type="button">Reset</button>`,
       }));
   }
