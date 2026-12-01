@@ -663,6 +663,8 @@ function renameFile(payload, user) {
     file.name = name;
     file.updatedAt = now();
     file.rev = Number(file.rev || 0) + 1;
+    /* The cached path has to follow the name, or every list keeps the old one. */
+    file.path = pathOf(file);
     writeRow('Files', file._row, file);
     /* Descendants carry a cached path; refresh them so search stays honest. */
     fileRows().forEach(other => {
@@ -774,6 +776,15 @@ function createShare(payload, user) {
   };
   append('Shares', record);
   return { share: shareView(record) };
+}
+
+/** Look a person up by username so the owner can add them by name. */
+function findUser(payload) {
+  const name = cellText(payload.username).trim().toLowerCase();
+  if (!name) throw httpError(400, 'Type a username.');
+  const found = userRows().find(u => String(u.usernameLower) === name);
+  if (!found) throw httpError(404, 'No account with that username.');
+  return { user: publicUser(found) };
 }
 
 function shareView(share) {
@@ -888,6 +899,7 @@ function protectedRoutes() {
     'files.move': (payload, ctx) => moveFile(payload, ctx.user),
     'files.delete': (payload, ctx) => deleteFiles(payload, ctx.user),
     'shares.create': (payload, ctx) => createShare(payload, ctx.user),
+    'users.find': payload => findUser(payload),
     'shares.list': (payload, ctx) => listShares(payload, ctx.user),
     'shares.revoke': (payload, ctx) => revokeShare(payload, ctx.user),
     'shares.accept': (payload, ctx) => acceptShare(payload, ctx.user),

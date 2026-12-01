@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>running</title><pre id="log"></pre>
+<script>
+const U='https://script.google.com/macros/s/AKfycbyOEyA7yvSVNI0EkejdQEbt7PZKxI1CQjZp6kw-08bxvhl6X1tkQxlj2BCi6ILY2UP9/exec';
+const out=[];const log=(...a)=>{out.push(a.join(' '));document.getElementById('log').textContent=out.join('\n');};
+async function call(action, body={}){const t0=Date.now();const r=await fetch(U,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,...body}),redirect:'follow'});const j=await r.json();log(action, Date.now()-t0+'ms', JSON.stringify(j).slice(0,300));return j;}
+(async()=>{
+ try{
+  const u='test'+Math.random().toString(36).slice(2,8);
+  const reg=await call('auth.register',{username:u,password:'testing1234',displayName:'Test Bot',avatarColor:'#7fa99b',avatarEmoji:'🧪'});
+  const token=reg.token;
+  if(!token){document.title='FAIL register';return;}
+  await call('auth.session',{token});
+  const put=await call('files.put',{token,files:[{name:'Notes.yophdoc',app:'word',content:'hello world'}]});
+  const id=put.files&&put.files[0]&&put.files[0].id;
+  const list=await call('files.list',{token});
+  const got=await call('files.get',{token,ids:[id]});
+  const share=await call('shares.create',{token,fileId:id,mode:'view'});
+  const peek=await call('shares.peek',{token:share.share.token});
+  const put2=await call('files.put',{token,files:[{id,baseRev:1,content:'hello again'}]});
+  await call('settings.set',{token,settings:{theme:'dark',n:1}});
+  const st=await call('settings.get',{token});
+  await call('account.update',{token,displayName:'Renamed Bot'});
+  const del=await call('account.delete',{token,password:'testing1234'});
+  document.title='DONE '+u+' file='+(id||'none');
+ }catch(e){document.title='ERROR '+e.message;}
+})();
+</script>

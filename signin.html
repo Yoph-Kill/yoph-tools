@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Sign in — Yoph Suite</title>
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.dataset.motion='full';r.dataset.text='normal';r.dataset.density='comfortable';r.dataset.docfont='serif'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=49">
+</head>
+<body data-auth="signin">
+<div class="auth-wrap">
+  <form class="auth-card" id="auth-form" novalidate>
+    <img src="Profile-Hero.png" alt="" width="40" height="40">
+    <h1>Sign in</h1>
+    <p class="lead">Your documents, drawings, plans and chats live in your account, so they follow you to every device.</p>
+    <div class="auth-error" id="auth-error" role="alert"></div>
+
+    <div class="field">
+      <label for="username">Username</label>
+      <input class="input" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+
+    <button class="btn primary" id="submit" type="submit">Sign in</button>
+    <p class="auth-foot">No account yet? <a href="signup.html">Create one</a>.</p>
+  </form>
+</div>
+<script src="assets/cloud.js?v=49"></script>
+<script src="assets/app-auth.js?v=49"></script>
+</body>
+</html>
