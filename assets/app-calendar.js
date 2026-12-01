@@ -275,6 +275,9 @@
 
   grid.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    /* A drag swallows the click the browser sends after it. A press that is
+       not that click starts afresh, so a stale flag cannot eat it. */
+    swallowClick = false;
     const chip = e.target.closest('.cal-ev[data-ev]');
     if (!chip) return;
     drag.id = chip.dataset.ev;

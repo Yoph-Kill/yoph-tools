@@ -125,6 +125,7 @@
   /* Dragging a pin sideways moves its event to another day. */
   track.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    swallowClick = false;
     const pin = e.target.closest('.ev-pin[data-id]');
     if (!pin) return;
     const event = CAL.events().find(x => x.id === pin.dataset.id);
