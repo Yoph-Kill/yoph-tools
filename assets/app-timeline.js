@@ -1,15 +1,14 @@
-/* Timeline: dates on one line, dots spaced by time. */
+/* Timeline: the same events as the calendar, on one line, coloured by calendar. */
 (() => {
-  const PATH = '/data/timeline.json';
   const track = document.getElementById('track');
   const countChip = document.getElementById('count');
+  const legend = document.getElementById('legend');
   const form = document.getElementById('add');
   const dateInput = document.getElementById('date');
   const titleInput = document.getElementById('title');
+  const calendarSelect = document.getElementById('calendar');
 
-  let state = { events: [] };
-  const uid = () => Math.random().toString(36).slice(2, 9);
-  const save = () => VFS.writeJSON(PATH, state).catch(err => UI.toast(err.message));
+  const save = () => CAL.save();
 
   function clampPins() {
     const width = track.clientWidth;
@@ -20,9 +19,29 @@
     });
   }
 
+  function renderLegend() {
+    legend.innerHTML = CAL.calendars().map(cal => {
+      const on = CAL.isVisible(cal.id);
+      return `<button class="cal-chip ${on ? '' : 'off'}" data-toggle="${cal.id}" type="button"
+        aria-pressed="${on}" title="${on ? 'Hide' : 'Show'} ${UI.esc(cal.name)}">
+        <span class="chip-swatch sm" style="--c:${cal.color}"></span>${UI.esc(cal.name)}
+      </button>`;
+    }).join('');
+  }
+
+  function renderSelect() {
+    const current = calendarSelect.value;
+    calendarSelect.innerHTML = CAL.calendars()
+      .map(c => `<option value="${c.id}">${UI.esc(c.name)}</option>`)
+      .join('');
+    if (current && CAL.calendar(current)) calendarSelect.value = current;
+  }
+
   function render() {
-    const events = [...state.events].sort((a, b) => a.date.localeCompare(b.date));
+    const events = [...CAL.visibleEvents()].sort((a, b) => a.date.localeCompare(b.date));
     countChip.textContent = events.length + (events.length === 1 ? ' point' : ' points');
+    renderLegend();
+    renderSelect();
 
     if (!events.length) {
       track.innerHTML = '<div class="empty" style="border:0">Nothing on the line yet.</div>';
@@ -48,34 +67,34 @@
 
     track.innerHTML = ticks + events.map((e, i) => {
       const p = pos(new Date(e.date + 'T00:00:00').getTime());
-      return `<div class="dot" style="left:${p}%"></div>
-        <div class="ev-pin ${i % 2 === 0 ? 'up' : 'down'}" data-id="${e.id}" data-p="${p}">
-          <div class="when">${e.date}</div>
+      const color = CAL.colorOf(e.calendarId);
+      return `<div class="dot" style="left:${p}%;background:${color};box-shadow:0 0 0 4px ${color}22"></div>
+        <div class="ev-pin ${i % 2 === 0 ? 'up' : 'down'}" data-id="${e.id}" data-p="${p}" style="--c:${color}">
+          <div class="when" style="color:${color}">${e.date}</div>
           <div class="what">${UI.esc(e.title)}</div>
+          <div class="cal-of">${UI.esc(CAL.nameOf(e.calendarId))}</div>
         </div>`;
     }).join('');
 
     clampPins();
     track.querySelectorAll('[data-id]').forEach(pin => {
       pin.addEventListener('click', async () => {
-        const event = state.events.find(x => x.id === pin.dataset.id);
+        const event = CAL.events().find(x => x.id === pin.dataset.id);
+        if (!event) return;
         const ok = await UI.confirm({
           title: 'Remove this point?',
-          body: UI.esc(event.title) + ' — ' + event.date,
+          body: UI.esc(event.title) + ' — ' + event.date + ' (' + CAL.nameOf(event.calendarId) + ')',
           confirm: 'Remove',
           danger: true,
         });
         if (!ok) return;
-        state.events = state.events.filter(x => x.id !== event.id);
+        CAL.removeEvent(event.id);
         render();
-        save();
       });
     });
   }
 
-  UI.boot().then(() => {
-    state = VFS.readJSON(PATH, { events: [] });
-    if (!Array.isArray(state.events)) state.events = [];
+  Promise.all([UI.boot(), CAL.ensure()]).then(() => {
     dateInput.value = new Date().toISOString().slice(0, 10);
 
     form.addEventListener('submit', e => {
@@ -83,10 +102,17 @@
       const date = dateInput.value;
       const title = titleInput.value.trim();
       if (!date || !title) return;
-      state.events.push({ id: uid(), date, title });
+      CAL.addEvent({ calendarId: calendarSelect.value, date, title });
       titleInput.value = '';
       render();
       save();
+    });
+
+    legend.addEventListener('click', e => {
+      const btn = e.target.closest('[data-toggle]');
+      if (!btn) return;
+      CAL.toggleVisible(btn.dataset.toggle);
+      render();
     });
 
     window.addEventListener('resize', clampPins);

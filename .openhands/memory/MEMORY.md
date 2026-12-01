@@ -2,7 +2,7 @@
 
 - Yoph Suite is a no-build static site: `*.html` + `assets/*.js`, state in cookies via `assets/vfs.js`
   (VFS needs `await VFS.init('seed.json')` before use), `seed.json` built by `tools/build_seed.py`.
-  Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=41`).
+  Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=43`).
 - `seed.json` is now folders only (`/data`, `/documents`, `/drawings`), no files: the suite starts
   empty. `ui.js` `dropSampleContent()` removes the old sample doc/drawing/`seed\d+` data entries once
   per browser (localStorage `yoph.seed.samples`), matching them by content, not by name.
@@ -45,3 +45,12 @@
   working path is the owner's classic token: `git remote set-url origin
   https://x-access-token:$TOKEN@github.com/Yoph-Kill/yoph-tools.git`, push, then put the plain URL
   back. Never commit the token.
+- Data lives in two stores shared across pages: `plan-store.js` (`/data/planner.json`, lists of
+  tasks) and `cal-store.js` (`/data/calendars.json`, calendars + events; the timeline is a view of
+  it). Paint strokes and flood fill are in `paint-render.js`.
+- Class names collide easily in this sheet: `.task` is the planner card, `.check` is the checkbox,
+  `.chip-swatch` is a colour dot. Qualify new ones (`.cal-dot.is-task`) instead of reusing a bare
+  name, or the other component's padding/border comes with it.
+- Local preview server must bind the container IP (`10.8.22.212:12001`). `0.0.0.0` gives
+  EADDRINUSE (runtime proxy owns it) and `127.0.0.1` is a 502 from the public host. Serve with
+  `Cache-Control: no-store` while iterating, or old `?v=` assets keep masking fixes.

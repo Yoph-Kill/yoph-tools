@@ -1,35 +1,63 @@
 /* Stroke renderer shared by the canvas and the drawing thumbnails. */
 const PaintRender = (() => {
   function hexToRgb(hex) {
-    const v = String(hex || '#000').replace('#', '');
+    let v = String(hex || '#000').replace('#', '');
+    if (v.length === 3) v = v.split('').map(c => c + c).join('');
+    if (v.length !== 6) v = '000000';
     return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
   }
 
+  /* Scanline flood fill: a stack of row spans instead of every pixel. */
   function floodFill(ctx, canvas, x, y, hex) {
     const w = canvas.width, h = canvas.height;
-    x = Math.round(x); y = Math.round(y);
-    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const sx = Math.round(x), sy = Math.round(y);
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) return false;
+
     const img = ctx.getImageData(0, 0, w, h);
-    const data = img.data;
-    const idx = (y * w + x) * 4;
-    const target = [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]];
-    const rgb = hexToRgb(hex);
-    if (target[0] === rgb[0] && target[1] === rgb[1] && target[2] === rgb[2] && target[3] === 255) return;
-    const stack = [[x, y]];
-    const seen = new Uint8Array(w * h);
+    const d = img.data;
+    const start = (sy * w + sx) * 4;
+    const t = [d[start], d[start + 1], d[start + 2], d[start + 3]];
+    const [r, g, b] = hexToRgb(hex);
+    if (t[0] === r && t[1] === g && t[2] === b && t[3] === 255) return false;
+
+    const tol = 24;
+    const match = i => Math.abs(d[i] - t[0]) <= tol && Math.abs(d[i + 1] - t[1]) <= tol
+      && Math.abs(d[i + 2] - t[2]) <= tol && Math.abs(d[i + 3] - t[3]) <= tol;
+
+    const stack = [sx, sy];
     while (stack.length) {
-      const [cx, cy] = stack.pop();
-      if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
-      const p = cy * w + cx;
-      if (seen[p]) continue;
-      seen[p] = 1;
-      const i = p * 4;
-      if (Math.abs(data[i] - target[0]) > 24 || Math.abs(data[i + 1] - target[1]) > 24 ||
-          Math.abs(data[i + 2] - target[2]) > 24 || Math.abs(data[i + 3] - target[3]) > 24) continue;
-      data[i] = rgb[0]; data[i + 1] = rgb[1]; data[i + 2] = rgb[2]; data[i + 3] = 255;
-      stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
+      const py = stack.pop();
+      const px = stack.pop();
+      if (!match((py * w + px) * 4)) continue;
+
+      let left = px;
+      let right = px;
+      while (left > 0 && match((py * w + left - 1) * 4)) left--;
+      while (right < w - 1 && match((py * w + right + 1) * 4)) right++;
+
+      for (let cx = left; cx <= right; cx++) {
+        const i = (py * w + cx) * 4;
+        d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+      }
+
+      for (const ny of [py - 1, py + 1]) {
+        if (ny < 0 || ny >= h) continue;
+        let cx = left;
+        while (cx <= right) {
+          while (cx <= right && !match((ny * w + cx) * 4)) cx++;
+          if (cx > right) break;
+          stack.push(cx, ny);
+          while (cx <= right && match((ny * w + cx) * 4)) cx++;
+        }
+      }
     }
     ctx.putImageData(img, 0, 0);
+    return true;
+  }
+
+  function bounds(s, k) {
+    const ax = s.a[0] * k, ay = s.a[1] * k, bx = s.b[0] * k, by = s.b[1] * k;
+    return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay), ax, ay, bx, by };
   }
 
   function stroke(ctx, canvas, s, scale) {
@@ -60,12 +88,28 @@ const PaintRender = (() => {
       ctx.moveTo(s.a[0] * k, s.a[1] * k);
       ctx.lineTo(s.b[0] * k, s.b[1] * k);
       ctx.stroke();
+    } else if (s.tool === 'rect') {
+      const b = bounds(s, k);
+      if (s.filled) ctx.fillRect(b.x, b.y, b.w, b.h);
+      else ctx.strokeRect(b.x, b.y, b.w, b.h);
+    } else if (s.tool === 'ellipse') {
+      const b = bounds(s, k);
+      ctx.beginPath();
+      ctx.ellipse(b.x + b.w / 2, b.y + b.h / 2, Math.max(0.4, b.w / 2), Math.max(0.4, b.h / 2), 0, 0, Math.PI * 2);
+      if (s.filled) ctx.fill();
+      else ctx.stroke();
     } else if (s.tool === 'circle') {
+      /* older drawings stored a centre and a point on the circle */
       const r = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) * k;
       ctx.beginPath();
       ctx.arc(s.a[0] * k, s.a[1] * k, r, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (s.tool === 'fill' && !scale) {
+    } else if (s.tool === 'text') {
+      const size = Math.max(12, (s.size || 6) * 4) * k;
+      ctx.font = '600 ' + size + 'px Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(s.text || '', s.x * k, s.y * k);
+    } else if (s.tool === 'fill' && k === 1) {
       floodFill(ctx, canvas, s.x, s.y, s.color);
     }
     ctx.restore();
@@ -82,18 +126,28 @@ const PaintRender = (() => {
 
   function thumbnail(canvas, doc, maxW, maxH) {
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
     const w = doc.width || 1200;
     const h = doc.height || 800;
     const k = Math.min(maxW / w, maxH / h);
-    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    /* A flood fill has to run at document scale, so drawings that use one are
+     * rendered at full size and then scaled down. */
+    if ((doc.strokes || []).some(s => s.tool === 'fill')) {
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      draw(off, doc.strokes, 1);
+      ctx.drawImage(off, 0, 0, w * k, h * k);
+      return canvas;
+    }
+
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     (doc.strokes || []).forEach(s => stroke(ctx, canvas, s, 1));
     return canvas;
   }
 
-  return { draw, thumbnail, stroke };
+  return { draw, thumbnail, stroke, floodFill, hexToRgb };
 })();
