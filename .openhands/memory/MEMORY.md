@@ -91,3 +91,16 @@
   token instead of logging in for every probe.
 - Files rows can keep a `parentId` pointing at a deleted folder. The browser must trust the row's
   `path` column; walking parentId lands on a different path and the store then invents a blank file.
+
+## Backend cost model (2026-12-01)
+- A request's time in Apps Script is the number of sheet touches. `SpreadsheetApp.openById` plus
+  `getRange().getValues()` each cost a round trip; a per-file loop over `fileById`/`accessFor`
+  re-read `Files`/`Shares` dozens of times (343 reads for a 30-file shared tree).
+- Fixed in `040683c`: `RUN` keeps the workbook, sheet handles, table reads and Map indexes for one
+  execution (`indexOf(table, key, build)` + `dropIndexes(table)`); `writeContent` is one range write.
+- Rule when editing the backend: after `deleteRow`, call `forget(table)`; after `append`, indexes are
+  dropped automatically; mutate a cached row in place and `writeRow` keeps the cache honest.
+- `files.list` accepts `content: true` (files ≤200 KB, 1.5 MB per reply). The client asks for it and
+  falls back to `files.get` when the answer has no content, so old deployments still work.
+- Verify backend logic without deploying: /tmp/bench/harness.js runs the real .gs in a vm context
+  with a fake SpreadsheetApp (fresh context per call = fresh execution), counting sheet ops.
