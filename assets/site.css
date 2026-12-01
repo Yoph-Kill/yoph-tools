@@ -1641,8 +1641,66 @@ html[data-theme="dark"] .danger-zone b { color: #ff9d9d; }
   .cal-day-panel { display: none; }
 }
 @media (max-width: 780px) {
-  .main.cal-page { height: auto; padding: 12px; overflow: visible; }
+  .main.cal-page { height: auto; padding: 12px; gap: 10px; overflow: visible; }
   .cal-shell { grid-template-columns: minmax(0, 1fr); }
   .cal-side { display: none; }
-  .cal-page .cal-grid { height: auto; grid-template-rows: 28px repeat(6, minmax(74px, auto)); }
+  .cal-top { gap: 8px; }
+  .cal-top h1 { font-size: 19px; }
+  .cal-nav .month { min-width: 0; font-size: 14px; }
+  .cal-page .cal-main { display: block; }
+  .cal-page .cal-grid {
+    flex: none;
+    height: auto;
+    grid-template-rows: 26px repeat(6, minmax(58px, auto));
+  }
+  .cal-page .cal-day { min-height: 0; padding: 4px 5px; }
+  .cal-page .cal-day .n { font-size: 11.5px; }
+  .cal-page .cal-dots { gap: 2px; }
+  .cal-page .cal-dot { width: 4px; height: 4px; }
+}
+
+/* the account face doubles as the sync light ----------------------------- */
+.account-chip .face {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  display: grid;
+  place-items: center;
+}
+.account-chip .face > * {
+  grid-area: 1 / 1;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+.account-chip .face-avatar { display: grid; place-items: center; opacity: 1; }
+.account-chip .face-spin,
+.account-chip .face-tick { opacity: 0; pointer-events: none; }
+.account-chip .face-spin {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  animation: sync-turn 700ms linear infinite;
+  transform: scale(0.7);
+}
+.account-chip .face-tick {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  transform: scale(0.7);
+}
+.account-chip.is-syncing .face-avatar { opacity: 0; transform: scale(0.85); }
+.account-chip.is-syncing .face-spin { opacity: 1; transform: scale(1); }
+.account-chip.is-done .face-avatar { opacity: 0; transform: scale(0.85); }
+.account-chip.is-done .face-tick { opacity: 1; transform: scale(1); }
+html[data-motion="reduced"] .account-chip .face-spin { animation-duration: 1.6s; }
+
+@media (max-width: 860px) {
+  .account-chip .face-name { display: none; }
+  .account-chip { padding: 6px; }
 }

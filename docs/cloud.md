@@ -180,8 +180,11 @@ drawings and chats are listed.
   up with the sheet in the background. Anything written while the refresh is in
   flight wins over the server copy, so a fast typist is never overwritten.
 - `VFS.write` resolves as soon as the tree is updated in memory; the push happens
-  behind a queue. A small dial in the corner (`.sync-dial`, driven by
-  `Cloud.onBusy`) shows whenever the sheet is being read or written.
+  behind a queue. While the sheet is being read or written the account icon in
+  the rail (`Cloud.onBusy` → `.account-chip.is-syncing`) turns into a spinner;
+  when the queue drains it shows a tick for a moment and fades back to the
+  avatar. A failed push is retried every few seconds until it lands, so an edit
+  is never left waiting for the next one.
 - Settings are staged: controls show the change at once, but nothing is stored
   until the Save button at the bottom of Settings, which also writes the whole
   set to `settings.set` so it follows the account.
@@ -192,6 +195,19 @@ Each calendar is its own file, `/data/calendars/<id>.json`, holding
 `{ id, name, color, events }`. Sharing a calendar shares that one file, and the
 Share button on Calendar and Timeline asks which calendar first. The old single
 `/data/calendars.json` is folded in on first load and then removed.
+
+## One row per path
+
+The sheet can hold two rows for the same path, for example when a browser
+without its id map inserted instead of updating. Three rules keep the tree
+honest:
+
+- `files.put` without an `id` matches on owner, parent and name, so it updates
+  the existing row instead of adding a second one.
+- `files.mkdir` holds the script lock across the twin check and the insert, so
+  two devices asking for the same folder get one folder.
+- `files.list` returns only the newest row per path, so a reader never paints
+  stale content next to the content it just saved.
 
 ## Unsaved work
 

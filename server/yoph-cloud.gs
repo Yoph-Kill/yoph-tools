@@ -553,9 +553,25 @@ function liveFiles() {
   return rows.filter(alive);
 }
 
+/* Two rows can share a path when an older client inserted instead of updating.
+   The reader must see one of them, or it paints stale content next to the new
+   content and the newest write looks lost. */
+function newestPerPath(files) {
+  const best = new Map();
+  files.forEach(file => {
+    const key = [String(file.ownerId || ''), String(file.parentId || ''), String(file.name).toLowerCase(), file.type].join('\u0000');
+    const held = best.get(key);
+    if (!held || String(file.updatedAt) > String(held.updatedAt)
+      || (String(file.updatedAt) === String(held.updatedAt) && Number(file.rev || 0) > Number(held.rev || 0))) {
+      best.set(key, file);
+    }
+  });
+  return [...best.values()];
+}
+
 function listFiles(user, payload) {
   const since = cellText(payload.since);
-  let files = liveFiles().filter(f => accessFor(user, f));
+  let files = newestPerPath(liveFiles().filter(f => accessFor(user, f)));
   if (since) files = files.filter(f => String(f.updatedAt) > since);
   files.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   return { files: files.map(f => fileMeta(f, user)), serverTime: now() };
@@ -594,6 +610,21 @@ function putFiles(payload, user) {
       const parent = resolveParent(user, item.parentId);
       const stamp = now();
       let file = item.id ? fileById(item.id) : null;
+
+      /* A device that lost its id map (new browser, cleared cache) must not
+         leave a second row for a path that already exists: match on the name
+         inside the parent instead. */
+      if (!file) {
+        const parentId = parent ? parent.fileId : '';
+        const name = cellText(item.name || '').toLowerCase();
+        if (name) {
+          file = liveFiles().find(row => !row.deleted
+            && row.type !== 'folder'
+            && String(row.ownerId) === String(user.userId)
+            && String(row.parentId || '') === String(parentId)
+            && String(row.name).toLowerCase() === name) || null;
+        }
+      }
 
       if (file) {
         const access = accessFor(user, file);
@@ -646,10 +677,14 @@ function makeFolder(payload, user) {
   const parent = resolveParent(user, payload.parentId);
   const name = requireString(payload.name, 'Folder name', 120);
   /* Two devices asking for the same folder at once must not leave two of them:
-     the name is unique inside a parent, so an existing one is returned. */
+     the name is unique inside a parent, so an existing one is returned. The
+     lock is what makes the check and the insert one step. */
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
   const twin = liveFiles().find(file => !file.deleted
     && file.type === 'folder'
-    && file.ownerId === user.userId
+    && String(file.ownerId) === String(user.userId)
     && String(file.parentId || '') === String(parent ? parent.fileId : '')
     && String(file.name).toLowerCase() === name.toLowerCase());
   if (twin) return { file: fileMeta(twin, user) };
@@ -674,6 +709,9 @@ function makeFolder(payload, user) {
   record.path = pathOf(record);
   writeRow('Files', row, record);
   return { file: fileMeta(record, user) };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function renameFile(payload, user) {

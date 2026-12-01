@@ -234,7 +234,7 @@ const UI = (() => {
       return `<a class="nav-item${on}${core ? '' : ' nav-rest'}" href="${href}" title="${label}">${icon(ic)}<span>${label}</span></a>`;
     };
     const account = typeof Cloud !== 'undefined' && Cloud.signedIn
-      ? `<a class="account-chip" href="settings.html#account" title="Account">${Cloud.avatar(Cloud.user, 22)}<span>${esc(Cloud.nameOf(Cloud.user))}</span></a>`
+      ? `<a class="account-chip" href="settings.html#account" title="Account"><span class="face">${faceParts()}</span><span class="face-name">${esc(Cloud.nameOf(Cloud.user))}</span></a>`
       : '';
     return `<a class="brand" href="index.html"><img src="Profile-Hero.png" alt="" width="26" height="26"><span class="name">Yoph Suite</span></a>
       ${NAV.map(item).join('')}
@@ -461,20 +461,50 @@ const UI = (() => {
     return typeof VFS !== 'undefined' ? VFS : null;
   }
 
-  /* A small dial in the corner whenever the sheet is being read or written. */
+  /* The account face is also the sync light: a ring while the sheet is being
+     read or written, a tick when it lands, then back to the avatar. */
+  function faceParts() {
+    const av = typeof Cloud !== 'undefined' && Cloud.user ? Cloud.avatar(Cloud.user, 22) : '';
+    return `<span class="face-avatar">${av}</span>
+      <span class="face-spin" aria-hidden="true"></span>
+      <span class="face-tick" aria-hidden="true">${icon('check', 13)}</span>`;
+  }
+
   function wireSyncDial() {
     if (typeof Cloud === 'undefined' || !Cloud.onBusy) return;
-    let dial = document.querySelector('.sync-dial');
-    if (!dial) {
-      dial = document.createElement('div');
+    const chip = document.querySelector('.account-chip');
+    if (!chip) {
+      /* Signed out: no face to borrow, so keep a quiet corner dial. */
+      const dial = document.createElement('div');
       dial.className = 'sync-dial';
       dial.setAttribute('role', 'status');
       dial.setAttribute('aria-label', 'Loading from your account');
       dial.innerHTML = '<span class="sync-spin"></span>';
       document.body.appendChild(dial);
+      Cloud.onBusy(count => dial.classList.toggle('on', count > 0));
+      return;
     }
+    chip.setAttribute('role', 'status');
+    let doneTimer = 0;
+    let wasBusy = false;
     Cloud.onBusy(count => {
-      dial.classList.toggle('on', count > 0);
+      const busyNow = count > 0;
+      clearTimeout(doneTimer);
+      chip.classList.toggle('is-syncing', busyNow);
+      if (busyNow) {
+        wasBusy = true;
+        chip.classList.remove('is-done');
+        chip.setAttribute('aria-label', 'Syncing with your account');
+        return;
+      }
+      if (!wasBusy) return;
+      wasBusy = false;
+      chip.classList.add('is-done');
+      chip.setAttribute('aria-label', 'Saved to your account');
+      doneTimer = setTimeout(() => {
+        chip.classList.remove('is-done');
+        chip.removeAttribute('aria-label');
+      }, 1200);
     });
   }
 
