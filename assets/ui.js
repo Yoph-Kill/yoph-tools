@@ -49,7 +49,9 @@ const UI = (() => {
     confirmDelete: 'on',     // on | off
     hideDone: 'off',         // on | off - planner hides completed tasks
   };
-  function prefsAll() {
+  let staged = {};
+
+  function prefsSaved() {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch (_) {}
     const out = Object.assign({}, PREFS_DEFAULTS);
@@ -57,6 +59,10 @@ const UI = (() => {
       if (typeof saved[key] === 'string' && saved[key]) out[key] = saved[key];
     }
     return out;
+  }
+
+  function prefsAll() {
+    return Object.assign(prefsSaved(), staged);
   }
   /* The attributes are also set by the inline script in each page head, so the
    * layout is right before this file runs. */
@@ -73,12 +79,49 @@ const UI = (() => {
     get: key => prefsAll()[key],
     set(key, value) {
       const next = Object.assign(prefsAll(), { [key]: value });
+      staged = {};
       try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch (_) {}
       prefsApply();
       document.dispatchEvent(new CustomEvent('prefs-change', { detail: { key, value } }));
       return next;
     },
+    /** Show the change now, keep it in memory until the page's Save button. */
+    stage(key, value) {
+      staged[key] = value;
+      prefsApply();
+      document.dispatchEvent(new CustomEvent('prefs-change', { detail: { key, value } }));
+      return prefsAll();
+    },
+    pending: () => Object.keys(staged).length,
+    staged: () => Object.assign({}, staged),
+    async commit() {
+      const next = Object.assign(prefsSaved(), staged);
+      staged = {};
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch (_) {}
+      prefsApply();
+      document.dispatchEvent(new CustomEvent('prefs-change', { detail: {} }));
+      if (typeof Cloud !== 'undefined' && Cloud.signedIn) {
+        try {
+          const remote = await Cloud.getSettings();
+          await Cloud.saveSettings(Object.assign({}, remote.settings || {}, { prefs: next }));
+        } catch (_) { /* the next save retries */ }
+      }
+      return next;
+    },
+    async syncFromCloud() {
+      if (typeof Cloud === 'undefined' || !Cloud.signedIn) return;
+      try {
+        const remote = await Cloud.getSettings();
+        const remotePrefs = remote.settings && remote.settings.prefs;
+        if (remotePrefs) {
+          localStorage.setItem(PREFS_KEY, JSON.stringify(remotePrefs));
+          prefsApply();
+          document.dispatchEvent(new CustomEvent('prefs-change', { detail: {} }));
+        }
+      } catch (_) { /* offline: local settings stand */ }
+    },
     reset() {
+      staged = {};
       try { localStorage.removeItem(PREFS_KEY); } catch (_) {}
       prefsApply();
       document.dispatchEvent(new CustomEvent('prefs-change', { detail: {} }));
@@ -383,8 +426,27 @@ const UI = (() => {
       await dropSampleContent();
     }
     noticeCookies();
+    wireSyncDial();
+    prefs.syncFromCloud();
     document.dispatchEvent(new CustomEvent('vfs-ready'));
     return typeof VFS !== 'undefined' ? VFS : null;
+  }
+
+  /* A small dial in the corner whenever the sheet is being read or written. */
+  function wireSyncDial() {
+    if (typeof Cloud === 'undefined' || !Cloud.onBusy) return;
+    let dial = document.querySelector('.sync-dial');
+    if (!dial) {
+      dial = document.createElement('div');
+      dial.className = 'sync-dial';
+      dial.setAttribute('role', 'status');
+      dial.setAttribute('aria-label', 'Loading from your account');
+      dial.innerHTML = '<span class="sync-spin"></span>';
+      document.body.appendChild(dial);
+    }
+    Cloud.onBusy(count => {
+      dial.classList.toggle('on', count > 0);
+    });
   }
 
   /* The suite keeps a session token in local storage and nothing else on this

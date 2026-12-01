@@ -104,5 +104,27 @@ const Share = (() => {
     refresh();
   }
 
-  return { open, linkFor };
+  /** Calendars are one file each, so ask which one before showing the sheet. */
+  function calendar() {
+    if (typeof CAL === 'undefined') return UI.toast('The calendar is still loading.');
+    const list = CAL.calendars();
+    if (!list.length) return UI.toast('Make a calendar first.');
+    if (list.length === 1) return open('/data/calendars/' + list[0].id + '.json');
+
+    const holder = sheet('<p class="section-desc">Which calendar do you want to share?</p>'
+      + '<div class="cal-pick">' + list.map((cal, i) => `<label class="cal-pick-row">
+          <input type="radio" name="cal" value="${UI.esc(cal.id)}" ${i === 0 ? 'checked' : ''}>
+          <span class="cal-dot" style="background:${UI.esc(cal.color)}"></span>
+          <span>${UI.esc(cal.name)}</span>
+        </label>`).join('') + '</div>'
+      + '<div class="actions" style="justify-content:flex-end"><button class="btn primary sm" data-pick="1">Share this calendar</button></div>');
+    holder.root.querySelector('[data-pick]').addEventListener('click', () => {
+      const chosen = holder.root.querySelector('input[name="cal"]:checked');
+      if (!chosen) return;
+      holder.close();
+      open('/data/calendars/' + chosen.value + '.json');
+    });
+  }
+
+  return { open, calendar, linkFor };
 })();

@@ -341,6 +341,8 @@
     renderUpcoming();
   }
 
+  document.addEventListener('cloud-changed', () => { if (typeof render === 'function') render(); });
+
   Promise.all([UI.boot(), CAL.ensure(), PLAN.ensure()]).then(() => {
     document.getElementById('prev').innerHTML = UI.icon('left');
     document.getElementById('next').innerHTML = UI.icon('right');

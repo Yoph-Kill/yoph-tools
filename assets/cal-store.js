@@ -1,23 +1,87 @@
-/* Calendars: one store shared by the calendar and the timeline.
+/* Calendars: one file per calendar, shared by the calendar and the timeline.
  *
- * /data/calendars.json
- *   calendars: [{ id, name, color }]
- *   events:    [{ id, calendarId, date: 'YYYY-MM-DD', title, notes, uid }]
+ * /data/calendars/<id>.json
+ *   { id, name, color, events: [{ id, date: 'YYYY-MM-DD', title, notes, uid }] }
  *
- * The old /data/calendar.json and /data/timeline.json are folded into one
- * default calendar the first time this loads, then removed.
+ * One file each is what makes sharing calendar-specific: a link to a calendar
+ * covers that calendar and nothing else, and two people editing different
+ * calendars never write to the same file.
+ *
+ * Older layouts are folded in on first load, then removed:
+ *   /data/calendars.json   { calendars: [...], events: [...] }
+ *   /data/calendar.json    { events: [...] }
+ *   /data/timeline.json    { events: [...] }
  */
 const CAL = (() => {
-  const PATH = '/data/calendars.json';
-  const LEGACY = ['/data/calendar.json', '/data/timeline.json'];
+  const DIR = '/data/calendars';
+  const LEGACY = ['/data/calendars.json', '/data/calendar.json', '/data/timeline.json'];
   const HIDDEN_KEY = 'yoph.calendar.hidden';
   const PALETTE = ['#dd7e6b', '#5b8def', '#3f9d7a', '#b07cd6', '#d9a441', '#5aa9c9', '#c2668a', '#7a8699'];
 
   let state = null;
   let loading = null;
+  const written = new Map();   // calendar id -> the JSON last sent to the store
+  const known = new Set();     // ids this session has loaded or created
 
   const uid = () => Math.random().toString(36).slice(2, 9);
-  const save = () => VFS.writeJSON(PATH, state).catch(err => UI.toast(err.message));
+  const pathOf = id => DIR + '/' + id + '.json';
+
+  function pack(calendar) {
+    const events = state.events
+      .filter(event => event.calendarId === calendar.id)
+      .map(({ id, date, title, notes, uid: sourceUid }) => ({ id, date, title, notes, uid: sourceUid }));
+    return JSON.stringify({ id: calendar.id, name: calendar.name, color: calendar.color, events: events }, null, 2);
+  }
+
+  /** Only the calendars that actually changed are written. */
+  function save() {
+    if (!state) return Promise.resolve();
+    return (async () => {
+      await VFS.mkdir(DIR);
+      for (const calendar of state.calendars) {
+        const text = pack(calendar);
+        if (written.get(calendar.id) === text) continue;
+        await VFS.write(pathOf(calendar.id), text);
+        written.set(calendar.id, text);
+        known.add(calendar.id);
+      }
+      /* Only remove a file this session actually knew about: a calendar that
+         has not loaded yet must never be deleted by a partial save. */
+      for (const id of [...known]) {
+        if (state.calendars.some(calendar => calendar.id === id)) continue;
+        await VFS.remove(pathOf(id));
+        known.delete(id);
+        written.delete(id);
+      }
+    })().catch(err => UI.toast(err.message));
+  }
+
+  async function loadFromFiles() {
+    const out = { calendars: [], events: [] };
+    for (const entry of VFS.children(DIR)) {
+      if (entry.dir || !/\.json$/i.test(entry.name)) continue;
+      const raw = VFS.readJSON(entry.path, null);
+      if (!raw) continue;
+      const id = String(raw.id || entry.name.replace(/\.json$/i, ''));
+      out.calendars.push({
+        id: id,
+        name: String(raw.name || 'Calendar'),
+        color: /^#[0-9a-f]{6}$/i.test(raw.color || '') ? raw.color : PALETTE[out.calendars.length % PALETTE.length],
+      });
+      (raw.events || []).forEach(event => {
+        if (!event || !event.date || !event.title) return;
+        out.events.push({
+          id: event.id || uid(),
+          calendarId: id,
+          date: String(event.date).slice(0, 10),
+          title: String(event.title),
+          notes: event.notes ? String(event.notes) : '',
+          uid: event.uid ? String(event.uid) : '',
+        });
+      });
+    }
+    return out;
+  }
   const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
   function blank() {
@@ -48,24 +112,38 @@ const CAL = (() => {
     return out;
   }
 
+  /** Fold the old single-file layouts into the per-calendar shape. */
   async function migrate() {
-    const fresh = blank();
+    const fresh = { calendars: [], events: [] };
     const seen = new Set();
     for (const path of LEGACY) {
       const old = VFS.readJSON(path, null);
-      if (old && Array.isArray(old.events)) {
-        for (const e of old.events) {
-          if (!e || !e.date || !e.title) continue;
-          const id = e.id || uid();
-          if (seen.has(id)) continue;
-          seen.add(id);
-          fresh.events.push({
-            id, calendarId: 'main', date: String(e.date).slice(0, 10),
-            title: String(e.title), notes: '', uid: '',
+      if (!old) continue;
+      const calendars = Array.isArray(old.calendars) && old.calendars.length ? old.calendars : [{ id: 'main', name: 'Calendar' }];
+      calendars.forEach((raw, index) => {
+        if (!fresh.calendars.some(calendar => calendar.id === raw.id)) {
+          fresh.calendars.push({
+            id: String(raw.id || uid()),
+            name: String(raw.name || 'Calendar'),
+            color: /^#[0-9a-f]{6}$/i.test(raw.color || '') ? raw.color : PALETTE[index % PALETTE.length],
           });
         }
-        VFS.remove(path);
-      }
+      });
+      (old.events || []).forEach(event => {
+        if (!event || !event.date || !event.title) return;
+        const id = event.id || uid();
+        if (seen.has(id)) return;
+        seen.add(id);
+        fresh.events.push({
+          id: id,
+          calendarId: event.calendarId && fresh.calendars.some(c => c.id === event.calendarId) ? event.calendarId : fresh.calendars[0].id,
+          date: String(event.date).slice(0, 10),
+          title: String(event.title),
+          notes: event.notes ? String(event.notes) : '',
+          uid: event.uid ? String(event.uid) : '',
+        });
+      });
+      VFS.remove(path);
     }
     return fresh;
   }
@@ -75,9 +153,15 @@ const CAL = (() => {
     if (!loading) {
       loading = (async () => {
         await VFS.init('seed.json');
-        const raw = VFS.readJSON(PATH, null);
-        state = raw ? normalise(raw) : await migrate();
-        await VFS.writeJSON(PATH, state);
+        await VFS.mkdir(DIR);
+        let loaded = await loadFromFiles();
+        if (!loaded.calendars.length) {
+          const legacy = await migrate();
+          if (legacy && legacy.events.length) loaded = legacy;
+        }
+        loaded.calendars.forEach(calendar => known.add(calendar.id));
+        state = loaded.calendars.length ? loaded : blank();
+        await save();
         return state;
       })();
     }

@@ -94,6 +94,8 @@
     });
   }
 
+  document.addEventListener('cloud-changed', () => { if (typeof render === 'function') render(); });
+
   Promise.all([UI.boot(), CAL.ensure()]).then(() => {
     dateInput.value = new Date().toISOString().slice(0, 10);
 

@@ -536,9 +536,26 @@ function fileMeta(file, user) {
   };
 }
 
+/* A row whose folder was deleted is gone, even if its own row survived. */
+function liveFiles() {
+  const rows = fileRows();
+  const byId = new Map(rows.map(row => [String(row.fileId), row]));
+  const alive = file => {
+    let cursor = file;
+    let guard = 0;
+    while (cursor && guard++ < 40) {
+      if (cursor.deleted) return false;
+      if (!cursor.parentId) return true;
+      cursor = byId.get(String(cursor.parentId));
+    }
+    return false;
+  };
+  return rows.filter(alive);
+}
+
 function listFiles(user, payload) {
   const since = cellText(payload.since);
-  let files = fileRows().filter(f => accessFor(user, f));
+  let files = liveFiles().filter(f => accessFor(user, f));
   if (since) files = files.filter(f => String(f.updatedAt) > since);
   files.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   return { files: files.map(f => fileMeta(f, user)), serverTime: now() };
@@ -559,7 +576,7 @@ function getFiles(user, payload) {
 function resolveParent(user, parentId) {
   if (!parentId || parentId === 'root') return null;
   const parent = fileById(parentId);
-  if (!parent) throw httpError(404, 'That folder is gone.');
+  if (!parent || parent.deleted) throw httpError(404, 'That folder is gone.');
   const access = accessFor(user, parent);
   if (!canWrite(access)) throw httpError(403, 'You cannot add files there.');
   return parent;
@@ -628,6 +645,14 @@ function putFiles(payload, user) {
 function makeFolder(payload, user) {
   const parent = resolveParent(user, payload.parentId);
   const name = requireString(payload.name, 'Folder name', 120);
+  /* Two devices asking for the same folder at once must not leave two of them:
+     the name is unique inside a parent, so an existing one is returned. */
+  const twin = liveFiles().find(file => !file.deleted
+    && file.type === 'folder'
+    && file.ownerId === user.userId
+    && String(file.parentId || '') === String(parent ? parent.fileId : '')
+    && String(file.name).toLowerCase() === name.toLowerCase());
+  if (twin) return { file: fileMeta(twin, user) };
   const stamp = now();
   const record = {
     fileId: 'f_' + randomToken(8),

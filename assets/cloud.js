@@ -132,6 +132,39 @@ const Cloud = (() => {
     return at <= 0 ? '/' : path.slice(0, at);
   }
 
+  /* A tiny dial in the corner shows when the sheet is being talked to. */
+  let busyCount = 0;
+  const busyListeners = [];
+
+  function busy(delta) {
+    busyCount = Math.max(0, busyCount + delta);
+    busyListeners.forEach(fn => { try { fn(busyCount); } catch (_) {} });
+  }
+
+  function onBusy(fn) {
+    busyListeners.push(fn);
+    fn(busyCount);
+  }
+
+  const CACHE_KEY = 'yoph.cache';
+
+  function readCache() {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && Array.isArray(parsed.files) ? parsed : null;
+    } catch (_) { return null; }
+  }
+
+  function writeCache(files) {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), files: files })); } catch (_) {}
+  }
+
+  function clearCache() {
+    try { localStorage.removeItem(CACHE_KEY); } catch (_) {}
+  }
+
   function appFor(path) {
     const ext = path.toLowerCase().split('.').pop();
     return { yophdoc: 'word', yophpaint: 'paint', yophchat: 'ai', ics: 'calendar' }[ext] || 'md';
@@ -143,19 +176,11 @@ const Cloud = (() => {
     let live = null;             // the VFS state object
     let queue = Promise.resolve();
 
-    async function loadAll() {
-      const state = { files: {}, dirs: ['/'] };
-      const list = await call('files.list');
-      const files = list.files || [];
-      lastSync = list.serverTime || '';
-      const contents = new Map();
-      const ids = files.filter(f => f.type !== 'folder').map(f => f.id);
-      for (let i = 0; i < ids.length; i += 30) {
-        const got = await call('files.get', { ids: ids.slice(i, i + 30) });
-        (got.files || []).forEach(file => contents.set(file.id, file));
-      }
-      /* Build paths from the folder tree rather than trusting the cached path
-         column: a rename updates the name first, and the cached path can lag. */
+    function applyFiles(state, files, contents) {
+      /* Anything written since the last load is still on its way up, so it wins
+         over what the server says. Everything else takes the server's word. */
+      const serverPaths = new Set();
+      const pending = new Map();
       const byId = new Map(files.map(file => [file.id, file]));
       const pathOf = file => {
         const parts = [];
@@ -164,6 +189,17 @@ const Cloud = (() => {
         while (cursor && guard++ < 40) { parts.unshift(cursor.name); cursor = byId.get(cursor.parentId); }
         return '/' + parts.join('/');
       };
+      files.forEach(file => serverPaths.add(pathOf(file)));
+      Object.keys(state.files).forEach(path => {
+        const local = state.files[path];
+        const base = snapshot.get(path);
+        if (base === undefined ? !serverPaths.has(path) : base !== local.c) pending.set(path, local);
+      });
+
+      meta.clear();
+      snapshot.clear();
+      state.files = {};
+      state.dirs = (state.dirs || []).filter(path => path === '/');
       files.forEach(file => {
         const path = pathOf(file);
         meta.set(path, { id: file.id, rev: file.rev, access: file.access, owner: file.owner, type: file.type });
@@ -172,21 +208,57 @@ const Cloud = (() => {
           snapshot.set(path, '');
           return;
         }
-        const hit = contents.get(file.id);
-        const content = hit ? hit.content : '';
+        const content = contents.has(file.id) ? contents.get(file.id) : '';
         state.files[path] = { c: content, t: Date.parse(file.updatedAt) || Date.now() };
         snapshot.set(path, content);
       });
-      for (const name of SYSTEM_FOLDERS) {
-        const path = '/' + name;
-        if (meta.has(path)) { if (!state.dirs.includes(path)) state.dirs.push(path); continue; }
-        try {
-          const made = await call('files.mkdir', { name });
-          meta.set(path, { id: made.file.id, rev: 1, access: 'owner', owner: user, type: 'folder' });
-          state.dirs.push(path);
-          snapshot.set(path, '');
-        } catch (err) { /* a folder that cannot be made is not fatal */ }
+      pending.forEach((value, path) => { state.files[path] = value; });
+    }
+
+    function stateFromCache(cached) {
+      const state = { files: {}, dirs: ['/'] };
+      const contents = new Map();
+      cached.files.forEach(file => { if (file.type !== 'folder') contents.set(file.id, file.content || ''); });
+      applyFiles(state, cached.files, contents);
+      lastSync = cached.at ? new Date(cached.at).toISOString() : '';
+      return state;
+    }
+
+    async function refreshInto(state) {
+      busy(1);
+      try {
+        const list = await call('files.list');
+        const files = list.files || [];
+        const contents = new Map();
+        const ids = files.filter(f => f.type !== 'folder').map(f => f.id);
+        for (let i = 0; i < ids.length; i += 30) {
+          const got = await call('files.get', { ids: ids.slice(i, i + 30) });
+          (got.files || []).forEach(file => contents.set(file.id, file.content));
+        }
+        applyFiles(state, files, contents);
+        lastSync = list.serverTime || '';
+        writeCache(files.map(file => Object.assign({}, file, { content: contents.get(file.id) || '' })));
+      } finally {
+        busy(-1);
       }
+    }
+
+    async function refreshPublic(state) {
+      await refreshInto(state || live);
+      document.dispatchEvent(new CustomEvent('cloud-changed'));
+    }
+
+    async function loadAll() {
+      const cached = readCache();
+      if (cached) {
+        /* Paint the tree from last time straight away, then catch up. */
+        const state = stateFromCache(cached);
+        refreshInto(state).then(() => document.dispatchEvent(new CustomEvent('cloud-changed')))
+          .catch(() => {});
+        return state;
+      }
+      const state = { files: {}, dirs: ['/'] };
+      await refreshInto(state);
       return state;
     }
 
@@ -310,19 +382,28 @@ const Cloud = (() => {
         if (!record || record.access !== 'owner') continue;
         try { await call('files.delete', { ids: [record.id] }); meta.delete(path); } catch (err) { /* retry later */ }
       }
+
+      writeCache([...meta.entries()].map(([path, record]) => ({
+        id: record.id, name: path.split('/').pop(), path: path, parentId: '',
+        type: record.type, rev: record.rev, access: record.access, owner: record.owner,
+        content: now.get(path) || '', updatedAt: new Date().toISOString(),
+      })));
     }
 
     async function flush(state) {
       live = state;
+      busy(1);
       queue = queue.then(() => push(state)).catch(err => {
         if (window.UI && UI.toast) UI.toast(err.message || 'Cloud sync failed.');
-      });
-      return queue;
+      }).then(() => busy(-1));
+      /* Deliberately not awaited: the tree is already updated in memory, so the
+         page moves on and the sheet catches up. */
     }
 
     async function pull() {
       if (!live || syncing) return;
       syncing = true;
+      busy(1);
       try {
         const list = await call('files.list', lastSync ? { since: lastSync } : {});
         lastSync = list.serverTime || lastSync;
@@ -346,6 +427,7 @@ const Cloud = (() => {
         if (err.code === 401) location.replace('signin.html');
       } finally {
         syncing = false;
+        busy(-1);
       }
     }
 
@@ -356,6 +438,7 @@ const Cloud = (() => {
 
     return {
       load: loadAll,
+    refresh: refreshPublic,
       flush,
       pull,
       startPolling,
@@ -381,6 +464,9 @@ const Cloud = (() => {
     avatar,
     nameOf,
     call,
+    onBusy,
+    get busy() { return busyCount; },
+    clearCache,
     adapter: getAdapter,
     async boot() {
       const person = await restore();
