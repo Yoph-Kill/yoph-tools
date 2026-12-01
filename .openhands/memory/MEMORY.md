@@ -2,7 +2,7 @@
 
 - Yoph Suite is a no-build static site: `*.html` + `assets/*.js`, state in cookies via `assets/vfs.js`
   (VFS needs `await VFS.init('seed.json')` before use), `seed.json` built by `tools/build_seed.py`.
-  Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=43`).
+  Bump the `?v=NN` cache-bust strings in the HTML when assets change (now `v=58`).
 - `seed.json` is now folders only (`/data`, `/documents`, `/drawings`), no files: the suite starts
   empty. `ui.js` `dropSampleContent()` removes the old sample doc/drawing/`seed\d+` data entries once
   per browser (localStorage `yoph.seed.samples`), matching them by content, not by name.
@@ -69,3 +69,10 @@
 - Landing work: PR #5 -> `e818317`; ambient GITHUB_TOKEN is read-only, a classic PAT is needed to push.
 - Providers: `AI_PROVIDERS` in ui.js, shapes builtin/google/openai/anthropic; `callModel` returns a
   Gemini-shaped reply for all of them.
+- Cloud boot order matters: `VFS.init` awaits `Cloud.booted` while a token exists, `CAL.ensure`
+  awaits `Cloud.ready`, and a pull with new calendar files calls `CAL.reload()`. Without this the
+  tree is built from the local copy before the account answers and the calendar paints nothing.
+- The AI chat is a drawer under 980px: `.chat-top` bar + `.chat-scrim`, `body.chat-body` stops the
+  page scroll, the thread is the only scroller.
+- Push with the user's classic PAT via `git -c credential.helper= push https://x-access-token:$TOKEN@github.com/...`;
+  the sandbox GITHUB_TOKEN is fine-grained without contents:write.
