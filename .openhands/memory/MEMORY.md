@@ -76,3 +76,5 @@
   page scroll, the thread is the only scroller.
 - Push with the user's classic PAT via `git -c credential.helper= push https://x-access-token:$TOKEN@github.com/...`;
   the sandbox GITHUB_TOKEN is fine-grained without contents:write.
+
+- Push credentials: `GITHUB_TOKEN` in this environment is read-only (GitHub App token; git push and write APIs return 403 "Resource not accessible by integration"). Ask the user to grant contents:write before promising a push. Cloud backend cold start can exceed the 8 s boot caps, so guard every store against saving a blank state before `Cloud.synced`.
