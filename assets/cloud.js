@@ -5,7 +5,7 @@
  * lives in the sheet.
  */
 const Cloud = (() => {
-  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbw1w1tafBBAjXkgWz3MGtET2BuXbNgSTXHGok2i69gB1pdKnIjjAEztla9XIXEw455l/exec';
+  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbz4-GlluxUbfuiVnppIp7VyzAx4XLn-ONdEIj-GbGlzHr3MEsaXIj8wiwfsxwZij-dy/exec';
   const K_TOKEN = 'yoph.token';
   const K_USER = 'yoph.user';
   const SYSTEM_FOLDERS = ['documents', 'drawings', 'chats'];

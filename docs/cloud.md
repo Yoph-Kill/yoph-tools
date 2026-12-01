@@ -19,8 +19,13 @@ to it over HTTPS and holds nothing but a session token.
 6. Check it: open the `/exec` URL in a browser. You should get
    `{"ok":true,"service":"yoph-cloud",...}`.
 
-The `/exec` URL goes into `assets/cloud.js` as `CLOUD_URL` once the client is
-wired up (next step after this deployment).
+The `/exec` URL goes into `assets/cloud.js` as `ENDPOINT`. Editing that one
+constant is the whole wiring: every page loads it before anything else.
+
+Updating the backend later means **Manage deployments → edit the existing
+deployment → New version**. `Deploy → New deployment` mints a different `/exec`
+URL and leaves the old one serving the old code, so the site keeps talking to
+whatever build it already had.
 
 ## How the browser talks to it
 
