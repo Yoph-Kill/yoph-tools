@@ -94,6 +94,9 @@
     });
   }
 
+  /* A pull can bring calendar files this page has not seen yet: the store
+     reloads first, then says so. */
+  document.addEventListener('calendars-changed', () => { if (typeof render === 'function') render(); });
   document.addEventListener('cloud-changed', () => { if (typeof render === 'function') render(); });
 
   Promise.all([UI.boot(), CAL.ensure()]).then(() => {

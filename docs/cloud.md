@@ -196,6 +196,16 @@ Each calendar is its own file, `/data/calendars/<id>.json`, holding
 Share button on Calendar and Timeline asks which calendar first. The old single
 `/data/calendars.json` is folded in on first load and then removed.
 
+## Painting before the account answers
+
+A page must not read the tree before the account has answered. The cached tree
+comes back instantly and the real one lands a moment later; a calendar that
+read the cached tree first would paint nothing and then save that emptiness
+over the real file. So `VFS.init` waits for `Cloud.booted` while a session
+token exists, `Cloud.ready` settles when the first pull lands, and the calendar
+store waits for it before reading. When a pull does bring new calendar files,
+the store reloads and says so on `calendars-changed`.
+
 ## One row per path
 
 The sheet can hold two rows for the same path, for example when a browser

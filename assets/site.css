@@ -1676,13 +1676,14 @@ html[data-theme="dark"] .danger-zone b { color: #ff9d9d; }
 .account-chip .face-spin,
 .account-chip .face-tick { opacity: 0; pointer-events: none; }
 .account-chip .face-spin {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   border: 2px solid var(--line);
   border-top-color: var(--accent);
-  animation: sync-turn 700ms linear infinite;
-  transform: scale(0.7);
+  border-right-color: var(--accent);
+  animation: face-turn 800ms linear infinite;
+  animation-play-state: paused;
 }
 .account-chip .face-tick {
   display: grid;
@@ -1695,10 +1696,11 @@ html[data-theme="dark"] .danger-zone b { color: #ff9d9d; }
   transform: scale(0.7);
 }
 .account-chip.is-syncing .face-avatar { opacity: 0; transform: scale(0.85); }
-.account-chip.is-syncing .face-spin { opacity: 1; transform: scale(1); }
+.account-chip.is-syncing .face-spin { opacity: 1; animation-play-state: running; }
 .account-chip.is-done .face-avatar { opacity: 0; transform: scale(0.85); }
 .account-chip.is-done .face-tick { opacity: 1; transform: scale(1); }
-html[data-motion="reduced"] .account-chip .face-spin { animation-duration: 1.6s; }
+@keyframes face-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+html[data-motion="reduced"] .account-chip .face-spin { animation-duration: 2s; }
 
 @media (max-width: 860px) {
   .account-chip .face-name { display: none; }

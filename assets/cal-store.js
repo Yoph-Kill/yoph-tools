@@ -153,6 +153,12 @@ const CAL = (() => {
     if (!loading) {
       loading = (async () => {
         await VFS.init('seed.json');
+        /* The tree may still be the cached one: wait for the account to answer
+           before reading, or the page paints an empty calendar and saves that
+           emptiness over the real file. */
+        if (typeof Cloud !== 'undefined' && Cloud.ready) {
+          try { await Cloud.ready; } catch (_) { /* read what we have */ }
+        }
         await VFS.mkdir(DIR);
         let loaded = await loadFromFiles();
         if (!loaded.calendars.length) {
@@ -166,6 +172,24 @@ const CAL = (() => {
       })();
     }
     return loading;
+  }
+
+  /** Take what the cloud has now, without writing anything back. */
+  async function reload() {
+    if (!state) return ensure();
+    const fresh = await loadFromFiles();
+    if (!fresh.calendars.length) return state;
+    const signature = data => JSON.stringify([data.calendars, data.events]);
+    if (signature(fresh) === signature(state)) return state;
+    fresh.calendars.forEach(calendar => known.add(calendar.id));
+    state = fresh;
+    fresh.calendars.forEach(calendar => written.set(calendar.id, pack(calendar)));
+    document.dispatchEvent(new CustomEvent('calendars-changed'));
+    return state;
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('cloud-changed', () => { reload().catch(() => {}); });
   }
 
   /* visibility is a view preference, so it lives in localStorage */
@@ -346,6 +370,7 @@ const CAL = (() => {
   return {
     PALETTE,
     ensure,
+    reload,
     save,
     day,
     calendars,
