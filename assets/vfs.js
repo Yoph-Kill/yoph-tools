@@ -180,6 +180,12 @@ const VFS = (() => {
     get ready() { return state !== null; },
     async init(seedUrl) {
       if (state) return state;
+      /* An account boot may still be in flight; waiting here is what keeps the
+         local copy from becoming the tree for the whole session. */
+      if (typeof Cloud !== 'undefined' && Cloud.booted && Cloud.hasToken) {
+        try { await Cloud.booted; } catch (_) { /* carry on locally */ }
+      }
+      if (state) return state;
       if (adapter) { state = await adapter.load(); emit(); return state; }
       if (await load()) return state;
       return seedFrom(seedUrl);

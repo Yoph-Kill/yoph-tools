@@ -148,6 +148,30 @@ const Cloud = (() => {
 
   const CACHE_KEY = 'yoph.cache';
 
+  /* Pages that read data (calendars, planner) must wait for the first pull,
+     or they read the cached tree and paint a stale picture. */
+  /* The tree must not be built before the account has answered: otherwise
+     VFS seeds itself from the local copy and never adopts the cloud tree. */
+  let bootDone = false;
+  let bootResolve = null;
+  const booted = new Promise(resolve => { bootResolve = resolve; });
+  function markBooted() {
+    if (bootDone) return;
+    bootDone = true;
+    if (bootResolve) bootResolve();
+  }
+  setTimeout(markBooted, 8000);
+
+  let readyDone = false;
+  let readyResolve = null;
+  const ready = new Promise(resolve => { readyResolve = resolve; });
+  function markReady() {
+    if (readyDone) return;
+    readyDone = true;
+    if (readyResolve) readyResolve();
+  }
+  setTimeout(markReady, 8000);
+
   function readCache() {
     try {
       const raw = localStorage.getItem(CACHE_KEY);
@@ -257,12 +281,18 @@ const Cloud = (() => {
       if (cached) {
         /* Paint the tree from last time straight away, then catch up. */
         const state = stateFromCache(cached);
-        refreshInto(state).then(() => document.dispatchEvent(new CustomEvent('cloud-changed')))
-          .catch(() => {});
+        refreshInto(state)
+          .then(() => document.dispatchEvent(new CustomEvent('cloud-changed')))
+          .catch(() => {})
+          .finally(markReady);
         return state;
       }
       const state = { files: {}, dirs: ['/'] };
-      await refreshInto(state);
+      try {
+        await refreshInto(state);
+      } finally {
+        markReady();
+      }
       return state;
     }
 
@@ -481,6 +511,9 @@ const Cloud = (() => {
   return {
     get user() { return user; },
     get signedIn() { return Boolean(token && user); },
+    get hasToken() { return Boolean(token); },
+    ready,
+    booted,
     restore,
     signIn,
     signUp,
@@ -495,11 +528,15 @@ const Cloud = (() => {
     clearCache,
     adapter: getAdapter,
     async boot() {
-      const person = await restore();
-      if (!person) return null;
-      VFS.setAdapter(getAdapter());
-      getAdapter().startPolling();
-      return person;
+      try {
+        const person = await restore();
+        if (!person) { markReady(); return null; }
+        VFS.setAdapter(getAdapter());
+        getAdapter().startPolling();
+        return person;
+      } finally {
+        markBooted();
+      }
     },
     async updateAccount(patch) {
       const data = await call('account.update', patch);
