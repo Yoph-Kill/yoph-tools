@@ -153,12 +153,16 @@ const Cloud = (() => {
       const raw = localStorage.getItem(CACHE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      return parsed && Array.isArray(parsed.files) ? parsed : null;
+      if (!parsed || !Array.isArray(parsed.files)) return null;
+      /* Ids from another deployment mean nothing here: start clean rather than
+         paint a tree whose writes cannot land. */
+      if (parsed.endpoint !== ENDPOINT) return null;
+      return parsed;
     } catch (_) { return null; }
   }
 
   function writeCache(files) {
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), files: files })); } catch (_) {}
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), endpoint: ENDPOINT, files: files })); } catch (_) {}
   }
 
   function clearCache() {
