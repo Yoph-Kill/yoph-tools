@@ -423,6 +423,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   top: 0;
   z-index: 20;
   background: var(--bg);
+  /* Sticky pins the box to the viewport edge, so the gap above the toolbar has
+     to live inside the box as padding, cancelled by an equal negative margin. */
+  padding-top: 18px;
+  margin-top: -18px;
   padding-bottom: 10px;
   margin-bottom: 4px;
   transition: box-shadow 140ms ease;
@@ -888,19 +892,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   max-height: 180px;
   font-size: 13.5px;
 }
-.suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.suggestions[hidden] { display: none; }
-.suggestion {
-  padding: 8px 14px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--line-2);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.suggestion:hover { border-color: var(--accent-line); color: var(--accent); }
-
 /* files ----------------------------------------------------------------- */
 .files-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .crumbs { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--dim); flex: 1; min-width: 0; }
@@ -1211,7 +1202,7 @@ html[data-density="compact"] .setting { padding: 12px 0; }
   .column { flex: 1 1 auto; }
   .cal-shell { grid-template-columns: 1fr; }
   .cal-side { position: static; }
-  .editor-top { top: var(--rail-h, 0px); }
+  .editor-top { top: var(--rail-h, 0px); padding-top: 12px; margin-top: -12px; }
   .paper { padding: 34px 24px; }
   .preview { position: static; }
   .file-row { grid-template-columns: minmax(0, 1fr) 80px; }

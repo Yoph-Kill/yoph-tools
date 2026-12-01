@@ -4,14 +4,6 @@
   const chatsHost = document.getElementById('chats');
   const input = document.getElementById('input');
   const sendBtn = document.getElementById('send');
-  const suggestions = document.getElementById('suggestions');
-
-  const SUGGESTIONS = [
-    'Write a one-page project brief for a redesign',
-    'Add three tasks to the planner',
-    'Summarise my documents into a single page',
-    'What files do I have?',
-  ];
 
   let chat = null;
   let busy = false;
@@ -49,19 +41,19 @@
     if (AI.needsKey()) {
       parts.push(`<div class="card" style="max-width:520px">
         <h2 style="font-size:15px">Connect Yoph AI</h2>
-        <p class="muted small" style="margin:8px 0 14px">The assistant runs on Gemini. Add a Google AI Studio key once and it stays in this browser.</p>
+        <p class="muted small" style="margin:8px 0 14px">Yoph AI runs on Gemini. Add an API key to continue.</p>
         <div class="row" style="gap:8px">
           <input class="input" id="key-inline" type="password" placeholder="Paste your API key" autocomplete="off">
           <button class="btn primary" id="key-save">Connect</button>
         </div>
-        <p class="hint" style="margin-top:10px">You can change the key, model and file access later in Settings.</p>
+        <p class="hint" style="margin-top:10px">The key is stored in this browser.</p>
       </div>`);
     }
 
     if (!chat.messages.length && !AI.needsKey()) {
       parts.push(`<div class="empty" style="border:0;padding:36px 10px">
         ${UI.icon('sparkle')}
-        <div>Ask for something. I can read your files, write new ones, and change what is already there.</div>
+        <div>Ask a question or describe a task.</div>
       </div>`);
     }
 
@@ -72,7 +64,6 @@
     }
 
     thread.innerHTML = parts.join('');
-    suggestions.hidden = chat.messages.length > 0;
 
     const keySave = document.getElementById('key-save');
     if (keySave) {
@@ -110,7 +101,7 @@
       btn.addEventListener('click', async e => {
         e.stopPropagation();
         const id = btn.dataset.del;
-        const ok = await UI.confirm({ title: 'Delete this chat?', body: 'The conversation is removed. Files it made stay.', confirm: 'Delete', danger: true });
+        const ok = await UI.confirm({ title: 'Delete this chat?', body: 'Files it created are kept.', confirm: 'Delete', danger: true });
         if (!ok) return;
         AI.remove(id);
         if (chat && chat.id === id) {
@@ -213,11 +204,6 @@
     }
 
     document.getElementById('new-chat').addEventListener('click', newChat);
-
-    suggestions.innerHTML = SUGGESTIONS.map(s => `<button class="suggestion">${UI.esc(s)}</button>`).join('');
-    suggestions.querySelectorAll('.suggestion').forEach(btn => {
-      btn.addEventListener('click', () => submit(btn.textContent));
-    });
 
     sendBtn.addEventListener('click', () => submit());
     input.addEventListener('input', autoGrow);

@@ -45,7 +45,7 @@
   function renderTable() {
     const list = rows();
     if (!list.length) {
-      table.innerHTML = `<div class="file-head">Name</div><div class="empty" style="border:0">${filter ? 'Nothing matches that filter.' : 'This folder is empty.'}</div>`;
+      table.innerHTML = `<div class="file-head">Name</div><div class="empty" style="border:0">${filter ? 'No matches.' : 'Empty folder.'}</div>`;
       return;
     }
     table.innerHTML = `<div class="file-head">Name</div>` + list.map(entry => `
@@ -92,12 +92,12 @@
   function openInTool(path) {
     if (/\.yophpaint$/i.test(path)) return void (location.href = 'paint-canvas.html?doc=' + encodeURIComponent(path));
     if (/\.(yophdoc|md)$/i.test(path)) return void (location.href = 'word-editor.html?doc=' + encodeURIComponent(path));
-    UI.toast('No editor for this file type.');
+    UI.toast('No editor for this file.');
   }
 
   function renderPreview() {
     if (!selected) {
-      preview.innerHTML = `<div class="pv-empty">${UI.icon('file', 22)}<div style="margin-top:10px">Select a file to preview it.</div></div>`;
+      preview.innerHTML = `<div class="pv-empty">${UI.icon('file', 22)}<div style="margin-top:10px">Select a file to preview.</div></div>`;
       return;
     }
     const name = selected.split('/').pop();
@@ -141,13 +141,13 @@
           const next = await UI.prompt({ title: 'Rename', label: 'New name', value: name, confirm: 'Rename' });
           if (!next || next === name) return;
           const target = join(dir, next);
-          if (VFS.stat(target)) return UI.toast('That name is taken.');
+          if (VFS.stat(target)) return UI.toast('Name already in use.');
           await VFS.rename(selected, target);
           selected = target;
           render();
         }
         if (act === 'delete') {
-          const ok = await UI.confirm({ title: 'Delete this file?', body: UI.esc(name) + ' is removed for good.', confirm: 'Delete', danger: true });
+          const ok = await UI.confirm({ title: 'Delete file?', body: UI.esc(name) + ' will be deleted. This cannot be undone.', confirm: 'Delete', danger: true });
           if (!ok) return;
           await VFS.remove(selected);
           selected = null;
@@ -168,7 +168,7 @@
     const name = await UI.prompt({ title: 'New file', label: 'Name', placeholder: 'notes.md', confirm: 'Create' });
     if (!name) return;
     const path = join(dir, name);
-    if (VFS.stat(path)) return UI.toast('That name is taken.');
+    if (VFS.stat(path)) return UI.toast('Name already in use.');
     await VFS.write(path, '');
     selected = path;
     render();
@@ -178,7 +178,7 @@
     const name = await UI.prompt({ title: 'New folder', label: 'Name', placeholder: 'archive', confirm: 'Create' });
     if (!name) return;
     const path = join(dir, name);
-    if (VFS.stat(path)) return UI.toast('That name is taken.');
+    if (VFS.stat(path)) return UI.toast('Name already in use.');
     await VFS.mkdir(path);
     render();
   }
@@ -189,11 +189,11 @@
     picker.onchange = async () => {
       const files = [...picker.files];
       for (const file of files) {
-        if (file.size > 200 * 1024) { UI.toast(file.name + ' is too large (200 KB limit).'); continue; }
+        if (file.size > 200 * 1024) { UI.toast(file.name + ' is over 200 KB.'); continue; }
         const text = await file.text();
         const path = join(dir, file.name);
         if (VFS.stat(path)) {
-          const ok = await UI.dialog({ title: 'Replace ' + file.name + '?', body: 'A file with that name is already here.', confirm: 'Replace', danger: true });
+          const ok = await UI.dialog({ title: 'Replace ' + file.name + '?', body: 'This file already exists.', confirm: 'Replace', danger: true });
           if (!ok) continue;
         }
         await VFS.write(path, text);

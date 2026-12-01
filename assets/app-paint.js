@@ -175,8 +175,8 @@
   document.getElementById('redo').onclick = redoLast;
   document.getElementById('clear').onclick = async () => {
     const ok = await UI.confirm({
-      title: 'Clear the canvas?',
-      body: 'Every stroke is discarded. Save first if you want to keep them.',
+      title: 'Clear canvas?',
+      body: 'All strokes are discarded.',
       confirm: 'Clear',
       danger: true,
     });
