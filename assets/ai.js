@@ -20,9 +20,11 @@ Where things live:
 
 Your tools are named exactly: list_files, read_file, write_file, create_folder, rename_file, delete_file,
 list_planner, create_list, rename_list, delete_list, add_task, update_task, complete_task, delete_task,
-list_calendars, create_calendar, list_events, add_event, update_event, delete_event. Use those names verbatim.
+list_calendars, create_calendar, list_events, add_event, update_event, move_event, delete_event. Use those names verbatim.
 
 For the planner and the calendar use the dedicated tools, not write_file: they keep ids and links intact.
+To reschedule, use move_event: it takes a new date or a number of days to shift by, so "push the standup to Friday"
+and "move everything a week later" both work without rewriting a calendar file.
 Tasks and events are addressed by id or by their exact title, so call list_planner or list_events first when you are not sure.
 
 How to work:
@@ -257,6 +259,19 @@ How to work:
         required: ['event'],
       },
     },
+    move_event: {
+      name: 'move_event',
+      description: 'Move an event to another date, or shift it by a number of days. The event keeps its id, title, notes and calendar.',
+      parameters: {
+        type: 'object',
+        properties: {
+          event: { type: 'string', description: 'Event id, or its exact title.' },
+          date: { type: 'string', description: 'New date, YYYY-MM-DD.' },
+          days: { type: 'integer', description: 'Or shift by this many days; negative goes back.' },
+        },
+        required: ['event'],
+      },
+    },
     delete_event: {
       name: 'delete_event',
       description: 'Delete an event.',
@@ -272,7 +287,7 @@ How to work:
   const WRITE_TOOLS = [
     'write_file', 'create_folder', 'rename_file', 'delete_file',
     'create_list', 'rename_list', 'delete_list', 'add_task', 'update_task', 'complete_task', 'delete_task',
-    'create_calendar', 'add_event', 'update_event', 'delete_event',
+    'create_calendar', 'add_event', 'update_event', 'move_event', 'delete_event',
   ];
 
   function config() { return UI.aiConfig(); }
@@ -527,6 +542,22 @@ How to work:
         }
         CAL.updateEvent(event.id, patch);
         return 'Updated the event: ' + JSON.stringify(eventLine(event)) + '.';
+      }
+      case 'move_event': {
+        await stores();
+        const event = findEvent(args.event, CAL.events());
+        if (!event) return noEvent(args.event);
+        const from = event.date;
+        let to = args.date ? String(args.date).slice(0, 10) : '';
+        if (!to && args.days != null && args.days !== '') {
+          const day = new Date(from + 'T00:00:00');
+          day.setDate(day.getDate() + Math.round(Number(args.days) || 0));
+          to = CAL.day(day);
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(to)) return 'Give a date (YYYY-MM-DD) or a number of days to shift by.';
+        if (to === from) return '"' + event.title + '" is already on ' + from + '.';
+        CAL.updateEvent(event.id, { date: to });
+        return 'Moved "' + event.title + '" from ' + from + ' to ' + to + '.';
       }
       case 'delete_event': {
         await stores();

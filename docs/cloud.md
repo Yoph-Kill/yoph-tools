@@ -212,12 +212,29 @@ The sheet can hold two rows for the same path, for example when a browser
 without its id map inserted instead of updating. Three rules keep the tree
 honest:
 
-- `files.put` without an `id` matches on owner, parent and name, so it updates
-  the existing row instead of adding a second one.
+- `files.put` without an `id` matches on owner and path, so it updates the
+  existing row instead of adding a second one.
 - `files.mkdir` holds the script lock across the twin check and the insert, so
   two devices asking for the same folder get one folder.
 - `files.list` returns only the newest row per path, so a reader never paints
-  stale content next to the content it just saved.
+  stale content next to the content it just saved. The match is on the path,
+  not the folder id, because a folder that was created twice gives one path
+  two parent ids.
+- The browser collapses duplicates the same way when it reads, so an older
+  deployment that still returns both rows cannot paint the stale one.
+
+## Nothing is written over a silent account
+
+`Cloud.synced` turns true the first time a page reads the account. Until then
+the tree may be a placeholder, so:
+
+- a store does not save a blank state on load, and the calendar does not prune
+  calendars it did not see;
+- a push sends only paths the page already knows by id, and holds new ones back
+  until the account has answered. A slow cold start would otherwise create a
+  file that already exists and replace it with nothing.
+
+Held-back writes go out on the next successful poll.
 
 ## Unsaved work
 

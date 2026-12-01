@@ -17,6 +17,7 @@ const Cloud = (() => {
   let lastSync = '';
   let pollTimer = 0;
   let syncing = false;
+  let synced = false;   // the account has answered at least once this page
 
   function CloudError(message, code) {
     const err = new Error(message);
@@ -217,6 +218,19 @@ const Cloud = (() => {
         while (cursor && guard++ < 40) { parts.unshift(cursor.name); cursor = byId.get(cursor.parentId); }
         return '/' + parts.join('/');
       };
+      /* The sheet can hold more than one row for a path, from a client that
+         inserted instead of updating or from a folder created twice. Keep the
+         newest, or an older copy can arrive last and paint stale content. */
+      const newest = new Map();
+      files.forEach(file => {
+        const key = pathOf(file);
+        const held = newest.get(key);
+        if (!held || String(file.updatedAt) > String(held.updatedAt)
+          || (String(file.updatedAt) === String(held.updatedAt) && Number(file.rev || 0) > Number(held.rev || 0))) {
+          newest.set(key, file);
+        }
+      });
+      files = [...newest.values()];
       files.forEach(file => serverPaths.add(pathOf(file)));
       Object.keys(state.files).forEach(path => {
         const local = state.files[path];
@@ -265,6 +279,7 @@ const Cloud = (() => {
         }
         applyFiles(state, files, contents);
         lastSync = list.serverTime || '';
+        synced = true;
         writeCache(files.map(file => Object.assign({}, file, { content: contents.get(file.id) || '' })));
       } finally {
         busy(-1);
@@ -329,7 +344,7 @@ const Cloud = (() => {
         taken.add(to);
         renames.push({ from, to });
       });
-      const fresh = added.filter(path => !taken.has(path));
+      const fresh = added.filter(path => !taken.has(path) && (synced || meta.has(path)));
 
       for (const path of folders.sort((a, b) => a.split('/').length - b.split('/').length)) {
         try {
@@ -428,8 +443,31 @@ const Cloud = (() => {
     let pushFailed = false;
     let retryTimer = 0;
 
+    /* Nothing to send means nothing to sync: no request, no spinner, no
+       "saving" flag. A click that changed no file costs nothing. */
+    function pendingWork(state, onlyKnown) {
+      const now = new Set(Object.keys(state.files));
+      for (const path of now) {
+        if (!snapshot.has(path)) {
+          if (!onlyKnown || meta.has(path)) return true;
+          continue;
+        }
+        if (snapshot.get(path) !== state.files[path].c) return true;
+      }
+      for (const path of snapshot.keys()) {
+        if (now.has(path)) continue;
+        const record = meta.get(path);
+        if (record && record.type !== 'folder' && record.access === 'owner') return true;
+      }
+      return (state.dirs || []).some(path => path !== '/' && !meta.has(path));
+    }
+
     async function flush(state) {
       live = state;
+      /* Before the account has answered, a path this page has never seen may
+         already hold something on the server: creating it would overwrite
+         that. Send only files the page already knows, and let the rest wait. */
+      if (!pendingWork(state, !synced)) return;
       pendingPushes += 1;
       /* The page will ask before closing while a write is still on its way. */
       if (typeof UI !== 'undefined' && UI.dirty) UI.dirty.mark('cloud');
@@ -459,12 +497,15 @@ const Cloud = (() => {
     async function pull() {
       if (!live || syncing) return;
       syncing = true;
-      busy(1);
+      let busyShown = false;
       try {
         const list = await call('files.list', lastSync ? { since: lastSync } : {});
         lastSync = list.serverTime || lastSync;
         const incoming = (list.files || []).filter(file => file.type !== 'folder');
+        /* An idle poll that finds nothing must not flash the sync light. */
         if (!incoming.length) return;
+        busyShown = true;
+        busy(1);
         const got = await call('files.get', { ids: incoming.map(file => file.id) });
         let changed = false;
         (got.files || []).forEach(file => {
@@ -483,7 +524,9 @@ const Cloud = (() => {
         if (err.code === 401) location.replace('signin.html');
       } finally {
         syncing = false;
-        busy(-1);
+        if (busyShown) busy(-1);
+        /* Anything held back while the account was silent can go now. */
+        if (synced && live && pendingWork(live)) flush(live);
       }
     }
 
@@ -512,6 +555,9 @@ const Cloud = (() => {
     get user() { return user; },
     get signedIn() { return Boolean(token && user); },
     get hasToken() { return Boolean(token); },
+    /* True once this page has read the account, so stores know the tree is
+       the account's and not an empty placeholder. */
+    get synced() { return synced; },
     ready,
     booted,
     restore,

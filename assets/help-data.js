@@ -274,8 +274,12 @@ const HELP = {
 <h2>Adding an event</h2>
 <p>Click or tap a day. On a wide screen the day opens in the panel on the right: it lists that day's events and has a field at the bottom where you type a title, choose the calendar and press <strong>Add</strong>. On a phone the same list opens as a sheet.</p>
 
+<h2>Moving an event</h2>
+<p>Drag an event onto another day and it moves there. A press that does not travel is still a click, so a mis-drag never moves anything.</p>
+<p>Click an event to open it: title, date, calendar and notes. Changing the date there does the same job, which is the easy way on a phone, where the cells show dots instead of bars.</p>
+
 <h2>Removing an event</h2>
-<p>Each event in the day panel has a bin. Deleting asks first and names the event, so a stray click cannot lose anything.</p>
+<p>Each event in the day panel has a bin, and the event sheet has a delete button. Deleting asks first and names the event, so a stray click cannot lose anything.</p>
 
 <h2>Tasks with dates</h2>
 <p>A planner task with a due date appears on its day in grey, with a small tick. It is a reminder of the date, not a second copy: ticking it off in the planner clears it here too.</p>
@@ -287,7 +291,7 @@ const HELP = {
 <p>The month takes the whole page: the calendars sit on the left, the grid in the middle, and the day you picked on the right. Nothing scrolls unless the window is short.</p>
 
 <h2>On a phone</h2>
-<p>A month of cells is too narrow for titles, so each cell shows dots instead: one per event, coloured by calendar. The calendar list and the day panel step aside, and tapping a day opens the full list as a sheet.</p>
+<p>A month of cells is too narrow for titles, so each cell shows dots instead: one per event, coloured by calendar. The calendar list and the day panel step aside, and tapping a day opens the full list as a sheet. Tap an event in that list to open it and change its date.</p>
 
 <div class="help-callout">Events have no times, only dates. For a schedule, put the time in the title.</div>
 `,
@@ -305,6 +309,9 @@ const HELP = {
 
 <h2>Adding a point</h2>
 <p>Pick a date, type what happened, choose the calendar, press <strong>Add</strong>. A point is an event, so it appears in the calendar too, and the line re-scales to fit.</p>
+
+<h2>Moving a point</h2>
+<p>Drag a point left or right and the date in its label follows the pointer. Let go and the event moves to that day in the calendar too. A press that does not travel is still a click.</p>
 
 <h2>Reading it</h2>
 <p>Points alternate above and below the line so the labels do not collide, and the ends are nudged inwards so nothing is cut off at the edge. Year marks appear when the range is wide enough to need them.</p>
@@ -367,6 +374,7 @@ const HELP = {
   <li>Writing a first draft of a document from a sentence of instruction.</li>
   <li>Summarising or rewriting something you already wrote.</li>
   <li>Adding tasks to the planner, or events to the calendar, and moving work between lists.</li>
+  <li>Rescheduling: "move the standup to Friday" or "push everything a week later". Events keep their id, title and calendar.</li>
   <li>Finding things: "what files do I have about the launch?"</li>
 </ul>
 

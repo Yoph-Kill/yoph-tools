@@ -163,13 +163,151 @@
 
   function eventChip(event) {
     const color = CAL.colorOf(event.calendarId);
-    return `<div class="cal-ev" data-ev="${event.id}" style="--c:${color}"
-      title="${UI.esc(event.title)} · ${UI.esc(CAL.nameOf(event.calendarId))}">${UI.esc(event.title)}</div>`;
+    return `<div class="cal-ev" data-ev="${event.id}" draggable="false" style="--c:${color}"
+      title="${UI.esc(event.title)} · ${UI.esc(CAL.nameOf(event.calendarId))} · drag to move">${UI.esc(event.title)}</div>`;
   }
 
   function taskChip(task) {
     return `<div class="cal-ev cal-task" data-task="${task.id}" title="${UI.esc(task.title)} · Planner">${UI.esc(task.title)}</div>`;
   }
+
+  /* One event: rename it, move it to another date or calendar, add notes. */
+  function openEvent(event) {
+    const options = CAL.calendars()
+      .map(c => `<option value="${c.id}"${c.id === event.calendarId ? ' selected' : ''}>${UI.esc(c.name)}</option>`)
+      .join('');
+    const { scrim, close } = sheet(`
+      <h2>${UI.esc(event.title)}</h2>
+      <p class="meta" style="margin:2px 0 16px">${UI.esc(CAL.nameOf(event.calendarId))} · ${longDate(event.date)}</p>
+      <form data-event style="display:grid;gap:12px">
+        <div class="field"><label for="ev-title">Title</label>
+          <input class="input" id="ev-title" name="title" value="${UI.esc(event.title)}" autocomplete="off"></div>
+        <div class="row" style="gap:10px">
+          <div class="field grow"><label for="ev-date">Date</label>
+            <input class="input" id="ev-date" name="date" type="date" value="${event.date}"></div>
+          <div class="field grow"><label for="ev-cal">Calendar</label>
+            <select class="input" id="ev-cal" name="calendar">${options}</select></div>
+        </div>
+        <div class="field"><label for="ev-notes">Notes</label>
+          <textarea class="input" id="ev-notes" name="notes" rows="3">${UI.esc(event.notes || '')}</textarea></div>
+        <div class="row" style="justify-content:space-between;gap:8px;margin-top:4px">
+          <button class="btn danger" type="button" data-del>${UI.icon('trash', 15)} Delete</button>
+          <div class="row" style="gap:8px">
+            <button class="btn ghost" type="button" data-close>Cancel</button>
+            <button class="btn primary" type="submit">Save</button>
+          </div>
+        </div>
+      </form>`);
+
+    scrim.querySelector('[data-del]').addEventListener('click', async () => {
+      const ok = await UI.confirm({
+        title: 'Delete event?',
+        body: '“' + UI.esc(event.title) + '” on ' + longDate(event.date) + ' will be deleted.',
+        confirm: 'Delete',
+        danger: true,
+      });
+      if (!ok) return;
+      CAL.removeEvent(event.id);
+      close();
+      render();
+    });
+
+    scrim.querySelector('form').addEventListener('submit', e => {
+      e.preventDefault();
+      const form = e.target;
+      const patch = {
+        title: form.querySelector('[name="title"]').value.trim() || event.title,
+        date: form.querySelector('[name="date"]').value || event.date,
+        calendarId: form.querySelector('[name="calendar"]').value,
+        notes: form.querySelector('[name="notes"]').value,
+      };
+      const changed = patch.title !== event.title || patch.date !== event.date
+        || patch.calendarId !== event.calendarId || patch.notes !== (event.notes || '');
+      close();
+      if (!changed) return;
+      CAL.updateEvent(event.id, patch);
+      selected = patch.date;
+      render();
+      UI.toast('Saved.');
+    });
+  }
+
+  function openEventById(id) {
+    const event = CAL.events().find(x => x.id === id);
+    if (event) openEvent(event);
+  }
+
+  /* Dragging an event to another day -------------------------------------
+     A press that travels a few pixels becomes a drag; a press that stays put
+     is a click. Letting go on another day writes the new date, letting go
+     anywhere else writes nothing. */
+  const drag = { id: '', from: '', chip: null, x: 0, y: 0, active: false, pointer: 0 };
+  let swallowClick = false;
+
+  function cellAt(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    return hit ? hit.closest('.cal-day') : null;
+  }
+
+  function endDrag(commit, x, y) {
+    const wasDrag = drag.active;
+    const id = drag.id;
+    const from = drag.from;
+    const to = commit ? (cellAt(x, y) || {}).dataset : null;
+    grid.querySelectorAll('.cal-day.drop').forEach(el => el.classList.remove('drop'));
+    document.body.classList.remove('cal-dragging');
+    if (drag.chip) drag.chip.classList.remove('is-dragging');
+    drag.id = '';
+    drag.chip = null;
+    drag.active = false;
+    if (!wasDrag) return false;
+    const day = to ? to.day : '';
+    if (day && day !== from) {
+      const event = CAL.updateEvent(id, { date: day });
+      if (event) {
+        selected = day;
+        render();
+        UI.toast('Moved “' + event.title + '” to ' + longDate(day) + '.');
+      }
+    }
+    return true;
+  }
+
+  grid.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const chip = e.target.closest('.cal-ev[data-ev]');
+    if (!chip) return;
+    drag.id = chip.dataset.ev;
+    drag.chip = chip;
+    drag.from = chip.closest('.cal-day').dataset.day;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    drag.active = false;
+    drag.pointer = e.pointerId;
+  });
+
+  document.addEventListener('pointermove', e => {
+    if (!drag.id || e.pointerId !== drag.pointer) return;
+    if (!drag.active) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      drag.active = true;
+      document.body.classList.add('cal-dragging');
+      if (drag.chip) drag.chip.classList.add('is-dragging');
+    }
+    e.preventDefault();
+    const cell = cellAt(e.clientX, e.clientY);
+    grid.querySelectorAll('.cal-day.drop').forEach(el => { if (el !== cell) el.classList.remove('drop'); });
+    if (cell) cell.classList.add('drop');
+  }, { passive: false });
+
+  document.addEventListener('pointerup', e => {
+    if (!drag.id || e.pointerId !== drag.pointer) return;
+    if (endDrag(true, e.clientX, e.clientY)) swallowClick = true;
+  });
+
+  document.addEventListener('pointercancel', () => {
+    if (drag.id) endDrag(false);
+  });
 
   function renderGrid() {
     monthLabel.textContent = view.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -215,7 +353,17 @@
     grid.innerHTML = dowLabels().map(d => `<div class="cal-dow">${d}</div>`).join('') + cells.join('');
 
     grid.querySelectorAll('.cal-day').forEach(cell => {
-      cell.addEventListener('click', () => select(cell.dataset.day));
+      cell.addEventListener('click', () => {
+        if (swallowClick) { swallowClick = false; return; }
+        select(cell.dataset.day);
+      });
+    });
+    grid.querySelectorAll('.cal-ev[data-ev]').forEach(chip => {
+      chip.addEventListener('click', e => {
+        e.stopPropagation();
+        if (swallowClick) { swallowClick = false; return; }
+        openEventById(chip.dataset.ev);
+      });
     });
   }
 
@@ -236,10 +384,11 @@
         <div class="day-list">
           ${events.map(e => `<div class="doc-row">
             <span class="chip-swatch sm" style="--c:${CAL.colorOf(e.calendarId)}"></span>
-            <div class="grow">
+            <button class="grow plain" data-open="${e.id}" type="button">
               <div class="title">${UI.esc(e.title)}</div>
               <div class="meta">${UI.esc(CAL.nameOf(e.calendarId))}${e.notes ? ' · ' + UI.esc(e.notes) : ''}</div>
-            </div>
+            </button>
+            <button class="btn icon" data-open="${e.id}" type="button" title="Edit or move">${UI.icon('edit')}</button>
             <button class="btn icon danger" data-del="${e.id}" type="button" title="Delete">${UI.icon('trash')}</button>
           </div>`).join('')}
           ${tasks.map(t => `<div class="doc-row">
@@ -265,6 +414,12 @@
     paint();
     scrim.addEventListener('click', async e => {
       if (e.target === scrim || e.target.closest('[data-close]')) return close();
+      const openBtn = e.target.closest('[data-open]');
+      if (openBtn) {
+        const event = CAL.events().find(x => x.id === openBtn.dataset.open);
+        if (event) openEvent(event);
+        return;
+      }
       const del = e.target.closest('[data-del]');
       if (del) {
         const event = CAL.events().find(x => x.id === del.dataset.del);
@@ -333,10 +488,10 @@
       <div class="dp-list">
         ${events.map(e => `<div class="dp-item">
           <span class="chip-swatch sm" style="--c:${CAL.colorOf(e.calendarId)}"></span>
-          <div class="grow">
+          <button class="grow plain" data-open="${e.id}" type="button">
             <div class="t">${UI.esc(e.title)}</div>
             <div class="m">${UI.esc(CAL.nameOf(e.calendarId))}</div>
-          </div>
+          </button>
           <button class="btn icon sm danger" data-del="${e.id}" type="button" title="Delete">${UI.icon('trash', 15)}</button>
         </div>`).join('')}
         ${tasks.map(t => `<div class="dp-item">
@@ -399,6 +554,8 @@
     });
 
     dayPanel.addEventListener('click', async e => {
+      const openBtn = e.target.closest('[data-open]');
+      if (openBtn) return openEventById(openBtn.dataset.open);
       const del = e.target.closest('[data-del]');
       if (del) {
         const event = CAL.events().find(x => x.id === del.dataset.del);

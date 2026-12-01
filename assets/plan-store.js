@@ -58,8 +58,13 @@ const PLAN = (() => {
     if (!loading) {
       loading = (async () => {
         await VFS.init('seed.json');
+        if (typeof Cloud !== 'undefined' && Cloud.ready) {
+          try { await Cloud.ready; } catch (_) { /* read what we have */ }
+        }
         state = normalise(VFS.readJSON(PATH, null));
-        await VFS.writeJSON(PATH, state);
+        /* A silent account is not an empty plan: writing here would replace
+           the real file with nothing. */
+        if (typeof Cloud === 'undefined' || !Cloud.hasToken || Cloud.synced) await VFS.writeJSON(PATH, state);
         return state;
       })();
     }

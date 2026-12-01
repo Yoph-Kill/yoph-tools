@@ -33,6 +33,10 @@ const CAL = (() => {
     return JSON.stringify({ id: calendar.id, name: calendar.name, color: calendar.color, events: events }, null, 2);
   }
 
+  /* An account that has not answered yet may already hold calendars: deleting
+     or overwriting what it has is worse than waiting a moment. */
+  const accountSilent = () => typeof Cloud !== 'undefined' && Cloud.hasToken && !Cloud.synced;
+
   /** Only the calendars that actually changed are written. */
   function save() {
     if (!state) return Promise.resolve();
@@ -49,6 +53,7 @@ const CAL = (() => {
          has not loaded yet must never be deleted by a partial save. */
       for (const id of [...known]) {
         if (state.calendars.some(calendar => calendar.id === id)) continue;
+        if (accountSilent()) break;
         await VFS.remove(pathOf(id));
         known.delete(id);
         written.delete(id);
@@ -167,7 +172,12 @@ const CAL = (() => {
         }
         loaded.calendars.forEach(calendar => known.add(calendar.id));
         state = loaded.calendars.length ? loaded : blank();
-        await save();
+        /* Files that came from the store already match it, so the first save
+           must not send them back over the wire. */
+        state.calendars.forEach(calendar => {
+          if (VFS.stat(pathOf(calendar.id))) written.set(calendar.id, pack(calendar));
+        });
+        if (!accountSilent()) await save();
         return state;
       })();
     }
@@ -239,7 +249,9 @@ const CAL = (() => {
   function renameCalendar(id, name) {
     const cal = calendar(id);
     if (!cal) return null;
-    cal.name = String(name || '').trim() || cal.name;
+    const next = String(name || '').trim() || cal.name;
+    if (next === cal.name) return cal;
+    cal.name = next;
     save();
     return cal;
   }
@@ -247,6 +259,7 @@ const CAL = (() => {
   function setColor(id, color) {
     const cal = calendar(id);
     if (!cal || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+    if (color === cal.color) return cal;
     cal.color = color;
     save();
     return cal;
@@ -275,13 +288,20 @@ const CAL = (() => {
     return event;
   }
 
+  /* A patch that matches what the event already says is not an edit, and an
+     edit is what triggers a sync. */
   function updateEvent(id, patch) {
     const event = state.events.find(e => e.id === id);
     if (!event) return null;
-    if (patch.date) event.date = String(patch.date).slice(0, 10);
-    if (patch.title) event.title = String(patch.title);
-    if (patch.notes != null) event.notes = String(patch.notes);
-    if (patch.calendarId && calendar(patch.calendarId)) event.calendarId = patch.calendarId;
+    const next = {
+      date: patch.date ? String(patch.date).slice(0, 10) : event.date,
+      title: patch.title ? String(patch.title) : event.title,
+      notes: patch.notes != null ? String(patch.notes) : event.notes,
+      calendarId: patch.calendarId && calendar(patch.calendarId) ? patch.calendarId : event.calendarId,
+    };
+    if (next.date === event.date && next.title === event.title
+      && next.notes === event.notes && next.calendarId === event.calendarId) return event;
+    Object.assign(event, next);
     save();
     return event;
   }

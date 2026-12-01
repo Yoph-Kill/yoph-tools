@@ -217,35 +217,49 @@ const VFS = (() => {
       const hit = state.files[normalise(path)];
       return hit ? hit.c : null;
     },
+    /* Writing the same text again is not a change: skipping it keeps the page
+       from syncing over a click that moved nothing. */
     async write(path, content) {
       const p = normalise(path);
+      const text = String(content);
+      const hit = state.files[p];
+      if (hit && hit.c === text) return p;
       const parent = parentOf(p);
       if (parent !== '/' && !state.dirs.includes(parent)) {
         const parts = parent.split('/').filter(Boolean);
         let acc = '';
         for (const part of parts) { acc += '/' + part; if (!state.dirs.includes(acc)) state.dirs.push(acc); }
       }
-      state.files[p] = { c: String(content), t: Date.now() };
+      state.files[p] = { c: text, t: Date.now() };
       await flush();
       return p;
     },
     async mkdir(path) {
       const p = normalise(path);
-      const parts = p.split('/').filter(Boolean);
+      let made = false;
       let acc = '';
-      for (const part of parts) { acc += '/' + part; if (!state.dirs.includes(acc)) state.dirs.push(acc); }
-      await flush();
+      for (const part of p.split('/').filter(Boolean)) {
+        acc += '/' + part;
+        if (!state.dirs.includes(acc)) { state.dirs.push(acc); made = true; }
+      }
+      if (made) await flush();
     },
     async remove(path) {
       const p = normalise(path);
+      const nested = Object.keys(state.files).filter(key => key === p || key.startsWith(p + '/'));
+      const dir = state.dirs.includes(p);
+      if (!nested.length && !dir) return;
       delete state.files[p];
       state.dirs = state.dirs.filter(d => d !== p && !d.startsWith(p + '/'));
-      for (const key of Object.keys(state.files)) if (key.startsWith(p + '/')) delete state.files[key];
+      nested.forEach(key => { delete state.files[key]; });
       await flush();
     },
     async rename(from, to) {
       const a = normalise(from), b = normalise(to);
+      if (a === b) return;
       const file = state.files[a];
+      const dir = state.dirs.includes(a);
+      if (!file && !dir) return;
       if (file) { delete state.files[a]; state.files[b] = file; }
       state.dirs = state.dirs.map(d => d === a ? b : (d.startsWith(a + '/') ? b + d.slice(a.length) : d));
       await flush();

@@ -559,7 +559,10 @@ function liveFiles() {
 function newestPerPath(files) {
   const best = new Map();
   files.forEach(file => {
-    const key = [String(file.ownerId || ''), String(file.parentId || ''), String(file.name).toLowerCase(), file.type].join('\u0000');
+    /* Key on the path itself, not on the folder id: a folder that was created
+       twice gives the same path two parent ids, and keying on the parent would
+       hand the reader both copies. */
+    const key = [String(file.ownerId || ''), String(file.path || pathOf(file)).toLowerCase(), file.type].join('\u0000');
     const held = best.get(key);
     if (!held || String(file.updatedAt) > String(held.updatedAt)
       || (String(file.updatedAt) === String(held.updatedAt) && Number(file.rev || 0) > Number(held.rev || 0))) {
@@ -615,14 +618,16 @@ function putFiles(payload, user) {
          leave a second row for a path that already exists: match on the name
          inside the parent instead. */
       if (!file) {
-        const parentId = parent ? parent.fileId : '';
         const name = cellText(item.name || '').toLowerCase();
         if (name) {
+          /* Match on the path rather than the folder id: a duplicated folder
+             would otherwise let the same path be inserted twice. */
+          const parentPath = parent ? String(parent.path || pathOf(parent)) : '';
+          const wanted = (parentPath + '/' + name).toLowerCase();
           file = liveFiles().find(row => !row.deleted
             && row.type !== 'folder'
             && String(row.ownerId) === String(user.userId)
-            && String(row.parentId || '') === String(parentId)
-            && String(row.name).toLowerCase() === name) || null;
+            && String(row.path || pathOf(row)).toLowerCase() === wanted) || null;
         }
       }
 
