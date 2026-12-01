@@ -5,7 +5,7 @@
  * lives in the sheet.
  */
 const Cloud = (() => {
-  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbyOEyA7yvSVNI0EkejdQEbt7PZKxI1CQjZp6kw-08bxvhl6X1tkQxlj2BCi6ILY2UP9/exec';
+  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbw1w1tafBBAjXkgWz3MGtET2BuXbNgSTXHGok2i69gB1pdKnIjjAEztla9XIXEw455l/exec';
   const K_TOKEN = 'yoph.token';
   const K_USER = 'yoph.user';
   const SYSTEM_FOLDERS = ['documents', 'drawings', 'chats'];
@@ -153,12 +153,16 @@ const Cloud = (() => {
       const raw = localStorage.getItem(CACHE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      return parsed && Array.isArray(parsed.files) ? parsed : null;
+      if (!parsed || !Array.isArray(parsed.files)) return null;
+      /* Ids from another deployment mean nothing here: start clean rather than
+         paint a tree whose writes cannot land. */
+      if (parsed.endpoint !== ENDPOINT) return null;
+      return parsed;
     } catch (_) { return null; }
   }
 
   function writeCache(files) {
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), files: files })); } catch (_) {}
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), endpoint: ENDPOINT, files: files })); } catch (_) {}
   }
 
   function clearCache() {
@@ -392,6 +396,7 @@ const Cloud = (() => {
 
     let pendingPushes = 0;
     let pushFailed = false;
+    let retryTimer = 0;
 
     async function flush(state) {
       live = state;
@@ -400,10 +405,15 @@ const Cloud = (() => {
       if (typeof UI !== 'undefined' && UI.dirty) UI.dirty.mark('cloud');
       busy(1);
       queue = queue.then(() => push(state))
-        .then(() => { pushFailed = false; })
+        .then(() => { pushFailed = false; clearTimeout(retryTimer); retryTimer = 0; })
         .catch(err => {
           pushFailed = true;
           if (typeof UI !== 'undefined' && UI.toast) UI.toast(err.message || 'Cloud sync failed.');
+          /* A failed push would otherwise wait for the next edit, which may be
+             never. Try again on its own until it lands. */
+          if (!retryTimer && live) {
+            retryTimer = setTimeout(() => { retryTimer = 0; if (live) flush(live); }, 3000);
+          }
         })
         .then(() => {
           pendingPushes -= 1;
