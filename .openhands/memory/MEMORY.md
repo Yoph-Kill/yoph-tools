@@ -66,5 +66,6 @@
   in JS. Text size scales with `--zoom` on body; `.rail` divides 100dvh by it.
 - AI chat is one fixed-height frame; composer is static at the foot, thread scrolls inside.
 - Paint docs are v2 with `layers`; fill stores a raster stroke on the active layer only.
+- Landing work: PR #5 -> `e818317`; ambient GITHUB_TOKEN is read-only, a classic PAT is needed to push.
 - Providers: `AI_PROVIDERS` in ui.js, shapes builtin/google/openai/anthropic; `callModel` returns a
   Gemini-shaped reply for all of them.
