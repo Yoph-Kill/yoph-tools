@@ -172,3 +172,23 @@ The adapter diffs the tree against what it last saw, so every app keeps calling
 Files kept in `/data` (settings, the calendar store) stay hidden in the Files app,
 and the assistant's files never appear there either: only real documents,
 drawings and chats are listed.
+
+## Responsiveness
+
+- The tree is cached in `localStorage` (`yoph.cache`) after every load and every
+  push, so a page paints from the last known state immediately and then catches
+  up with the sheet in the background. Anything written while the refresh is in
+  flight wins over the server copy, so a fast typist is never overwritten.
+- `VFS.write` resolves as soon as the tree is updated in memory; the push happens
+  behind a queue. A small dial in the corner (`.sync-dial`, driven by
+  `Cloud.onBusy`) shows whenever the sheet is being read or written.
+- Settings are staged: controls show the change at once, but nothing is stored
+  until the Save button at the bottom of Settings, which also writes the whole
+  set to `settings.set` so it follows the account.
+
+## Calendars
+
+Each calendar is its own file, `/data/calendars/<id>.json`, holding
+`{ id, name, color, events }`. Sharing a calendar shares that one file, and the
+Share button on Calendar and Timeline asks which calendar first. The old single
+`/data/calendars.json` is folded in on first load and then removed.

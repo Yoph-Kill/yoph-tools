@@ -172,14 +172,10 @@
   function dataHTML() {
     return section('data', 'Files and data', '',
       row({
-        keys: 'storage usage space cookies data',
+        keys: 'storage usage space data account',
         label: 'Storage used',
-        desc: 'Stored in this browser. Limit about 158 KB.',
-        control: `<div style="width:240px">
-          <div class="meter"><span id="usage-bar" style="width:0%"></span></div>
-          <div class="hint" id="usage-text" style="margin-top:6px">Measuring…</div>
-        </div>`,
-        stack: true,
+        desc: 'Everything in your account, measured on the server.',
+        control: `<div class="hint" id="usage-text">Measuring…</div>`,
       }) +
       row({
         keys: 'backup export download data',
@@ -232,21 +228,59 @@
 
   function render() {
     body.innerHTML = [(typeof AccountSection !== 'undefined' ? AccountSection.html() : ''),
-      appearanceHTML(), writingHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML()].join('');
+      appearanceHTML(), writingHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML(),
+      `<div class="settings-save"><span class="hint" id="save-hint">Changes are kept until you save.</span>
+        <button class="btn primary" id="save-settings" type="button">Save changes</button></div>`].join('');
     toc.innerHTML = SECTIONS.map(([id, title]) => `<a href="#s-${id}" data-toc="${id}">${title}</a>`).join('');
     renderUsage();
     wireAssistant();
     if (typeof AccountSection !== 'undefined') AccountSection.wire();
+    wireSaveBar();
   }
 
-  function renderUsage() {
-    const bar = document.getElementById('usage-bar');
+  async function renderUsage() {
     const text = document.getElementById('usage-text');
-    if (!bar || typeof VFS === 'undefined') return;
-    const u = VFS.usage();
-    const pct = Math.max(1, Math.min(100, Math.round((u.bytes / u.limit) * 100)));
-    bar.style.width = pct + '%';
-    text.textContent = `${UI.fmtBytes(u.bytes)} of ${UI.fmtBytes(u.limit)} used · ${u.files} file${u.files === 1 ? '' : 's'}`;
+    if (!text) return;
+    if (typeof Cloud === 'undefined' || !Cloud.signedIn) {
+      text.textContent = 'Sign in to see it.';
+      return;
+    }
+    try {
+      const list = await Cloud.call('files.list');
+      const files = (list.files || []).filter(file => file.type !== 'folder');
+      const bytes = files.reduce((total, file) => total + Number(file.size || 0), 0);
+      text.textContent = `${UI.fmtBytes(bytes)} in ${files.length} file${files.length === 1 ? '' : 's'}`;
+    } catch (err) {
+      text.textContent = 'Could not measure it just now.';
+    }
+  }
+
+  function wireSaveBar() {
+    const button = document.getElementById('save-settings');
+    const hint = document.getElementById('save-hint');
+    if (!button) return;
+    const paint = () => {
+      const count = prefs.pending();
+      hint.textContent = count ? `${count} change${count === 1 ? '' : 's'} not saved yet.` : 'Everything is saved.';
+      button.disabled = count === 0;
+    };
+    paint();
+    document.addEventListener('prefs-change', paint);
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      button.textContent = 'Saving…';
+      try {
+        if (typeof AccountSection !== 'undefined' && AccountSection.save) await AccountSection.save();
+        await prefs.commit();
+        UI.toast('Settings saved.');
+        hint.textContent = 'Everything is saved.';
+      } catch (err) {
+        UI.toast(err.message);
+      } finally {
+        button.textContent = 'Save changes';
+        paint();
+      }
+    });
   }
 
   function wireAssistant() {
@@ -307,7 +341,7 @@
       const value = segBtn.dataset.value;
       if (name === 'theme') UI.theme.set(value);
       else if (name === 'access') UI.saveAIConfig({ access: value });
-      else prefs.set(name, value);
+      else prefs.stage(name, value);
       group.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === segBtn));
       return;
     }
@@ -316,8 +350,8 @@
     if (toggle) {
       const name = toggle.dataset.switch;
       const on = !toggle.classList.contains('on');
-      if (name === 'motion') prefs.set('motion', on ? 'reduced' : 'full');
-      else prefs.set(name, on ? 'on' : 'off');
+      if (name === 'motion') prefs.stage('motion', on ? 'reduced' : 'full');
+      else prefs.stage(name, on ? 'on' : 'off');
       toggle.classList.toggle('on', on);
       toggle.setAttribute('aria-checked', String(on));
       return;

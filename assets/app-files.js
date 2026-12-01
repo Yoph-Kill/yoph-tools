@@ -326,6 +326,11 @@
   }
 
   UI.boot().then(() => {
+    /* Another device (or the background refresh) changed the tree. */
+    document.addEventListener('cloud-changed', () => {
+      if (document.body.classList.contains('dragging')) return;
+      render();
+    });
     document.getElementById('new-folder').innerHTML = UI.icon('folderPlus');
     document.getElementById('upload').innerHTML = UI.icon('upload');
     document.getElementById('new-folder').addEventListener('click', newFolder);

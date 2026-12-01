@@ -14,7 +14,7 @@ Where things live:
 - /drawings — drawings saved as ".yophpaint".
 - /data — the other apps' own data. Prefer the planner and calendar tools over editing these files by hand.
   planner.json is {"lists":[{"id","name"}],"tasks":[{"id","listId","title","done","due","priority","created"}]} with due as YYYY-MM-DD ("" for none) and priority low|normal|high. A task with a due date shows on the calendar until it is ticked off.
-  calendars.json is {"calendars":[{"id","name","color"}],"events":[{"id","calendarId","date","title","notes","uid"}]} with date as YYYY-MM-DD. The calendar and the timeline read this one file, so an event added here appears in both.
+  each calendar is its own file, /data/calendars/<id>.json, shaped {"id","name","color","events":[{"id","date","title","notes","uid"}]} with date as YYYY-MM-DD. The calendar and the timeline both read every calendar file, so an event added here appears in both.
 - /chats — conversation history. Leave it alone.
 - Anything else is a normal folder the user made.
 

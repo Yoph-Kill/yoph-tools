@@ -1,142 +1,178 @@
-/* The Account section of Settings: who you are, how you look, and the exits. */
+/* The Account section of Settings: who you are, and the two popups that keep
+ * the page itself text only. */
 const AccountSection = (() => {
   const COLORS = ['#dd7e6b', '#f2b880', '#7fa99b', '#6b8afd', '#b39ddb', '#e57373', '#4db6ac',
     '#ffb74d', '#9575cd', '#4fc3f7', '#aed581', '#f06292'];
 
-  const row = ({ keys, label, desc, control, stack }) => `<div class="set-row" data-search="${keys}">
+  const row = ({ keys, label, desc, control }) => `<div class="set-row" data-search="${keys}">
       <div class="set-text"><div class="set-label">${label}</div>${desc ? `<div class="set-desc">${desc}</div>` : ''}</div>
-      <div class="set-control${stack ? ' stack' : ''}">${control}</div>
+      <div class="set-control">${control}</div>
     </div>`;
+
+  function popup({ title, body, confirm, danger }) {
+    const scrim = document.createElement('div');
+    scrim.className = 'scrim';
+    scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
+      <h2>${UI.esc(title)}</h2>
+      <div class="body">${body}</div>
+      <div class="actions">
+        <button class="btn ghost" data-close="1">Cancel</button>
+        <button class="btn ${danger ? 'danger' : 'primary'}" data-ok="1">${UI.esc(confirm || 'Save')}</button>
+      </div>
+    </div>`;
+    document.body.appendChild(scrim);
+    const close = () => scrim.remove();
+    scrim.addEventListener('click', event => {
+      if (event.target === scrim || event.target.closest('[data-close]')) close();
+    });
+    return { root: scrim, body: scrim.querySelector('.body'), ok: scrim.querySelector('[data-ok]'), close };
+  }
 
   function html() {
     const me = Cloud.user || { displayName: '', username: '', avatar: {} };
-    const colour = (me.avatar && me.avatar.color) || COLORS[0];
     return `<section class="card" id="s-account" data-section="account">
       <h2>Account</h2>
       <div class="section-desc">Signed in as <b>${UI.esc(me.displayName || me.username)}</b> (@${UI.esc(me.username || '')}). Your files and settings follow this account to every device.</div>
-      ${row({
-        keys: 'account icon avatar colour color emoji face picture',
-        label: 'Account icon',
-        desc: 'Shown next to your name everywhere, and on its own where space is tight.',
-        stack: true,
-        control: `<div style="display:flex;align-items:center;gap:14px">
-            <span id="acc-avatar">${Cloud.avatar(me, 40)}</span>
-            <div style="display:flex;flex-direction:column;gap:8px">
-              <div class="avatar-pick" id="acc-colors">${COLORS.map(c => `<button type="button" data-colour="${c}" class="${c === colour ? 'on' : ''}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
-              <input class="input emoji-pick" id="acc-emoji" maxlength="4" value="${UI.esc((me.avatar && me.avatar.emoji) || '🙂')}" aria-label="Emoji">
-            </div>
-          </div>`,
-      })}
       ${row({
         keys: 'display name nickname account profile',
         label: 'Display name',
         desc: 'How other people see you in shares and chats.',
         control: `<input class="input" id="acc-name" value="${UI.esc(me.displayName || '')}" maxlength="40">`,
       })}
-      ${row({ keys: 'account avatar display name save', label: 'Save changes', desc: '', control: '<button class="btn primary sm" id="acc-save">Save</button>' })}
       ${row({
-        keys: 'username change account login',
-        label: 'Username',
-        desc: 'Changing it does not affect anything already shared with you.',
-        control: `<input class="input" id="acc-username" value="${UI.esc(me.username || '')}" autocapitalize="none" spellcheck="false">`,
+        keys: 'account icon avatar colour color emoji face picture',
+        label: 'Account icon',
+        desc: 'The colour and the character shown next to your name.',
+        control: `<span class="acc-icon-preview">${Cloud.avatar(me, 26)}</span><button class="btn outline sm" id="acc-icon" type="button">Change</button>`,
       })}
       ${row({
-        keys: 'password change account security',
-        label: 'Password',
-        desc: 'At least 8 characters. Other devices are signed out when it changes.',
-        stack: true,
-        control: `<div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input class="input" id="acc-current" type="password" placeholder="Current password" autocomplete="current-password">
-            <input class="input" id="acc-new" type="password" placeholder="New password" autocomplete="new-password">
-            <button class="btn sm" id="acc-credentials">Update</button>
-          </div>`,
+        keys: 'password username change security delete account',
+        label: 'Username, password and deletion',
+        desc: 'Both need your current password, so they open in their own window.',
+        control: '<button class="btn outline sm" id="acc-security" type="button">Manage</button>',
       })}
       ${row({
         keys: 'sign out log out account device',
         label: 'Sign out',
         desc: 'Ends the session on this device. Your files stay in your account.',
-        control: '<button class="btn sm" id="acc-signout">Sign out</button>',
-      })}
-      ${row({
-        keys: 'delete account remove close erase',
-        label: 'Delete account',
-        desc: 'Deletes your account, your files and every share you created. This cannot be undone.',
-        stack: true,
-        control: `<div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input class="input" id="acc-delete-pass" type="password" placeholder="Password to confirm">
-            <button class="btn danger-soft sm" id="acc-delete">Delete account</button>
-          </div>`,
+        control: '<button class="btn outline sm" id="acc-signout" type="button">Sign out</button>',
       })}
     </section>`;
   }
 
-  function wire() {
-    if (!document.getElementById('acc-save')) return;
-    let picked = (Cloud.user.avatar && Cloud.user.avatar.color) || COLORS[0];
-
-    document.getElementById('acc-colors').addEventListener('click', event => {
+  function iconPopup() {
+    const me = Cloud.user;
+    let picked = (me.avatar && me.avatar.color) || COLORS[0];
+    const preview = person => `<span class="acc-icon-big">${Cloud.avatar(person, 64)}</span>`;
+    const box = popup({
+      title: 'Account icon',
+      confirm: 'Save icon',
+      body: `<div class="acc-icon-pop">
+          <div id="icon-preview">${preview(me)}</div>
+          <div class="avatar-pick" id="icon-colors">${COLORS.map(c => `<button type="button" data-colour="${c}" class="${c === picked ? 'on' : ''}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
+          <label class="hint" for="icon-emoji">Emoji or letter</label>
+          <input class="input emoji-pick" id="icon-emoji" maxlength="4" value="${UI.esc((me.avatar && me.avatar.emoji) || '🙂')}">
+        </div>`,
+    });
+    const emoji = box.body.querySelector('#icon-emoji');
+    const paint = () => { box.body.querySelector('#icon-preview').innerHTML = preview({ avatar: { color: picked, emoji: emoji.value || '🙂' } }); };
+    box.body.querySelector('#icon-colors').addEventListener('click', event => {
       const button = event.target.closest('[data-colour]');
       if (!button) return;
       picked = button.dataset.colour;
-      document.querySelectorAll('#acc-colors button').forEach(b => b.classList.toggle('on', b === button));
-      document.getElementById('acc-avatar').innerHTML = Cloud.avatar({ avatar: { color: picked, emoji: document.getElementById('acc-emoji').value || '🙂' } }, 40);
+      box.body.querySelectorAll('#icon-colors button').forEach(b => b.classList.toggle('on', b === button));
+      paint();
     });
-    document.getElementById('acc-emoji').addEventListener('input', event => {
-      document.getElementById('acc-avatar').innerHTML = Cloud.avatar({ avatar: { color: picked, emoji: event.target.value || '🙂' } }, 40);
-    });
-
-    document.getElementById('acc-save').addEventListener('click', async event => {
-      event.target.disabled = true;
+    emoji.addEventListener('input', paint);
+    box.ok.addEventListener('click', async () => {
+      box.ok.disabled = true;
       try {
-        await Cloud.updateAccount({
-          displayName: document.getElementById('acc-name').value,
-          avatarColor: picked,
-          avatarEmoji: document.getElementById('acc-emoji').value || '🙂',
-        });
-        UI.toast('Account saved.');
+        await Cloud.updateAccount({ avatarColor: picked, avatarEmoji: emoji.value || '🙂' });
+        UI.toast('Icon saved.');
+        box.close();
         location.reload();
       } catch (err) {
         UI.toast(err.message);
-        event.target.disabled = false;
+        box.ok.disabled = false;
       }
-    });
-
-    document.getElementById('acc-credentials').addEventListener('click', async event => {
-      const currentPassword = document.getElementById('acc-current').value;
-      const password = document.getElementById('acc-new').value;
-      const username = document.getElementById('acc-username').value.trim();
-      if (!currentPassword) return UI.toast('Enter your current password.');
-      event.target.disabled = true;
-      try {
-        await Cloud.updateCredentials({ currentPassword, username, password });
-        UI.toast('Account updated.');
-        location.reload();
-      } catch (err) {
-        UI.toast(err.message);
-        event.target.disabled = false;
-      }
-    });
-
-    document.getElementById('acc-signout').addEventListener('click', () => Cloud.signOut());
-
-    document.getElementById('acc-delete').addEventListener('click', async () => {
-      const password = document.getElementById('acc-delete-pass').value;
-      if (!password) return UI.toast('Enter your password to delete the account.');
-      const ok = await UI.confirm({
-        title: 'Delete this account?',
-        body: 'Every file, drawing, chat and share you made will be deleted. This cannot be undone.',
-        confirm: 'Delete account',
-        danger: true,
-      });
-      if (!ok) return;
-      try {
-        await Cloud.deleteAccount(password);
-        localStorage.removeItem('yoph.token');
-        localStorage.removeItem('yoph.user');
-        location.replace('signup.html');
-      } catch (err) { UI.toast(err.message); }
     });
   }
 
-  return { html, wire };
+  function securityPopup() {
+    const me = Cloud.user;
+    const box = popup({
+      title: 'Account security',
+      confirm: 'Save changes',
+      body: `<div class="field"><label for="sec-username">Username</label>
+          <input class="input" id="sec-username" value="${UI.esc(me.username)}" autocapitalize="none" spellcheck="false"></div>
+        <div class="field"><label for="sec-new">New password</label>
+          <input class="input" id="sec-new" type="password" placeholder="Leave empty to keep it" autocomplete="new-password"></div>
+        <div class="field"><label for="sec-current">Current password</label>
+          <input class="input" id="sec-current" type="password" autocomplete="current-password"></div>
+        <div class="danger-zone">
+          <div><b>Delete this account</b><div class="hint">Removes your files, drawings, chats and every share you made.</div></div>
+          <button class="btn danger-soft sm" id="sec-delete" type="button">Delete…</button>
+        </div>`,
+    });
+    box.ok.addEventListener('click', async () => {
+      const currentPassword = box.body.querySelector('#sec-current').value;
+      const password = box.body.querySelector('#sec-new').value;
+      const username = box.body.querySelector('#sec-username').value.trim();
+      if (!currentPassword) return UI.toast('Enter your current password.');
+      box.ok.disabled = true;
+      try {
+        await Cloud.updateCredentials({ currentPassword, username, password });
+        UI.toast('Account updated.');
+        box.close();
+        location.reload();
+      } catch (err) {
+        UI.toast(err.message);
+        box.ok.disabled = false;
+      }
+    });
+    box.body.querySelector('#sec-delete').addEventListener('click', () => {
+      const confirmBox = popup({
+        title: 'Delete this account?',
+        confirm: 'Delete account',
+        danger: true,
+        body: `<p>Every file, drawing, chat and share you made will be deleted. This cannot be undone.</p>
+          <div class="field"><label for="del-pass">Password</label>
+            <input class="input" id="del-pass" type="password" autocomplete="current-password"></div>`,
+      });
+      confirmBox.ok.addEventListener('click', async () => {
+        const password = confirmBox.body.querySelector('#del-pass').value;
+        if (!password) return UI.toast('Enter your password.');
+        confirmBox.ok.disabled = true;
+        try {
+          await Cloud.deleteAccount(password);
+          Cloud.clearCache();
+          localStorage.removeItem('yoph.token');
+          localStorage.removeItem('yoph.user');
+          location.replace('signup.html');
+        } catch (err) {
+          UI.toast(err.message);
+          confirmBox.ok.disabled = false;
+        }
+      });
+    });
+  }
+
+  function wire() {
+    if (!document.getElementById('acc-name')) return;
+    document.getElementById('acc-icon').addEventListener('click', iconPopup);
+    document.getElementById('acc-security').addEventListener('click', securityPopup);
+    document.getElementById('acc-signout').addEventListener('click', () => Cloud.signOut());
+  }
+
+  /** Called by the one Save button at the bottom of Settings. */
+  async function save() {
+    const input = document.getElementById('acc-name');
+    if (!input) return;
+    const name = input.value.trim();
+    if (name && name !== (Cloud.user.displayName || '')) {
+      await Cloud.updateAccount({ displayName: name });
+    }
+  }
+
+  return { html, wire, save };
 })();
