@@ -66,11 +66,18 @@ function fail(message, code) {
   return json({ error: { code: code || 400, message: String(message) } });
 }
 
+/* One workbook, one handle per sheet, one read per table — for the whole
+   execution. Every getValues() is a round trip, and a request that reads the
+   same sheet once per file spends almost all of its time waiting. */
+const RUN = { book: null, sheets: {}, tables: {}, index: {} };
+
 function ss() {
-  return SpreadsheetApp.openById(SPREADSHEET_ID);
+  if (!RUN.book) RUN.book = SpreadsheetApp.openById(SPREADSHEET_ID);
+  return RUN.book;
 }
 
 function sheet(name) {
+  if (RUN.sheets[name]) return RUN.sheets[name];
   const book = ss();
   let sh = book.getSheetByName(name);
   if (!sh) {
@@ -81,33 +88,62 @@ function sheet(name) {
     sh.appendRow(HEADERS[name]);
     sh.setFrozenRows(1);
   }
+  RUN.sheets[name] = sh;
   return sh;
 }
 
-/** All rows of a sheet as objects, skipping the header. */
+/** Forget a table this execution has read: call it after deleting rows. */
+function forget(name) {
+  delete RUN.tables[name];
+  dropIndexes(name);
+}
+
+function asRow(name, values, at) {
+  const out = { _row: at };
+  HEADERS[name].forEach((key, c) => { out[key] = values[c]; });
+  return out;
+}
+
+/** All rows of a sheet as objects, skipping the header. Read once per run. */
 function readAll(name) {
+  if (RUN.tables[name]) return RUN.tables[name];
   const sh = sheet(name);
   const last = sh.getLastRow();
-  if (last < 2) return [];
   const width = HEADERS[name].length;
-  const values = sh.getRange(2, 1, last - 1, width).getValues();
-  return values.map((row, i) => {
-    const out = { _row: i + 2 };
-    HEADERS[name].forEach((key, c) => { out[key] = row[c]; });
-    return out;
-  });
+  const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, width).getValues()
+    .map((row, i) => asRow(name, row, i + 2));
+  RUN.tables[name] = rows;
+  return rows;
 }
 
 function append(name, record) {
   const sh = sheet(name);
-  sh.appendRow(HEADERS[name].map(key => (record[key] === undefined ? '' : record[key])));
-  return sh.getLastRow();
+  const values = HEADERS[name].map(key => (record[key] === undefined ? '' : record[key]));
+  const at = sh.getLastRow() + 1;
+  sh.getRange(at, 1, 1, values.length).setValues([values]);
+  const rows = RUN.tables[name];
+  if (rows) rows.push(asRow(name, values, at));
+  dropIndexes(name);
+  return at;
 }
 
 function writeRow(name, row, record) {
   const sh = sheet(name);
   sh.getRange(row, 1, 1, HEADERS[name].length)
     .setValues([HEADERS[name].map(key => (record[key] === undefined ? '' : record[key]))]);
+}
+
+/** A lookup table built once per run from a sheet this run already read. */
+function indexOf(table, key, build) {
+  const name = table + '.' + key;
+  if (!RUN.index[name]) RUN.index[name] = build(readAll(table));
+  return RUN.index[name];
+}
+
+/** Indexes are built from a table's rows, so a new row invalidates them. */
+function dropIndexes(table) {
+  const prefix = table + '.';
+  Object.keys(RUN.index).forEach(name => { if (name.slice(0, prefix.length) === prefix) delete RUN.index[name]; });
 }
 
 function cellText(value) {
@@ -185,15 +221,31 @@ function userRows() {
   return readAll('Users');
 }
 
+function usersById() {
+  return indexOf('Users', 'byId', rows => {
+    const map = new Map();
+    rows.forEach(row => map.set(String(row.userId), row));
+    return map;
+  });
+}
+
+function usersByUsername() {
+  return indexOf('Users', 'byUsername', rows => {
+    const map = new Map();
+    rows.forEach(row => map.set(String(row.usernameLower), row));
+    return map;
+  });
+}
+
 function userByUsername(username) {
   const lower = String(username || '').trim().toLowerCase();
   if (!lower) return null;
-  return userRows().find(u => String(u.usernameLower) === lower) || null;
+  return usersByUsername().get(lower) || null;
 }
 
 function userById(id) {
   if (!id) return null;
-  return userRows().find(u => String(u.userId) === String(id)) || null;
+  return usersById().get(String(id)) || null;
 }
 
 /** What another account is allowed to see about a user. */
@@ -233,10 +285,18 @@ function createSession(userId, device) {
   return token;
 }
 
+function sessionsByHash() {
+  return indexOf('Sessions', 'byHash', rows => {
+    const map = new Map();
+    rows.forEach(row => { if (!row.revoked) map.set(String(row.tokenHash), row); });
+    return map;
+  });
+}
+
 function sessionUser(token) {
   const hash = tokenHash(cellText(token));
   if (!hash || cellText(token).length < 20) throw httpError(401, 'Sign in first.');
-  const row = readAll('Sessions').find(s => String(s.tokenHash) === hash && !s.revoked);
+  const row = sessionsByHash().get(hash);
   if (!row) throw httpError(401, 'That session has ended. Sign in again.');
   if (new Date(row.expiresAt).getTime() < Date.now()) throw httpError(401, 'That session expired.');
   const user = userById(row.userId);
@@ -387,14 +447,16 @@ function deleteAccount(payload, user) {
     readAll('Shares').forEach(s => {
       if (String(s.ownerId) === String(user.userId)) { s.revoked = true; writeRow('Shares', s._row, s); }
     });
+    dropIndexes('Shares');
     readAll('Sessions').forEach(s => {
       if (String(s.userId) === String(user.userId)) { s.revoked = true; writeRow('Sessions', s._row, s); }
     });
+    dropIndexes('Sessions');
     readAll('Settings').forEach(s => {
       if (String(s.userId) === String(user.userId)) { s.json = ''; writeRow('Settings', s._row, s); }
     });
-    const sheetUsers = sheet('Users');
-    sheetUsers.deleteRow(user._row);
+    sheet('Users').deleteRow(user._row);
+    forget('Users');
     return { ok: true };
   } finally {
     lock.releaseLock();
@@ -435,9 +497,17 @@ function fileRows() {
   return readAll('Files').filter(f => !f.deleted);
 }
 
+function filesById() {
+  return indexOf('Files', 'byId', rows => {
+    const map = new Map();
+    rows.forEach(row => { if (!row.deleted) map.set(String(row.fileId), row); });
+    return map;
+  });
+}
+
 function fileById(id) {
   if (!id) return null;
-  return fileRows().find(f => String(f.fileId) === String(id)) || null;
+  return filesById().get(String(id)) || null;
 }
 
 function children(parentId) {
@@ -464,16 +534,29 @@ function pathOf(file) {
 }
 
 /** owner | edit | view | null for this user on this file. */
+function sharesByFile() {
+  return indexOf('Shares', 'byFile', rows => {
+    const map = new Map();
+    rows.forEach(row => {
+      const key = String(row.fileId);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(row);
+    });
+    return map;
+  });
+}
+
 function accessFor(user, file) {
   if (!file || !user) return null;
-  if (String(file.ownerId) === String(user.userId)) return 'owner';
-  const shares = readAll('Shares').filter(s => !s.revoked && String(s.fileId) === String(file.fileId));
-  const direct = shares.filter(s => String(s.targetUserId) === String(user.userId));
+  const uid = String(user.userId);
+  if (String(file.ownerId) === uid) return 'owner';
+  const onFile = (sharesByFile().get(String(file.fileId)) || []).filter(s => !s.revoked);
+  const direct = onFile.filter(s => String(s.targetUserId) === uid);
   if (direct.some(s => s.mode === 'edit')) return 'edit';
   if (direct.length) return 'view';
   for (const parent of ancestors(file)) {
-    const viaFolder = readAll('Shares').filter(s => !s.revoked && String(s.fileId) === String(parent.fileId)
-      && String(s.targetUserId) === String(user.userId));
+    const viaFolder = (sharesByFile().get(String(parent.fileId)) || [])
+      .filter(s => !s.revoked && String(s.targetUserId) === uid);
     if (viaFolder.some(s => s.mode === 'edit')) return 'edit';
     if (viaFolder.length) return 'view';
   }
@@ -484,37 +567,63 @@ function canWrite(access) {
   return access === 'owner' || access === 'edit';
 }
 
+function chunksByFile() {
+  return indexOf('Chunks', 'byFile', rows => {
+    const map = new Map();
+    rows.forEach(row => {
+      const key = String(row.fileId);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(row);
+    });
+    map.forEach(list => list.sort((a, b) => Number(a.idx) - Number(b.idx)));
+    return map;
+  });
+}
+
 function chunkRows(fileId) {
-  return readAll('Chunks').filter(c => String(c.fileId) === String(fileId))
-    .sort((a, b) => Number(a.idx) - Number(b.idx));
+  return chunksByFile().get(String(fileId)) || [];
 }
 
 function readContent(fileId) {
   return chunkRows(fileId).map(c => String(c.data)).join('');
 }
 
+/* One write for the whole file, not one per chunk. A 4 MB drawing is ninety
+   cells, and ninety appendRow calls is most of a second on its own. */
 function writeContent(fileId, text) {
   const existing = chunkRows(fileId);
   const sheetChunks = sheet('Chunks');
   existing.slice().reverse().forEach(row => sheetChunks.deleteRow(row._row));
+  if (existing.length) forget('Chunks');
   const value = String(text == null ? '' : text);
   if (!value) return 0;
-  let index = 0;
-  for (let at = 0; at < value.length; at += CELL_MAX) {
-    append('Chunks', { fileId: fileId, idx: index++, data: value.slice(at, at + CELL_MAX) });
-  }
-  return index;
+  const parts = [];
+  for (let at = 0; at < value.length; at += CELL_MAX) parts.push(value.slice(at, at + CELL_MAX));
+  const start = Math.max(sheetChunks.getLastRow() + 1, 2);
+  sheetChunks.getRange(start, 1, parts.length, 3)
+    .setValues(parts.map((data, i) => [fileId, i, data]));
+  forget('Chunks');
+  return parts.length;
 }
 
 function purgeFile(fileId) {
   const sheetChunks = sheet('Chunks');
-  chunkRows(fileId).slice().reverse().forEach(row => sheetChunks.deleteRow(row._row));
+  const chunks = chunkRows(fileId);
+  chunks.slice().reverse().forEach(row => sheetChunks.deleteRow(row._row));
+  if (chunks.length) forget('Chunks');
+  let revoked = false;
   readAll('Shares').forEach(s => {
-    if (String(s.fileId) === String(fileId) && !s.revoked) { s.revoked = true; writeRow('Shares', s._row, s); }
+    if (String(s.fileId) === String(fileId) && !s.revoked) {
+      s.revoked = true;
+      writeRow('Shares', s._row, s);
+      revoked = true;
+    }
   });
+  if (revoked) dropIndexes('Shares');
   const sheetFiles = sheet('Files');
-  readAll('Files').filter(f => String(f.fileId) === String(fileId)).slice().reverse()
-    .forEach(row => sheetFiles.deleteRow(row._row));
+  const rows = readAll('Files').filter(f => String(f.fileId) === String(fileId));
+  rows.slice().reverse().forEach(row => sheetFiles.deleteRow(row._row));
+  if (rows.length) forget('Files');
 }
 
 function fileMeta(file, user) {
@@ -572,12 +681,28 @@ function newestPerPath(files) {
   return [...best.values()];
 }
 
+/* A page that asks for content gets it here, in the one call it already makes.
+   Small files only, and a cap on the whole reply, so a big drawing never drags
+   the list down; the client fetches whatever comes back without content. */
+const INLINE_MAX = 200000;
+const INLINE_BUDGET = 1500000;
+
 function listFiles(user, payload) {
   const since = cellText(payload.since);
+  const wantContent = payload.content === true || payload.content === 'true';
   let files = newestPerPath(liveFiles().filter(f => accessFor(user, f)));
   if (since) files = files.filter(f => String(f.updatedAt) > since);
   files.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  return { files: files.map(f => fileMeta(f, user)), serverTime: now() };
+  let budget = INLINE_BUDGET;
+  const out = files.map(file => {
+    const meta = fileMeta(file, user);
+    if (!wantContent || meta.type === 'folder') return meta;
+    if (meta.size > INLINE_MAX || meta.size > budget) return meta;
+    budget -= meta.size;
+    meta.content = readContent(meta.id);
+    return meta;
+  });
+  return { files: out, serverTime: now() };
 }
 
 function getFiles(user, payload) {

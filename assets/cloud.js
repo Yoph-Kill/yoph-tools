@@ -288,10 +288,15 @@ const Cloud = (() => {
     async function refreshInto(state) {
       busy(1);
       try {
-        const list = await call('files.list');
+        /* One call brings the tree and the small files' text. A backend that
+           predates that answers without content, and the rest is fetched. */
+        const list = await call('files.list', { content: true });
         const files = list.files || [];
         const contents = new Map();
-        const ids = files.filter(f => f.type !== 'folder').map(f => f.id);
+        files.forEach(file => {
+          if (file.type !== 'folder' && typeof file.content === 'string') contents.set(file.id, file.content);
+        });
+        const ids = files.filter(f => f.type !== 'folder' && !contents.has(f.id)).map(f => f.id);
         for (let i = 0; i < ids.length; i += 30) {
           const got = await call('files.get', { ids: ids.slice(i, i + 30) });
           (got.files || []).forEach(file => contents.set(file.id, file.content));
@@ -299,7 +304,7 @@ const Cloud = (() => {
         /* A file whose content did not come back — deleted mid-flight, or a
            grant pulled away — must not be painted as empty. An empty calendar
            looks like one someone cleared, and the store saves it back. */
-        const missing = ids.filter(id => !contents.has(id));
+        const missing = files.filter(f => f.type !== 'folder' && !contents.has(f.id)).map(f => f.id);
         if (missing.length) throw new Error('No content came back for ' + missing.length + ' file(s)');
         applyFiles(state, files, contents);
         lastSync = list.serverTime || '';

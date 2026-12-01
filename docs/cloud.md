@@ -63,7 +63,7 @@ const data = await res.json();
 | `account.credentials` | `currentPassword, username?, password?` | `{user}` |
 | `account.delete` | `password` | `{ok}` |
 | `settings.get` / `settings.set` | `settings?` | `{settings}` / `{ok}` |
-| `files.list` | `since?` | `{files[], serverTime}` |
+| `files.list` | `since?, content?` | `{files[], serverTime}` — with `content: true` each small file arrives with its text |
 | `files.get` | `ids[]` | `{files[{id, rev, content}], denied[]}` |
 | `files.put` | `files[{id?, parentId?, name?, app?, baseRev?, content}]` | `{files[{id, rev}` \| `{conflict{rev, content}}` \| `{error}]}` |
 | `files.mkdir` | `parentId?, name` | `{file}` |
@@ -177,6 +177,24 @@ The adapter diffs the tree against what it last saw, so every app keeps calling
 Files kept in `/data` (settings, the calendar store) stay hidden in the Files app,
 and the assistant's files never appear there either: only real documents,
 drawings and chats are listed.
+
+## What a request costs
+
+Apps Script talks to Sheets over the network, so a request's time is the number
+of times it touches a sheet, not the size of the tree. The backend keeps one
+copy of the workbook, one handle per sheet and one read per table for the whole
+execution, and builds id/name indexes from that copy instead of scanning the
+sheets per file. Shares are looked up per file id, so a shared tree costs one
+read of `Shares` whether it holds three files or three hundred. File text is
+written in one range write per file, not one append per 45,000 characters.
+
+The saving is large because the old code re-read the same sheets inside loops.
+Listing a two-level tree that is shared with another account went from 52 sheet
+reads to 5; a page boot went from two calls (list, then get for every file) to
+one, because `files.list` with `content: true` carries the text of files up to
+200 KB, within a 1.5 MB budget per reply. Anything over that is fetched with
+`files.get` exactly as before, and a backend without the option simply answers
+without content, so the browser still works against an older deployment.
 
 ## Responsiveness
 
