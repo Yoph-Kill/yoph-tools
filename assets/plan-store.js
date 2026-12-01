@@ -71,7 +71,7 @@ const PLAN = (() => {
         const readIt = Boolean(VFS.stat(PATH));
         const onAccount = typeof Cloud !== 'undefined' && Cloud.adapter && Cloud.adapter().meta(PATH);
         const unknown = typeof Cloud !== 'undefined' && Cloud.hasToken && !Cloud.synced;
-        if (!unknown && (readIt || !onAccount)) await VFS.writeJSON(PATH, state);
+        if (!unknown && (readIt || !onAccount)) await VFS.writeJSON(PATH, state, { quiet: true });
         return state;
       })();
     }

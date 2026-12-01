@@ -395,8 +395,8 @@ const UI = (() => {
   async function dropLegacySeed() {
     const flag = 'yoph.seed.pruned';
     try { if (localStorage.getItem(flag)) return; } catch (_) {}
-    for (const dir of LEGACY_SEED_DIRS) if (VFS.stat(dir)) await VFS.remove(dir);
-    for (const path of LEGACY_SEED_FILES) if (VFS.stat(path)) await VFS.remove(path);
+    for (const dir of LEGACY_SEED_DIRS) if (VFS.stat(dir)) await VFS.remove(dir, { quiet: true });
+    for (const path of LEGACY_SEED_FILES) if (VFS.stat(path)) await VFS.remove(path, { quiet: true });
     try { localStorage.setItem(flag, '1'); } catch (_) {}
   }
 
@@ -423,14 +423,14 @@ const UI = (() => {
     const kept = doc[list].filter(item => !SAMPLE_TASK_IDS.test(String(item && item.id)));
     if (kept.length === doc[list].length) return false;
     doc[list] = kept;
-    VFS.writeJSON(path, doc).catch(() => {});
+    VFS.writeJSON(path, doc, { quiet: true }).catch(() => {});
     return true;
   }
   async function dropSampleContent() {
     const flag = 'yoph.seed.samples';
     try { if (localStorage.getItem(flag)) return; } catch (_) {}
-    if (looksLikeSampleDoc(VFS.read('/documents/Welcome.yophdoc'))) await VFS.remove('/documents/Welcome.yophdoc');
-    if (looksLikeSampleDrawing(VFS.read('/drawings/Starter sketch.yophpaint'))) await VFS.remove('/drawings/Starter sketch.yophpaint');
+    if (looksLikeSampleDoc(VFS.read('/documents/Welcome.yophdoc'))) await VFS.remove('/documents/Welcome.yophdoc', { quiet: true });
+    if (looksLikeSampleDrawing(VFS.read('/drawings/Starter sketch.yophpaint'))) await VFS.remove('/drawings/Starter sketch.yophpaint', { quiet: true });
     for (const path of ['/data/planner.json', '/data/calendar.json', '/data/timeline.json']) stripSampleEntries(path);
     try { localStorage.setItem(flag, '1'); } catch (_) {}
   }

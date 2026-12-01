@@ -82,8 +82,11 @@ const VFS = (() => {
     return p;
   }
 
-  async function flush() {
-    if (adapter) { await adapter.flush(state); emit(); return; }
+  /* options.quiet marks a write the page made for itself (a seeded default, a
+     cleanup) rather than one a person made. The cloud layer uses it so a page
+     that is still filling itself in never asks before it goes. */
+  async function flush(options) {
+    if (adapter) { await adapter.flush(state, options); emit(); return; }
     const payload = await pack(JSON.stringify(state));
     const chunks = [];
     for (let i = 0; i < payload.length; i += CHUNK) chunks.push(payload.slice(i, i + CHUNK));
@@ -128,8 +131,13 @@ const VFS = (() => {
       state.files[normalise(path)] = { c: content, t: now };
     }
     for (const d of seed.dirs || []) if (!state.dirs.includes(normalise(d))) state.dirs.push(normalise(d));
-    await flush();
+    await flush({ quiet: true });
     return state;
+  }
+
+  /** The flush hint for a write: which path moved, and who moved it. */
+  function why(options, path) {
+    return { path: path, quiet: Boolean(options && options.quiet) };
   }
 
   function parentOf(path) {
@@ -219,7 +227,7 @@ const VFS = (() => {
     },
     /* Writing the same text again is not a change: skipping it keeps the page
        from syncing over a click that moved nothing. */
-    async write(path, content) {
+    async write(path, content, options) {
       const p = normalise(path);
       const text = String(content);
       const hit = state.files[p];
@@ -231,7 +239,7 @@ const VFS = (() => {
         for (const part of parts) { acc += '/' + part; if (!state.dirs.includes(acc)) state.dirs.push(acc); }
       }
       state.files[p] = { c: text, t: Date.now() };
-      await flush();
+      await flush(why(options, p));
       return p;
     },
     async mkdir(path) {
@@ -244,7 +252,7 @@ const VFS = (() => {
       }
       if (made) await flush();
     },
-    async remove(path) {
+    async remove(path, options) {
       const p = normalise(path);
       const nested = Object.keys(state.files).filter(key => key === p || key.startsWith(p + '/'));
       const dir = state.dirs.includes(p);
@@ -252,9 +260,9 @@ const VFS = (() => {
       delete state.files[p];
       state.dirs = state.dirs.filter(d => d !== p && !d.startsWith(p + '/'));
       nested.forEach(key => { delete state.files[key]; });
-      await flush();
+      await flush(why(options, p));
     },
-    async rename(from, to) {
+    async rename(from, to, options) {
       const a = normalise(from), b = normalise(to);
       if (a === b) return;
       const file = state.files[a];
@@ -262,9 +270,9 @@ const VFS = (() => {
       if (!file && !dir) return;
       if (file) { delete state.files[a]; state.files[b] = file; }
       state.dirs = state.dirs.map(d => d === a ? b : (d.startsWith(a + '/') ? b + d.slice(a.length) : d));
-      await flush();
+      await flush(why(options, b));
     },
-    async writeJSON(path, value) { return this.write(path, JSON.stringify(value, null, 2)); },
+    async writeJSON(path, value, options) { return this.write(path, JSON.stringify(value, null, 2), options); },
     readJSON(path, fallback) {
       const raw = this.read(path);
       if (!raw) return fallback;

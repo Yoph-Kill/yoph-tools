@@ -38,14 +38,14 @@ const CAL = (() => {
   const accountSilent = () => typeof Cloud !== 'undefined' && Cloud.hasToken && !Cloud.synced;
 
   /** Only the calendars that actually changed are written. */
-  function save() {
+  function save(options) {
     if (!state) return Promise.resolve();
     return (async () => {
       await VFS.mkdir(DIR);
       for (const calendar of state.calendars) {
         const text = pack(calendar);
         if (written.get(calendar.id) === text) continue;
-        await VFS.write(pathOf(calendar.id), text);
+        await VFS.write(pathOf(calendar.id), text, options);
         written.set(calendar.id, text);
         known.add(calendar.id);
       }
@@ -54,7 +54,7 @@ const CAL = (() => {
       for (const id of [...known]) {
         if (state.calendars.some(calendar => calendar.id === id)) continue;
         if (accountSilent()) break;
-        await VFS.remove(pathOf(id));
+        await VFS.remove(pathOf(id), options);
         known.delete(id);
         written.delete(id);
       }
@@ -148,7 +148,7 @@ const CAL = (() => {
           uid: event.uid ? String(event.uid) : '',
         });
       });
-      VFS.remove(path);
+      VFS.remove(path, { quiet: true });
     }
     return fresh;
   }
@@ -185,7 +185,7 @@ const CAL = (() => {
         state.calendars.forEach(calendar => {
           if (VFS.stat(pathOf(calendar.id))) written.set(calendar.id, pack(calendar));
         });
-        if (!accountSilent()) await save();
+        if (!accountSilent()) await save({ quiet: true });
         return state;
       })();
     }

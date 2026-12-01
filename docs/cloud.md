@@ -266,3 +266,13 @@ queue and clears it when the queue drains, so the browser asks before a tab
 closes with a write still on its way. A failed push leaves `failed` marked until
 a later push succeeds. Dialogs mark `dialog` once something is typed into them,
 and the timeline's add field marks `form`.
+
+Only work a person did counts. A page fills itself in on the way up — the first
+plan, a calendar with no events yet, old sample content being pruned — and those
+writes are marked quiet with `VFS.write(path, text, { quiet: true })` (also on
+`remove`, `rename` and `writeJSON`). They still go to the sheet, but while the
+page is only catching up with itself the browser is never asked whether you mean
+to leave. A quiet write that fails retries without a toast. The mark is per path,
+so the moment a person edits one of those files it becomes their work and the
+prompt comes back. A write held back because the account has not answered yet is
+still the person's, and does hold the page.

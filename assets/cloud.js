@@ -482,41 +482,70 @@ const Cloud = (() => {
     let pendingPushes = 0;
     let pushFailed = false;
     let retryTimer = 0;
+    /* Paths whose unsent text the page wrote for itself — a seeded default, a
+       cleanup of old sample content. They still go to the sheet, but they are
+       not the person's work, so they never hold the page back. */
+    const quiet = new Set();
 
-    /* Nothing to send means nothing to sync: no request, no spinner, no
-       "saving" flag. A click that changed no file costs nothing. */
-    function pendingWork(state, onlyKnown) {
+    function pendingPaths(state, onlyKnown) {
       const now = new Set(Object.keys(state.files));
+      const out = [];
       for (const path of now) {
         if (!snapshot.has(path)) {
-          if (!onlyKnown || meta.has(path)) return true;
+          if (!onlyKnown || meta.has(path)) out.push(path);
           continue;
         }
-        if (snapshot.get(path) !== state.files[path].c) return true;
+        if (snapshot.get(path) !== state.files[path].c) out.push(path);
       }
       for (const path of snapshot.keys()) {
         if (now.has(path)) continue;
         const record = meta.get(path);
-        if (record && record.type !== 'folder' && record.access === 'owner') return true;
+        if (record && record.type !== 'folder' && record.access === 'owner') out.push(path);
       }
+      return out;
+    }
+
+    function dirWork(state) {
       return (state.dirs || []).some(path => path !== '/' && !meta.has(path));
     }
 
-    async function flush(state) {
+    /* Nothing to send means nothing to sync: no request, no spinner, no
+       "saving" flag. A click that changed no file costs nothing. */
+    function pendingWork(state, onlyKnown) {
+      return pendingPaths(state, onlyKnown).length > 0 || dirWork(state);
+    }
+
+    async function flush(state, options) {
       live = state;
+      /* A write says which path it touched and whether the page wrote it. A
+         flush with no such hint (a poll's catch-up, a retry) leaves the marks
+         alone, so a seeded file keeps its quiet status across attempts. */
+      if (options && options.path) {
+        if (options.quiet) quiet.add(options.path); else quiet.delete(options.path);
+      }
       /* Before the account has answered, a path this page has never seen may
          already hold something on the server: creating it would overwrite
          that. Send only files the page already knows, and let the rest wait. */
-      if (!pendingWork(state, !synced)) return;
+      const paths = pendingPaths(state, !synced);
+      const dirs = dirWork(state);
+      if (!paths.length && !dirs) {
+        /* Nothing can go out yet (the account has not answered), but work a
+           person did is still unsent: say so, or it leaves silently. */
+        const held = pendingPaths(state, false).some(path => !quiet.has(path));
+        if (held && typeof UI !== 'undefined' && UI.dirty) UI.dirty.mark('cloud');
+        return;
+      }
+      /* Only work a person did earns the "not saved yet" prompt. A page that
+         is still filling itself in must let the reader move on. */
+      const mine = dirs || paths.some(path => !quiet.has(path));
       pendingPushes += 1;
-      /* The page will ask before closing while a write is still on its way. */
-      if (typeof UI !== 'undefined' && UI.dirty) UI.dirty.mark('cloud');
+      if (mine && typeof UI !== 'undefined' && UI.dirty) UI.dirty.mark('cloud');
       busy(1);
       queue = queue.then(() => push(state))
         .then(() => { pushFailed = false; clearTimeout(retryTimer); retryTimer = 0; })
         .catch(err => {
           pushFailed = true;
-          if (typeof UI !== 'undefined' && UI.toast) UI.toast(err.message || 'Cloud sync failed.');
+          if (mine && typeof UI !== 'undefined' && UI.toast) UI.toast(err.message || 'Cloud sync failed.');
           /* A failed push would otherwise wait for the next edit, which may be
              never. Try again on its own until it lands. */
           if (!retryTimer && live) {
@@ -527,7 +556,7 @@ const Cloud = (() => {
           pendingPushes -= 1;
           busy(-1);
           if (pendingPushes > 0 || typeof UI === 'undefined' || !UI.dirty) return;
-          if (pushFailed) UI.dirty.mark('failed'); else UI.dirty.clear('failed');
+          if (pushFailed) { if (mine) UI.dirty.mark('failed'); } else UI.dirty.clear('failed');
           UI.dirty.clear('cloud');
         });
       /* Deliberately not awaited: the tree is already updated in memory, so the
