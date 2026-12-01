@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Create an account — Yoph Suite</title>
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.dataset.motion='full';r.dataset.text='normal';r.dataset.density='comfortable';r.dataset.docfont='serif'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=49">
+</head>
+<body data-auth="signup">
+<div class="auth-wrap">
+  <form class="auth-card" id="auth-form" novalidate>
+    <img src="Profile-Hero.png" alt="" width="40" height="40">
+    <h1>Create an account</h1>
+    <p class="lead">One account keeps your files, settings and chats in sync across every device you sign in on.</p>
+    <div class="auth-error" id="auth-error" role="alert"></div>
+
+    <div class="field">
+      <label for="username">Username</label>
+      <input class="input" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="letters, numbers, dots, dashes" required>
+    </div>
+    <div class="field">
+      <label for="displayName">Display name</label>
+      <input class="input" id="displayName" name="displayName" autocomplete="nickname" placeholder="How others see you">
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input class="input" id="password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required>
+    </div>
+    <div class="field">
+      <label for="confirm">Repeat password</label>
+      <input class="input" id="confirm" name="confirm" type="password" autocomplete="new-password" required>
+    </div>
+    <div class="field">
+      <label>Account icon</label>
+      <div class="avatar-pick" id="avatar-colors"></div>
+    </div>
+    <div class="field">
+      <label for="avatarEmoji">Emoji or letter</label>
+      <input class="input emoji-pick" id="avatarEmoji" name="avatarEmoji" maxlength="4" value="🙂">
+    </div>
+
+    <button class="btn primary" id="submit" type="submit">Create account</button>
+    <p class="auth-foot">Already have one? <a href="signin.html">Sign in</a>.</p>
+  </form>
+</div>
+<script src="assets/cloud.js?v=49"></script>
+<script src="assets/app-auth.js?v=49"></script>
+</body>
+</html>

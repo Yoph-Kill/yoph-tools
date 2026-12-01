@@ -27,6 +27,7 @@
     </section>`;
 
   const SECTIONS = [
+    ['account', 'Account'],
     ['appearance', 'Appearance'],
     ['writing', 'Writing'],
     ['assistant', 'Assistant'],
@@ -230,10 +231,12 @@
   }
 
   function render() {
-    body.innerHTML = [appearanceHTML(), writingHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML()].join('');
+    body.innerHTML = [(typeof AccountSection !== 'undefined' ? AccountSection.html() : ''),
+      appearanceHTML(), writingHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML()].join('');
     toc.innerHTML = SECTIONS.map(([id, title]) => `<a href="#s-${id}" data-toc="${id}">${title}</a>`).join('');
     renderUsage();
     wireAssistant();
+    if (typeof AccountSection !== 'undefined') AccountSection.wire();
   }
 
   function renderUsage() {

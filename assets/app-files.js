@@ -174,15 +174,20 @@
     }
     const name = base(selected);
     const body = VFS.read(selected) || '';
+    const record = VFS.meta(selected);
+    const owned = !record || record.access === 'owner';
     const paint = /\.yophpaint$/i.test(selected);
     const actions = `
       <div class="pv-head">
         <span class="grow truncate" style="font-weight:550">${UI.esc(name)}</span>
+        ${record && record.owner && record.access !== 'owner'
+          ? `<span class="pv-owner">${Cloud.avatar(record.owner, 20)}<span>${UI.esc(Cloud.nameOf(record.owner))}</span></span>` : ''}
         <button class="btn icon" data-act="open" title="Open">${UI.icon('open')}</button>
-        <button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>
+        <button class="btn icon" data-act="share" title="Share">${UI.icon('link')}</button>
+        ${owned ? `<button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>` : ''}
         ${paint ? `<button class="btn icon" data-act="png" title="Export PNG">${UI.icon('image')}</button>` : ''}
         <button class="btn icon" data-act="download" title="Download">${UI.icon('download')}</button>
-        <button class="btn icon" data-act="delete" title="Delete">${UI.icon('trash')}</button>
+        ${owned ? `<button class="btn icon danger-soft" data-act="delete" title="Delete">${UI.icon('trash')}</button>` : ''}
       </div>`;
 
     let bodyHTML = '';
@@ -210,6 +215,7 @@
         if (act === 'download') download(selected);
         if (act === 'png') exportPng(selected);
         if (act === 'rename') rename(selected);
+        if (act === 'share') { Share.open(selected); return; }
         if (act === 'delete') {
           const ok = await UI.confirm({ title: 'Delete file?', body: UI.esc(name) + ' will be deleted. This cannot be undone.', confirm: 'Delete', danger: true });
           if (!ok) return;

@@ -6,6 +6,25 @@ const HELP = {
       title: 'Start here',
       articles: [
         {
+          slug: 'accounts',
+          title: 'Your account',
+          icon: 'person',
+          summary: 'Signing in, the account icon, keeping devices in sync, and what happens when you delete an account.',
+          body: `
+<p>Yoph Suite is a workspace with accounts. You sign in once and your documents, drawings, plans, chats and settings follow you to every device.</p>
+<h2>Signing in</h2>
+<p>Open <a href="signin.html">Sign in</a> and use your username and password, or <a href="signup.html">create an account</a> first. Every tool needs an account, so opening the suite while signed out takes you to the sign-in page and brings you back to where you were afterwards.</p>
+<p>Your session lasts 90 days on a device. Changing your password signs the other devices out.</p>
+<h2>Your account icon</h2>
+<p>Every account has a round icon: a colour you choose with an emoji or a letter in the middle. It appears next to your name wherever other people see it, and on its own in tight spots such as the navigation rail.</p>
+<h2>Your name</h2>
+<p>Your username is what you sign in with and what other people type to share with you. Your display name is how you appear. Both can be changed in <a href="settings.html#s-account">Settings → Account</a>, as can your icon.</p>
+<h2>Deleting the account</h2>
+<p><a href="settings.html#s-account">Settings → Account</a> has a delete button. It removes your files, your shares and your settings, and cannot be undone. Type your password to confirm.</p>
+<h2>What is stored where</h2>
+<p>The browser keeps only your session token. Your files live in your account on the server, so clearing the browser or switching devices does not lose anything.</p>`,
+        },
+        {
           slug: 'getting-started',
           title: 'Getting started',
           icon: 'home',

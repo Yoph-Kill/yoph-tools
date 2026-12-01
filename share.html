@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Shared with you — Yoph Suite</title>
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.dataset.motion='full';r.dataset.text='normal';r.dataset.density='comfortable';r.dataset.docfont='serif'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=49">
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card" id="share-card">
+    <img src="Profile-Hero.png" alt="" width="40" height="40">
+    <h1 id="share-title">Opening…</h1>
+    <p class="lead" id="share-lead">Checking that link.</p>
+    <div class="auth-error" id="share-error" role="alert"></div>
+    <button class="btn primary" id="share-go" hidden>Open it</button>
+    <p class="auth-foot"><a href="signin.html">Sign in</a> · <a href="signup.html">Create an account</a></p>
+  </div>
+</div>
+<script src="assets/cloud.js?v=49"></script>
+<script src="assets/app-share-page.js?v=49"></script>
+</body>
+</html>

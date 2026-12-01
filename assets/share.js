@@ -1,0 +1,108 @@
+/* The share sheet, used by Files and by the calendar and timeline apps.
+ *
+ * It works on a path in the VFS tree; the cloud holds the grants.
+ */
+const Share = (() => {
+  const base = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+
+  function linkFor(token) {
+    return base() + 'share.html?t=' + token;
+  }
+
+  function sheet(html) {
+    const scrim = document.createElement('div');
+    scrim.className = 'scrim';
+    scrim.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><h2>Share</h2><div class="body">' + html + '</div>'
+      + '<div class="actions"><button class="btn ghost" data-close="1">Done</button></div></div>';
+    document.body.appendChild(scrim);
+    const close = () => scrim.remove();
+    scrim.addEventListener('click', e => { if (e.target === scrim || e.target.closest('[data-close]')) close(); });
+    return { root: scrim, close };
+  }
+
+  async function open(path) {
+    const meta = VFS.meta(path);
+    if (!meta) return UI.toast('Save this first, then share it.');
+    let data;
+    try { data = await Cloud.listShares(meta.id); }
+    catch (err) { return UI.toast(err.message); }
+    if (!data.canManage) return sharedWithMe(path, meta, data);
+    return manage(path, meta, data);
+  }
+
+  function sharedWithMe(path, meta, data) {
+    const holder = sheet('<p class="section-desc">' + Cloud.avatar(meta.owner, 24) + ' '
+      + UI.esc(Cloud.nameOf(meta.owner)) + ' shared this with you. You can '
+      + (meta.access === 'edit' ? 'edit it' : 'read it') + '.</p>');
+    const row = document.createElement('div');
+    row.className = 'share-row';
+    row.innerHTML = '<button class="btn danger-soft sm">Remove from my files</button>';
+    row.querySelector('button').addEventListener('click', async () => {
+      try { await Cloud.leaveShare(meta.id); UI.toast('Removed.'); holder.close(); location.replace('files.html'); }
+      catch (err) { UI.toast(err.message); }
+    });
+    holder.root.querySelector('.body').appendChild(row);
+  }
+
+  async function manage(path, meta, data) {
+    const holder = sheet('');
+    const body = holder.root.querySelector('.body');
+
+    function render(info) {
+      const mode = info.link ? info.link.mode : 'view';
+      body.innerHTML =
+        '<div class="share-mode">'
+        + '<button class="btn sm ' + (mode === 'view' ? 'primary' : 'ghost') + '" data-mode="view">Anyone with the link can view</button>'
+        + '<button class="btn sm ' + (mode === 'edit' ? 'primary' : 'ghost') + '" data-mode="edit">…can edit</button>'
+        + '</div>'
+        + (info.link
+          ? '<div class="share-link"><input class="input" readonly value="' + UI.esc(linkFor(info.link.token)) + '"><button class="btn sm" data-copy="1">Copy</button></div>'
+          : '<p class="section-desc">No link yet.</p>')
+        + '<h3 style="margin:14px 0 4px;font-size:13px">People</h3>'
+        + (info.people.length
+          ? info.people.map(person => '<div class="share-row"><span class="who">' + Cloud.avatar(person.user, 24)
+            + '<span><b>' + UI.esc(Cloud.nameOf(person.user)) + '</b><small>@' + UI.esc(person.user.username) + ' · ' + person.mode + '</small></span></span>'
+            + '<button class="btn sm ghost" data-drop="' + person.id + '">Remove</button></div>').join('')
+          : '<p class="section-desc">Only you.</p>')
+        + '<div class="share-link"><input class="input" data-user placeholder="Username"><select class="input" data-add-mode style="max-width:110px"><option value="view">can view</option><option value="edit">can edit</option></select><button class="btn sm" data-add="1">Add</button></div>';
+
+      body.querySelectorAll('[data-mode]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try { await Cloud.createShare(meta.id, btn.dataset.mode); refresh(); }
+          catch (err) { UI.toast(err.message); }
+        });
+      });
+      const copy = body.querySelector('[data-copy]');
+      if (copy) copy.addEventListener('click', async () => {
+        const input = body.querySelector('.share-link input');
+        try { await navigator.clipboard.writeText(input.value); copy.textContent = 'Copied'; }
+        catch (err) { input.select(); }
+      });
+      body.querySelectorAll('[data-drop]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try { await Cloud.revokeShare(btn.dataset.drop); refresh(); }
+          catch (err) { UI.toast(err.message); }
+        });
+      });
+      body.querySelector('[data-add]').addEventListener('click', async () => {
+        const name = body.querySelector('[data-user]').value.trim();
+        if (!name) return;
+        try {
+          /* the server takes ids, so look the person up through a share attempt */
+          const mode = body.querySelector('[data-add-mode]').value;
+          await Cloud.addByUsername(meta.id, name, mode);
+          body.querySelector('[data-user]').value = '';
+          refresh();
+        } catch (err) { UI.toast(err.message); }
+      });
+    }
+
+    async function refresh() {
+      try { render(await Cloud.listShares(meta.id)); }
+      catch (err) { UI.toast(err.message); }
+    }
+    refresh();
+  }
+
+  return { open, linkFor };
+})();

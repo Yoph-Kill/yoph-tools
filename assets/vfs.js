@@ -17,6 +17,7 @@ const VFS = (() => {
   let state = null;                   // { files: { path: { c, t } }, dirs: [paths] }
   let listeners = [];
   let available = true;
+  let adapter = null;                 // a cloud store, when one is signed in
 
   const enc = new TextEncoder();
   const dec = new TextDecoder();
@@ -82,6 +83,7 @@ const VFS = (() => {
   }
 
   async function flush() {
+    if (adapter) { await adapter.flush(state); emit(); return; }
     const payload = await pack(JSON.stringify(state));
     const chunks = [];
     for (let i = 0; i < payload.length; i += CHUNK) chunks.push(payload.slice(i, i + CHUNK));
@@ -178,8 +180,21 @@ const VFS = (() => {
     get ready() { return state !== null; },
     async init(seedUrl) {
       if (state) return state;
+      if (adapter) { state = await adapter.load(); emit(); return state; }
       if (await load()) return state;
       return seedFrom(seedUrl);
+    },
+    /** Point the tree at a remote store instead of cookies. */
+    setAdapter(next) { adapter = next; },
+    get adapter() { return adapter; },
+    /** Metadata the cloud keeps for a path: id, rev, access, owner. */
+    meta(path) { return adapter && adapter.meta ? adapter.meta(normalise(path)) : null; },
+    /** Replace content without pushing it back: a change came from elsewhere. */
+    inject(path, content) {
+      const p = normalise(path);
+      if (!state.files[p]) return;
+      state.files[p] = { c: String(content), t: Date.now() };
+      emit();
     },
     async restoreSeed(seedUrl) { return seedFrom(seedUrl); },
     normalise,
@@ -237,6 +252,7 @@ const VFS = (() => {
     },
     usage,
     async wipe() {
+      if (adapter) return;
       const count = Number(getCookie(K_COUNT) || 0);
       for (let i = 0; i < count; i++) delCookie(K_CHUNK(i));
       delCookie(K_COUNT); delCookie(K_VER);

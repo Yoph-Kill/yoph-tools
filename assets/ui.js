@@ -167,10 +167,14 @@ const UI = (() => {
       const on = ic === here ? ' on' : '';
       return `<a class="nav-item${on}${core ? '' : ' nav-rest'}" href="${href}" title="${label}">${icon(ic)}<span>${label}</span></a>`;
     };
+    const account = typeof Cloud !== 'undefined' && Cloud.signedIn
+      ? `<a class="account-chip" href="settings.html#account" title="Account">${Cloud.avatar(Cloud.user, 22)}<span>${esc(Cloud.nameOf(Cloud.user))}</span></a>`
+      : '';
     return `<a class="brand" href="index.html"><img src="Profile-Hero.png" alt="" width="26" height="26"><span class="name">Yoph Suite</span></a>
       ${NAV.map(item).join('')}
       <div class="spacer"></div>
       <div class="sep"></div>
+      ${account}
       ${NAV_BOTTOM.map(item).join('')}`;
   }
 
@@ -359,9 +363,16 @@ const UI = (() => {
     try { localStorage.setItem(flag, '1'); } catch (_) {}
   }
 
-  async function boot({ active } = {}) {
+  async function boot({ active, gate } = {}) {
     const here = active || activeKey(currentFile());
     const rail = document.querySelector('.rail');
+    const signedIn = typeof Cloud === 'undefined' ? true : await Cloud.boot();
+    if (rail && !signedIn) {
+      /* Every tool needs an account; the sign-in page is the only way in. */
+      const next = location.pathname.split('/').pop() + location.search;
+      location.replace('signin.html?next=' + encodeURIComponent(next));
+      return null;
+    }
     if (rail) {
       rail.innerHTML = railHTML(here);
     }
@@ -371,8 +382,24 @@ const UI = (() => {
       await dropLegacySeed();
       await dropSampleContent();
     }
+    noticeCookies();
     document.dispatchEvent(new CustomEvent('vfs-ready'));
     return typeof VFS !== 'undefined' ? VFS : null;
+  }
+
+  /* The suite keeps a session token in local storage and nothing else on this
+   * device; the notice says so once. */
+  function noticeCookies() {
+    if (localStorage.getItem('yoph.notice') === 'ok') return;
+    const bar = document.createElement('div');
+    bar.className = 'cookie-notice';
+    bar.innerHTML = '<span>Yoph Suite keeps your session in this browser and your files in your account, so it stays signed in and in sync. It uses no advertising or tracking cookies.</span>'
+      + '<button class="btn sm" type="button">Got it</button>';
+    bar.querySelector('button').addEventListener('click', () => {
+      localStorage.setItem('yoph.notice', 'ok');
+      bar.remove();
+    });
+    document.body.appendChild(bar);
   }
 
   function fmtBytes(n) {

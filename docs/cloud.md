@@ -65,6 +65,7 @@ const data = await res.json();
 | `files.rename` | `id, name` | `{file}` |
 | `files.move` | `id, parentId?` | `{file}` |
 | `files.delete` | `ids[]` | `{removed[]}` |
+| `users.find` | `username` | `{user}` |
 | `shares.create` | `fileId, mode ('view'\|'edit'), targetUserId?` | `{share}` |
 | `shares.list` | `fileId` | `{canManage, link, people[]}` |
 | `shares.revoke` | `shareId` | `{ok}` |
@@ -141,3 +142,33 @@ username it prints that circle too.
   username per hour.
 - Google serves the web app over HTTPS only, so credentials never travel in clear
   text, and the sheet never holds a password or a usable session token.
+
+## The browser half
+
+| file | what it does |
+| --- | --- |
+| `assets/cloud.js` | session, transport, the share and account calls, and the VFS adapter |
+| `assets/app-auth.js` | the sign-in and create-account forms |
+| `assets/share.js` | the share sheet used by Files, Calendar and Timeline |
+| `assets/app-share-page.js` | the landing page for a share link (`share.html?t=…`) |
+| `assets/app-account.js` | the Account section of Settings |
+| `signin.html`, `signup.html`, `share.html` | the three pages outside the signed-in shell |
+
+`Cloud.boot()` runs inside `UI.boot()`: it restores the session, hands VFS a
+cloud adapter and starts the 12-second poll for other people's changes. Without
+a session, any page with a rail redirects to `signin.html?next=…`.
+
+The adapter diffs the tree against what it last saw, so every app keeps calling
+`VFS.write` / `rename` / `remove` exactly as before:
+
+- new and changed files go up in one `files.put` batch;
+- a path that vanishes while its content reappears elsewhere is sent as
+  `files.rename` (and `files.move` when the folder changed), so links and grants
+  survive;
+- folders are made with `files.mkdir`, deletes go through `files.delete`;
+- a `conflict` reply is retried on top of the new revision and announced with a
+  toast, so a second writer cannot lose text.
+
+Files kept in `/data` (settings, the calendar store) stay hidden in the Files app,
+and the assistant's files never appear there either: only real documents,
+drawings and chats are listed.
