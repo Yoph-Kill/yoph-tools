@@ -170,6 +170,14 @@ const CAL = (() => {
           const legacy = await migrate();
           if (legacy && legacy.events.length) loaded = legacy;
         }
+        /* A page can beat the account to the answer, and what it read then was
+           the seed tree, not the account's. Waiting for the first sync costs a
+           slow start, but reading the seed costs a calendar. */
+        if (accountSilent() && Cloud.whenSynced) {
+          await Cloud.whenSynced(25000);
+          await VFS.mkdir(DIR);
+          loaded = await loadFromFiles();
+        }
         loaded.calendars.forEach(calendar => known.add(calendar.id));
         state = loaded.calendars.length ? loaded : blank();
         /* Files that came from the store already match it, so the first save

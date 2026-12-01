@@ -624,10 +624,13 @@ function putFiles(payload, user) {
              would otherwise let the same path be inserted twice. */
           const parentPath = parent ? String(parent.path || pathOf(parent)) : '';
           const wanted = (parentPath + '/' + name).toLowerCase();
-          file = liveFiles().find(row => !row.deleted
+          /* The newest row for the path, not the first one found: writing a
+             stale copy would promote an old row past the current content. */
+          const samePath = liveFiles().filter(row => !row.deleted
             && row.type !== 'folder'
             && String(row.ownerId) === String(user.userId)
-            && String(row.path || pathOf(row)).toLowerCase() === wanted) || null;
+            && String(row.path || pathOf(row)).toLowerCase() === wanted);
+          file = newestPerPath(samePath)[0] || null;
         }
       }
 

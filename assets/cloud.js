@@ -171,6 +171,21 @@ const Cloud = (() => {
     readyDone = true;
     if (readyResolve) readyResolve();
   }
+
+  /* The boot caps above are short so a page is never held hostage. A caller
+     that must not act on an unanswered account waits for this instead. */
+  function whenSynced(ms) {
+    if (synced) return Promise.resolve(true);
+    const until = Date.now() + (ms || 25000);
+    return new Promise(resolve => {
+      const tick = () => {
+        if (synced) return resolve(true);
+        if (Date.now() >= until) return resolve(false);
+        setTimeout(tick, 250);
+      };
+      tick();
+    });
+  }
   setTimeout(markReady, 8000);
 
   function readCache() {
@@ -211,7 +226,11 @@ const Cloud = (() => {
       const serverPaths = new Set();
       const pending = new Map();
       const byId = new Map(files.map(file => [file.id, file]));
+      /* The sheet's path is the authority. Walking parentId here can land
+         somewhere else when a row still points at a folder that was removed,
+         and a calendar read at the wrong path looks like no calendar at all. */
       const pathOf = file => {
+        if (file.path) return String(file.path);
         const parts = [];
         let cursor = file;
         let guard = 0;
@@ -277,6 +296,11 @@ const Cloud = (() => {
           const got = await call('files.get', { ids: ids.slice(i, i + 30) });
           (got.files || []).forEach(file => contents.set(file.id, file.content));
         }
+        /* A file whose content did not come back — deleted mid-flight, or a
+           grant pulled away — must not be painted as empty. An empty calendar
+           looks like one someone cleared, and the store saves it back. */
+        const missing = ids.filter(id => !contents.has(id));
+        if (missing.length) throw new Error('No content came back for ' + missing.length + ' file(s)');
         applyFiles(state, files, contents);
         lastSync = list.serverTime || '';
         synced = true;
@@ -289,6 +313,17 @@ const Cloud = (() => {
     async function refreshPublic(state) {
       await refreshInto(state || live);
       document.dispatchEvent(new CustomEvent('cloud-changed'));
+    }
+
+    /* One tree per page. Boot, VFS.init and the first poll all ask for it, and
+       a second pull that resolved first used to leave VFS holding an empty
+       object while the data went into another one. */
+    let loading = null;
+    function load() {
+      if (!loading) {
+        loading = loadAll().catch(err => { loading = null; throw err; });
+      }
+      return loading;
     }
 
     async function loadAll() {
@@ -536,7 +571,7 @@ const Cloud = (() => {
     }
 
     return {
-      load: loadAll,
+      load,
     refresh: refreshPublic,
       flush,
       pull,
@@ -560,6 +595,7 @@ const Cloud = (() => {
     get synced() { return synced; },
     ready,
     booted,
+    whenSynced,
     restore,
     signIn,
     signUp,

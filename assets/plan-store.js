@@ -61,10 +61,17 @@ const PLAN = (() => {
         if (typeof Cloud !== 'undefined' && Cloud.ready) {
           try { await Cloud.ready; } catch (_) { /* read what we have */ }
         }
+        if (typeof Cloud !== 'undefined' && Cloud.hasToken && !Cloud.synced && Cloud.whenSynced) {
+          await Cloud.whenSynced(25000);
+        }
         state = normalise(VFS.readJSON(PATH, null));
-        /* A silent account is not an empty plan: writing here would replace
-           the real file with nothing. */
-        if (typeof Cloud === 'undefined' || !Cloud.hasToken || Cloud.synced) await VFS.writeJSON(PATH, state);
+        /* A silent account is not an empty plan, and neither is one whose file
+           has not arrived yet: writing the default over the real file loses it.
+           Only write when this page has read the plan, or the account has none. */
+        const readIt = Boolean(VFS.stat(PATH));
+        const onAccount = typeof Cloud !== 'undefined' && Cloud.adapter && Cloud.adapter().meta(PATH);
+        const unknown = typeof Cloud !== 'undefined' && Cloud.hasToken && !Cloud.synced;
+        if (!unknown && (readIt || !onAccount)) await VFS.writeJSON(PATH, state);
         return state;
       })();
     }
