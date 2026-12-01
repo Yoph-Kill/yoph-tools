@@ -18,16 +18,18 @@
   --line: #e6e8eb;
   --line-2: #d5d8dc;
 
-  --shadow-1: 0 1px 2px rgba(60, 64, 67, 0.10), 0 1px 3px 1px rgba(60, 64, 67, 0.06);
-  --shadow-2: 0 2px 6px rgba(60, 64, 67, 0.12), 0 6px 20px rgba(60, 64, 67, 0.10);
+  --shadow-1: 0 1px 2px rgba(60, 64, 67, 0.08), 0 1px 3px 1px rgba(60, 64, 67, 0.05);
+  --shadow-2: 0 2px 6px rgba(60, 64, 67, 0.12), 0 8px 24px rgba(60, 64, 67, 0.10);
 
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 24px;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 20px;
   --r-pill: 999px;
 
   --rail-w: 232px;
+  --rail-h: 0px;
+  --zoom: 1;
   --font: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   --font-doc: "Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman", serif;
 }
@@ -47,21 +49,27 @@
   --line: #2b2d2f;
   --line-2: #3c4043;
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.55);
+  /* A dark surface already separates itself from the page; a shadow only muddies it. */
+  --shadow-1: none;
+  --shadow-2: none;
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-html, body { height: 100%; }
+html { height: 100%; }
 
+/* No height:100% on body: it caps the box at one viewport, which stops every
+   sticky child from travelling and is the reason side rails used to scroll. */
 body {
   margin: 0;
+  min-height: 100dvh;
+  overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
   font: 400 14px/1.55 var(--font);
   -webkit-font-smoothing: antialiased;
+  zoom: var(--zoom);
 }
 
 h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
@@ -86,7 +94,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: sticky;
   top: 0;
   align-self: flex-start;
-  height: 100dvh;
+  height: calc(100dvh / var(--zoom));
+  overflow-y: auto;
   width: var(--rail-w);
   flex: 0 0 var(--rail-w);
   display: flex;
@@ -97,9 +106,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--surface);
 }
 
-.brand { padding: 4px 12px 14px; }
-
-.brand .name { font-weight: 600; font-size: 14.5px; letter-spacing: -0.01em; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 10px 16px;
+  color: var(--text);
+}
+.brand img { width: 26px; height: 26px; object-fit: contain; flex: 0 0 26px; }
+.brand .name { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
 
 .nav-item {
   display: flex;
@@ -148,21 +163,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 36px;
-  padding: 0 16px;
+  height: 40px;
+  padding: 0 20px;
   border-radius: var(--r-pill);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.14s, color 0.14s, border-color 0.14s, box-shadow 0.14s;
 }
-.btn svg { width: 17px; height: 17px; }
+.btn svg { width: 18px; height: 18px; }
 .btn:hover { background: var(--surface-2); color: var(--text); }
-.btn.primary { background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow-1); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover { filter: brightness(0.95); }
 .btn.tonal { background: var(--accent-soft); color: var(--accent); }
 .btn.tonal:hover { background: var(--accent-soft); filter: brightness(0.97); }
@@ -172,7 +187,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.danger { color: #c0392b; }
 [data-theme="dark"] .btn.danger { color: #f28b82; }
 .btn.icon {
-  width: 36px;
+  width: 40px;
   padding: 0;
   border-radius: 50%;
   color: var(--dim);
@@ -181,15 +196,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* A filled button keeps its own ink; the icon rule above would grey it. */
 .btn.primary.icon, .btn.primary.icon:hover { color: var(--accent-ink); }
 .btn.tonal.icon, .btn.tonal.icon:hover { color: var(--accent); }
-.btn.sm { height: 30px; padding: 0 12px; font-size: 12.5px; }
+.btn.sm { height: 32px; padding: 0 14px; font-size: 13px; }
 .btn:disabled { opacity: 0.5; pointer-events: none; }
 
 /* inputs ---------------------------------------------------------------- */
 .input, .select, .textarea {
   width: 100%;
-  min-height: 38px;
-  padding: 8px 12px;
-  border-radius: var(--r-md);
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: var(--r-sm);
   border: 1px solid var(--line-2);
   background: var(--surface);
   color: var(--text);
@@ -201,7 +216,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .input:focus, .select:focus, .textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .textarea { min-height: 90px; resize: vertical; }
 .select { appearance: none; background-image: none; cursor: pointer; }
@@ -219,7 +234,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: 18px;
 }
 .card.flat { border-radius: var(--r-md); padding: 14px; }
-.card.hover:hover { border-color: var(--line-2); box-shadow: var(--shadow-1); }
+.card.hover:hover { border-color: var(--line-2); }
 
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .row { display: flex; align-items: center; gap: 10px; }
@@ -272,17 +287,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border: 1px solid var(--line);
   transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
-.tool-card:hover { border-color: var(--line-2); box-shadow: var(--shadow-1); transform: translateY(-1px); }
+.tool-card:hover { border-color: var(--line-2); background: var(--surface); }
 .tool-card .ic {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--surface-2);
+  color: var(--text-2);
   margin-bottom: 2px;
 }
+.tool-card:hover .ic { color: var(--text); }
 .tool-card .ic svg { width: 20px; height: 20px; }
 .tool-card .name { font-weight: 600; font-size: 14px; }
 .tool-card .desc { font-size: 12.5px; color: var(--dim); line-height: 1.5; }
@@ -420,7 +436,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* document editor ------------------------------------------------------- */
 .editor-top {
   position: sticky;
-  top: 0;
+  /* The phone rail is 57px tall; on desktop --rail-h is 0. */
+  top: var(--rail-h, 0px);
   z-index: 20;
   background: var(--bg);
   /* Sticky pins the box to the viewport edge, so the gap above the toolbar has
@@ -431,7 +448,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   margin-bottom: 4px;
   transition: box-shadow 140ms ease;
 }
-.editor-top.stuck { box-shadow: 0 10px 14px -14px rgba(0, 0, 0, 0.45); }
+.editor-top.stuck { box-shadow: 0 10px 14px -16px rgba(0, 0, 0, 0.4); }
+[data-theme="dark"] .editor-top.stuck { box-shadow: none; border-bottom: 1px solid var(--line); }
 .editor-bar {
   display: flex;
   align-items: center;
@@ -503,23 +521,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 /* paint ----------------------------------------------------------------- */
-.paint-shell { display: flex; gap: 14px; align-items: flex-start; }
+.paint-shell { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .paint-tools {
-  display: grid;
-  grid-template-columns: repeat(2, 38px);
-  gap: 6px;
-  justify-content: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   align-items: center;
-  padding: 10px 8px;
+  padding: 6px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  flex: 0 0 auto;
 }
-.paint-tools .ptool-sep { grid-column: 1 / -1; height: 1px; background: var(--line); margin: 3px 0; }
-.paint-tools .swatches { grid-column: 1 / -1; justify-content: center; }
-.paint-tools #color { grid-column: 1 / -1; justify-self: center; }
-.paint-tools .size-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+.paint-tools .ptool-sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+.paint-tools .swatches { display: flex; gap: 6px; }
+.paint-tools .size-row { display: flex; align-items: center; gap: 6px; width: 132px; }
 .paint-tools .size-row .range { flex: 1; min-width: 0; }
 .ptool {
   width: 38px;
@@ -549,13 +564,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 #canvas {
   background: #ffffff;
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-1);
+  border-radius: 0;
   cursor: crosshair;
   touch-action: none;
   max-width: 100%;
+  display: block;
 }
-.swatches { display: grid; grid-template-columns: repeat(2, 22px); gap: 6px; }
+.swatches { display: flex; gap: 6px; }
 .swatch {
   width: 22px;
   height: 22px;
@@ -664,7 +679,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* calendar -------------------------------------------------------------- */
 .cal-shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 20px; align-items: start; }
-.cal-side { position: sticky; top: 18px; }
+.cal-side { position: sticky; top: 24px; align-self: start; }
 .cal-main { min-width: 0; }
 .cal-item { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border-radius: var(--r-sm); }
 .cal-item:hover { background: var(--surface-2); }
@@ -708,19 +723,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 6px;
-  background: var(--surface);
+  gap: 1px;
+  background: var(--line);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  padding: 12px;
+  overflow: hidden;
 }
-.cal-dow { font-size: 11px; font-weight: 600; color: var(--dim); text-align: center; padding: 4px 0; letter-spacing: 0.04em; }
+.cal-dow { font-size: 11px; font-weight: 600; color: var(--dim); text-align: center; padding: 8px 0; letter-spacing: 0.04em; background: var(--surface); }
 .cal-day {
-  min-height: 78px;
+  min-height: 86px;
   overflow: hidden;
   padding: 7px 8px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
+  border: 0;
+  background: var(--surface);
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -729,9 +744,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .cal-day:hover { background: var(--surface-2); }
 .cal-day.out { color: var(--dim); opacity: 0.55; }
-.cal-day.today { border-color: var(--accent-line); background: var(--accent-soft); }
+.cal-day.today { background: var(--accent-soft); }
+.cal-day.today .n { color: var(--accent); }
 .cal-day .n { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.cal-dots { display: flex; gap: 3px; flex-wrap: wrap; padding-top: 2px; }
+/* The bars already carry the colour; dots are only needed on phones, where
+   the bars do not fit. */
+.cal-dots { display: none; gap: 3px; flex-wrap: wrap; padding-top: 2px; }
 .cal-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .cal-dot.is-task { background: var(--dim); }
 .cal-ev {
@@ -763,7 +781,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .cal-more, .cal-tasks { font-size: 11px; color: var(--dim); padding: 1px 2px; }
 .ev-pin .cal-of { margin-top: 3px; font-size: 11px; color: var(--dim); }
 .track-wrap { overflow-x: auto; padding: 4px 2px 8px; }
-.track { position: relative; height: 240px; min-width: 760px; }
+.track { position: relative; height: 210px; min-width: 720px; }
 .track::before {
   content: "";
   position: absolute;
@@ -783,33 +801,39 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .dot {
   position: absolute;
   top: 50%;
-  width: 10px; height: 10px;
-  margin: -5px 0 0 -5px;
+  width: 9px; height: 9px;
+  margin: -4.5px 0 0 -4.5px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 4px var(--accent-soft);
 }
 .ev-pin {
   position: absolute;
   width: 188px;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-radius: var(--r-md);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--surface-2);
+  border: 0;
   font-size: 12.5px;
   transform: translateX(-50%);
-  box-shadow: var(--shadow-1);
-  transition: border-color 0.14s;
+  transition: background 0.14s;
 }
-.ev-pin:hover { border-color: var(--accent-line); }
+.ev-pin:hover { background: var(--surface-3); }
 .ev-pin.up { bottom: calc(50% + 18px); }
 .ev-pin.down { top: calc(50% + 18px); }
 .ev-pin .when { font-size: 10.5px; color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 650; }
 .ev-pin .what { margin-top: 2px; }
 
 /* chat ------------------------------------------------------------------ */
-.chat { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
-.chat-main { min-width: 0; display: flex; flex-direction: column; min-height: calc(100dvh - 90px); }
+/* The chat is one screen tall: the thread scrolls inside it and the composer
+   sits at the foot with a margin, so it never drifts or hugs the edge. */
+.chat {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 16px;
+  height: calc(100dvh - 86px);
+  min-height: 380px;
+}
+.chat-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .chat-list {
   display: flex;
   flex-direction: column;
@@ -818,10 +842,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  max-height: calc(100dvh - 90px);
+  min-height: 0;
   overflow: auto;
-  position: sticky;
-  top: 20px;
 }
 .chat-list .head { display: flex; align-items: center; gap: 6px; padding: 4px 4px 8px; }
 .chat-item {
@@ -840,7 +862,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .chat-item .x { opacity: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .chat-item:hover .x { opacity: 0.7; }
 
-.thread { display: flex; flex-direction: column; gap: 14px; }
+.thread { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 2px 2px 6px; }
 .bubble {
   max-width: 78%;
   padding: 12px 16px;
@@ -866,25 +888,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border-radius: var(--r-pill);
   background: var(--surface-2);
 }
-.composer {
-  position: sticky;
-  bottom: 0;
-  padding-top: 10px;
-  /* Same trick as the editor bar: sticky pins to the floor, so the page's
-     bottom gap lives inside the box and is cancelled by a negative margin. */
-  padding-bottom: 16px;
-  margin-bottom: -16px;
-  background: linear-gradient(to top, var(--bg) 62%, transparent);
-}
+.composer { padding-top: 12px; flex: 0 0 auto; }
 .composer .box {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 8px 8px 8px 16px;
+  padding: 6px 6px 6px 16px;
   background: var(--surface);
   border: 1px solid var(--line-2);
   border-radius: var(--r-xl);
-  box-shadow: var(--shadow-1);
 }
 .composer textarea {
   flex: 1;
@@ -930,7 +942,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border-radius: var(--r-lg);
   overflow: hidden;
   position: sticky;
-  top: 20px;
+  top: 24px;
+  align-self: start;
 }
 .preview .pv-head {
   display: flex;
@@ -972,8 +985,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* responsive ------------------------------------------------------------ */
 /* preferences ----------------------------------------------------------- */
 html[data-docfont="sans"] .paper { font-family: var(--font); }
-html[data-text="large"] body { zoom: 1.06; }
-html[data-text="larger"] body { zoom: 1.12; }
+/* The rail divides its height by the zoom, so its last items never slide
+   past the bottom of the screen. */
+html[data-text="large"] { --zoom: 1.06; }
+html[data-text="larger"] { --zoom: 1.12; }
 
 html[data-motion="reduced"] *,
 html[data-motion="reduced"] *::before,
@@ -1025,7 +1040,7 @@ html[data-density="compact"] .setting { padding: 12px 0; }
   gap: 30px;
   align-items: start;
 }
-.settings-nav { position: sticky; top: 18px; display: flex; flex-direction: column; gap: 10px; }
+.settings-nav { position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; gap: 10px; }
 .settings-nav nav { display: flex; flex-direction: column; gap: 2px; }
 .settings-nav a {
   padding: 7px 10px;
@@ -1069,7 +1084,7 @@ html[data-density="compact"] .setting { padding: 12px 0; }
   gap: 34px;
   align-items: start;
 }
-.help-nav { position: sticky; top: 18px; display: flex; flex-direction: column; gap: 16px; }
+.help-nav { position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; gap: 16px; }
 .help-shell aside .help-search { margin-bottom: 14px; }
 .help-nav .group { display: flex; flex-direction: column; gap: 1px; }
 .help-nav .group-title {
@@ -1173,48 +1188,62 @@ html[data-density="compact"] .setting { padding: 12px 0; }
 .help-search { max-width: 420px; }
 
 @media (max-width: 980px) {
+  :root { --rail-h: 57px; }
   .app { flex-direction: column; }
   .rail {
     position: sticky;
     top: 0;
     z-index: 30;
-    height: auto;
+    height: var(--rail-h);
     width: 100%;
     flex: none;
     flex-direction: row;
     align-items: center;
-    gap: 0;
-    overflow-x: auto;
-    padding: 6px 4px;
+    gap: 2px;
+    overflow: hidden;
+    padding: 0 6px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
   }
-  .rail::-webkit-scrollbar { display: none; }
   .brand { display: none; }
   .rail .spacer, .rail .sep { display: none; }
-  /* Every tool gets an equal cell, so all ten fit without scrolling. */
-  .nav-item { flex: 1 1 0; justify-content: center; padding: 10px 4px; white-space: nowrap; }
+  /* Core tools only. Timeline, Files, Help and Settings move to the Home
+     screen, which is where a phone user starts anyway. */
+  .nav-item.nav-rest { display: none; }
+  .nav-item { flex: 1 1 0; justify-content: center; padding: 0; height: 44px; white-space: nowrap; border-radius: var(--r-md); }
   .nav-item span { display: none; }
-  .nav-item svg { width: 20px; height: 20px; }
-  .main { padding: 18px 16px 56px; }
-  .chat, .files-split { grid-template-columns: 1fr; }
-  .chat-list { position: static; max-height: 200px; }
-  .chat-main { min-height: 0; }
+  .nav-item svg { width: 22px; height: 22px; }
+  .main { padding: 14px 14px 40px; }
+  .chat { height: calc(100dvh - var(--rail-h) - 54px); min-height: 320px; }
+  .files-split { grid-template-columns: 1fr; }
+  .chat-list { max-height: 168px; }
   .board { flex-direction: column; align-items: stretch; overflow-x: visible; }
-  .column { flex: 1 1 auto; }
+  .column { flex: 1 1 auto; max-width: none; }
   .cal-shell { grid-template-columns: 1fr; }
   .cal-side { position: static; }
-  .editor-top { top: var(--rail-h, 0px); padding-top: 12px; margin-top: -12px; }
+  .editor-top { padding-top: 10px; margin-top: -10px; }
+  /* The canvas needs the width more than the layer list does. */
+  .paint-body { flex-direction: column; }
+  .paint-side { width: auto; flex: 0 0 auto; }
+  .paint-side #layers { display: flex; flex-wrap: wrap; gap: 4px; }
+  .layer { flex: 1 1 140px; }
   .paper { padding: 34px 24px; }
   .preview { position: static; }
   .file-row { grid-template-columns: minmax(0, 1fr) 80px; }
   .file-row .dt { display: none; }
+  /* The missing pages live on Home, so its tile grid always shows them. */
+  .tools.secondary { display: grid; }
 }
 
 @media (max-width: 760px) {
-  .main { padding: 14px 12px 48px; }
+  .main { padding: 12px 12px 32px; }
+  .hero { padding: 4px 0 14px; }
+  .hero h1 { font-size: 26px; }
+  .section-title { margin: 16px 0 8px; }
+  .tools { gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .tool-card { padding: 14px; gap: 6px; }
+  .tool-card .desc { display: none; }
+  .cal-dots { display: flex; }
   .column { min-height: 0; }
   .page-head { gap: 8px; margin-bottom: 14px; }
   .page-head .row { flex: 1 1 100%; min-width: 0; }
@@ -1236,13 +1265,10 @@ html[data-density="compact"] .setting { padding: 12px 0; }
   .editor-bar .divider { flex: 0 0 1px; }
   .paper { padding: 26px 18px; min-height: 56dvh; }
 
-  .paint-shell { flex-direction: column; align-items: stretch; }
-  .paint-tools { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 6px; width: 100%; }
+  .paint-tools { gap: 2px; padding: 4px; }
   .paint-tools .ptool-sep { display: none; }
-  .paint-tools .size-row { flex: 1 1 140px; }
-  .paint-tools .swatches { flex: 1 1 100%; justify-content: flex-start; }
-  .paint-stage { padding: 8px; }
-  .swatches { grid-auto-flow: column; grid-template-columns: none; }
+  .paint-tools .size-row { width: 96px; }
+  .paint-stage { padding: 6px; }
 
   /* Pins are placed by percentage, so the line can shrink to the screen. */
   .track { min-width: 100%; }
@@ -1282,3 +1308,41 @@ html[data-density="compact"] .setting { padding: 12px 0; }
   .main { padding: 0; }
   .paper { border: 0; box-shadow: none; }
 }
+
+/* home: the pages the phone rail leaves out */
+.tools.secondary { display: none; margin-top: 12px; }
+/* The phone rail leaves Timeline, Files, Help and Settings out, so Home shows
+   them as tiles there. This rule sits last so it wins over the base hide. */
+@media (max-width: 980px) { .tools.secondary { display: grid; } }
+.tools.secondary .tool-card .ic { background: var(--surface-2); color: var(--text-2); }
+
+/* files: one search box, a drop target, and rows you can drag */
+.files-bar .search { flex: 1 1 240px; max-width: 420px; }
+.file-table.dropping, .crumbs.dropping { outline: 2px dashed var(--accent-line); outline-offset: -4px; }
+.file-row.dragging { opacity: 0.45; }
+.file-row .badge { font-size: 11px; color: var(--dim); }
+
+/* paint: layer stack beside the canvas */
+.paint-body { display: flex; gap: 12px; align-items: stretch; min-height: 0; }
+.paint-side {
+  width: 190px;
+  flex: 0 0 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.paint-side .head { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.layer { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: var(--r-sm); font-size: 13px; cursor: pointer; color: var(--text-2); }
+.layer:hover { background: var(--surface-2); }
+.layer.on { background: var(--accent-soft); color: var(--accent); }
+.layer .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer .eye { border: 0; background: none; color: inherit; cursor: pointer; padding: 0; display: grid; place-items: center; }
+.layer .eye svg { width: 16px; height: 16px; }
+.layer.off .nm { opacity: 0.45; text-decoration: line-through; }
+
+/* word: the save state lives in the status bar now */
+#stat-saved.saving { color: var(--dim); }

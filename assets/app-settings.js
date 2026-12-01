@@ -30,6 +30,7 @@
     ['appearance', 'Appearance'],
     ['writing', 'Writing'],
     ['assistant', 'Assistant'],
+    ['planner', 'Planner'],
     ['calendar', 'Calendar'],
     ['data', 'Files and data'],
     ['about', 'About'],
@@ -95,9 +96,12 @@
 
   function assistantHTML() {
     const cfg = UI.aiConfig();
-    const status = !cfg.proxy && !cfg.key ? 'No key yet.'
-      : cfg.proxy && !cfg.key ? 'Using the built-in assistant.'
-      : UI.aiBuiltinKey() && cfg.key === UI.aiBuiltinKey() ? 'Using the built-in key.' : 'Using your own key.';
+    const providers = UI.providers();
+    const own = cfg.provider !== 'builtin';
+    const status = !own ? 'Built-in assistant' : (cfg.key ? 'Your key' : 'No key yet');
+    const options = Object.entries(providers)
+      .map(([id, info]) => `<option value="${id}"${id === cfg.provider ? ' selected' : ''}>${UI.esc(info.label)}</option>`)
+      .join('');
     return section('assistant', 'Assistant', '',
       row({
         keys: 'ai access read write assistant permissions',
@@ -106,27 +110,50 @@
         control: seg('access', cfg.access, [['off', 'Off'], ['read', 'Read'], ['write', 'Read and write']]),
       }) +
       row({
-        keys: 'ai model assistant gemini',
-        label: 'Model',
-        desc: '',
-        control: `<input class="input" id="ai-model" value="${UI.esc(cfg.model)}" spellcheck="false" style="width:220px">
-          <button class="btn outline sm" id="ai-models" type="button">List</button>`,
+        keys: 'ai provider service assistant',
+        label: 'Provider',
+        desc: 'The built-in assistant needs no key. Pick a provider to run on your own account.',
+        control: `<select class="select" id="ai-provider" style="width:220px">${options}</select>`,
       }) +
       row({
         keys: 'ai key api assistant',
         label: 'API key',
-        desc: cfg.proxy
-          ? 'Not required. The built-in assistant supplies the key.'
-          : 'Google AI Studio key, stored in this browser.',
+        desc: own ? 'Stored in this browser, never sent anywhere else.' : 'Not needed while the built-in assistant is selected.',
         control: `<input class="input" id="ai-key" type="password" autocomplete="off" spellcheck="false"
-            placeholder="${cfg.proxy ? 'No key needed' : 'Paste your key'}"
-            value="${cfg.key ? '••••••••••••' : ''}" style="width:220px">`,
+            placeholder="${own ? 'Paste your key' : 'No key needed'}" ${own ? '' : 'disabled'}
+            value="${cfg.key && own ? '••••••••••••' : ''}" style="width:220px">`,
+      }) +
+      row({
+        keys: 'ai endpoint base url custom assistant',
+        label: 'Endpoint',
+        desc: cfg.provider === 'custom' ? 'Full base URL, for example https://example.com/v1.' : '',
+        control: `<input class="input" id="ai-base" spellcheck="false" style="width:220px"
+            placeholder="https://" value="${UI.esc(cfg.base || (cfg.providerInfo && cfg.providerInfo.base) || '')}"
+            ${cfg.provider === 'custom' ? '' : 'disabled'}>`,
+      }) +
+      row({
+        keys: 'ai model assistant',
+        label: 'Model',
+        desc: own ? '' : 'The model is fixed while the built-in assistant is in use.',
+        control: `<input class="input" id="ai-model" value="${UI.esc(cfg.model)}" spellcheck="false"
+            style="width:220px" ${own ? '' : 'disabled'}>`,
       }) +
       row({
         keys: 'ai status assistant',
         label: 'Status',
         desc: '',
         control: `<span class="chip" id="ai-status">${UI.esc(status)}</span>`,
+      }));
+  }
+
+  function plannerHTML() {
+    const p = prefs.all();
+    return section('planner', 'Planner', '',
+      row({
+        keys: 'planner done completed hide tasks',
+        label: 'Hide completed tasks',
+        desc: 'Completed tasks stay in the file and simply stop showing.',
+        control: sw('hideDone', 'Hide completed tasks', p.hideDone === 'on'),
       }));
   }
 
@@ -203,7 +230,7 @@
   }
 
   function render() {
-    body.innerHTML = [appearanceHTML(), writingHTML(), assistantHTML(), calendarHTML(), dataHTML(), aboutHTML()].join('');
+    body.innerHTML = [appearanceHTML(), writingHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML()].join('');
     toc.innerHTML = SECTIONS.map(([id, title]) => `<a href="#s-${id}" data-toc="${id}">${title}</a>`).join('');
     renderUsage();
     wireAssistant();
@@ -222,8 +249,29 @@
   function wireAssistant() {
     const keyInput = document.getElementById('ai-key');
     const modelInput = document.getElementById('ai-model');
+    const providerSelect = document.getElementById('ai-provider');
+    const baseInput = document.getElementById('ai-base');
     const status = document.getElementById('ai-status');
-    if (!keyInput) return;
+    if (!keyInput || !providerSelect) return;
+
+    const refresh = () => {
+      const cfg = UI.aiConfig();
+      const own = cfg.provider !== 'builtin';
+      keyInput.disabled = !own;
+      modelInput.disabled = !own;
+      baseInput.disabled = cfg.provider !== 'custom';
+      keyInput.placeholder = own ? 'Paste your key' : 'No key needed';
+      baseInput.value = cfg.provider === 'custom' ? cfg.base : (cfg.providerInfo.base || '');
+      modelInput.value = own ? cfg.model : 'Built-in model';
+      status.textContent = !own ? 'Built-in assistant' : (cfg.key ? 'Your key' : 'No key yet');
+    };
+
+    providerSelect.addEventListener('change', () => {
+      const provider = providerSelect.value;
+      const info = UI.providers()[provider] || {};
+      UI.saveAIConfig({ provider, model: info.model || '', base: info.base || '', key: provider === 'builtin' ? '' : UI.aiConfig().key });
+      refresh();
+    });
 
     keyInput.addEventListener('focus', () => { if (keyInput.value.startsWith('••')) keyInput.value = ''; });
     keyInput.addEventListener('change', () => {
@@ -231,38 +279,20 @@
       if (!value || value.startsWith('••')) return;
       UI.saveAIConfig({ key: value });
       keyInput.value = '••••••••••••';
-      status.textContent = 'Checking the key…';
-      fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
-        headers: { 'x-goog-api-key': value },
-      }).then(r => { status.textContent = r.ok ? 'Key works.' : `Key rejected (${r.status}).`; })
-        .catch(() => { status.textContent = 'Could not reach Google.'; });
+      status.textContent = 'Key saved';
+      UI.toast('Key saved');
+    });
+
+    baseInput.addEventListener('change', () => {
+      UI.saveAIConfig({ base: baseInput.value.trim() });
+      UI.toast('Endpoint saved');
     });
 
     modelInput.addEventListener('change', () => {
-      const model = modelInput.value.trim() || 'gemini-3.5-flash-lite';
+      const model = modelInput.value.trim();
+      if (!model) return;
       UI.saveAIConfig({ model });
-      modelInput.value = model;
       UI.toast('Model set to ' + model);
-    });
-
-    document.getElementById('ai-models').addEventListener('click', async () => {
-      const key = UI.aiConfig().key;
-      if (!key) { status.textContent = 'Add a key first.'; return; }
-      status.textContent = 'Loading models…';
-      try {
-        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
-          headers: { 'x-goog-api-key': key },
-        });
-        if (!res.ok) throw new Error(res.status);
-        const data = await res.json();
-        const names = (data.models || [])
-          .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-          .map(m => m.name.split('/').pop())
-          .filter(n => n.startsWith('gemini'));
-        status.textContent = names.length ? names.slice(0, 6).join(', ') : 'No text models found.';
-      } catch (err) {
-        status.textContent = 'Could not list models (' + err.message + ').';
-      }
     });
   }
 

@@ -122,7 +122,7 @@ const HELP = {
 
 <h2>Assistant</h2>
 <p><strong>File access</strong> is the important one. <strong>Off</strong> means the assistant can only talk. <strong>Read</strong> lets it list and read your files. <strong>Read and write</strong> lets it create, change, rename and delete them.</p>
-<p><strong>Model</strong> is the Gemini model it asks for. <strong>API key</strong> is only needed if the built-in assistant stops working; the key stays in this browser and is never put in a file or a URL.</p>
+<p><strong>Provider</strong> picks who answers: the built-in assistant needs no key, and the other entries run on your own account. <strong>Model</strong> and <strong>Endpoint</strong> stay fixed unless you choose a provider of your own.</p>
 
 <h2>Calendar</h2>
 <p><strong>Week starts on</strong> moves the first column of the month grid between Monday and Sunday. Nothing else depends on it.</p>
@@ -465,7 +465,7 @@ const HELP = {
 </ul>
 
 <h2>The one exception: the assistant</h2>
-<p>When you send a message, the text of that message and whatever files it reads are sent to Google's Gemini API to produce an answer. That is how any assistant works. If you set file access to <strong>Off</strong>, it never sees a file. Nothing else in the suite talks to the network.</p>
+<p>When you send a message, the text of that message and whatever files it reads are sent to the provider selected in Settings to produce an answer. That is how any assistant works. If you set file access to <strong>Off</strong>, it never sees a file. Nothing else in the suite talks to the network.</p>
 
 <h2>On a shared computer</h2>
 <p>Anyone who opens this browser profile can read your files. Use a private window, and export before you close it.</p>

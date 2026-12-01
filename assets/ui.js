@@ -1,64 +1,18 @@
 /* Shared shell: navigation, theme, settings, dialogs, toasts. */
 const UI = (() => {
   const VERSION = '1.5';
-  const ICONS = {
-    home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/>',
-    word: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/>',
-    planner: '<path d="M4 5h16v16H4z"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M9 14h2M13 14h2M9 17h2"/>',
-    calendar: '<path d="M4 6h16v15H4z"/><path d="M8 3v5M16 3v5M4 11h16"/><circle cx="9" cy="15" r="1"/>',
-    timeline: '<path d="M3 12h18"/><circle cx="7" cy="12" r="2"/><circle cx="13" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>',
-    paint: '<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.9 1.8-2 0-1.6-1.3-2-1.3-3.2 0-.9.8-1.6 1.9-1.6H17a4 4 0 0 0 4-4c0-4-4-7.2-9-7.2z"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10" r="1"/>',
-    ai: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><rect x="6" y="6" width="12" height="12" rx="4"/><circle cx="10" cy="11" r="1"/><circle cx="14" cy="11" r="1"/>',
-    files: '<path d="M3 7h6l2 2h10v11H3z"/><path d="M3 7V4h6l2 3"/>',
-    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 3.6 2.4c-.7.4-1.1 1-1.1 1.9"/><circle cx="12" cy="17" r=".6"/>',
-    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-    folder: '<path d="M3 7h6l2 2h10v11H3z"/>',
-    folderPlus: '<path d="M3 7h6l2 2h10v11H3z"/><path d="M12 12v5M9.5 14.5h5"/>',
-    file: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>',
-    filePlus: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M12 11v6M9 14h6"/>',
-    download: '<path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/>',
-    upload: '<path d="M12 20V9m0 0 4 4m-4-4-4 4"/><path d="M5 5h14"/>',
-    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h7V3"/><path d="M8 14h8v7H8z"/>',
-    reset: '<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>',
-    open: '<path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v6H4V6h6"/>',
-    back: '<path d="M15 5l-7 7 7 7"/>',
-    left: '<path d="M14 6l-6 6 6 6"/>',
-    right: '<path d="M10 6l6 6-6 6"/>',
-    edit: '<path d="M4 20h4l11-11-4-4L4 16z"/><path d="M13.5 5.5 18.5 10.5"/>',
-    undo: '<path d="M9 7H5V3"/><path d="M5 7a8 8 0 1 1-1 8"/>',
-    brush: '<path d="M4 20s3-1 5-3 3-6 3-6l4 4s-4 1-6 3-3 5-3 5z"/><path d="M14 8l6-4-4 6"/>',
-    eraser: '<path d="M8 20h12"/><path d="M15.5 4.5l4 4a1.6 1.6 0 0 1 0 2.3L12 18.3H7.5l-3.2-3.2a1.6 1.6 0 0 1 0-2.3l9-8.3a1.6 1.6 0 0 1 2.2 0z"/><path d="M8.5 10.5 15 17"/>',
-    line: '<path d="M4 20 20 4"/>',
-    circle: '<circle cx="12" cy="12" r="8"/>',
-    fill: '<path d="M11 3.5 4.8 9.7a1.7 1.7 0 0 0 0 2.4l4.4 4.4a1.7 1.7 0 0 0 2.4 0l6.2-6.2z"/><path d="M4 13.5h15"/><path d="M20.5 16.5c0 1-.7 1.7-1.7 1.7s-1.7-.8-1.7-1.7 1.7-2.8 1.7-2.8 1.7 1.9 1.7 2.8z"/>',
-    image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 3 3 3-3 5 5"/>',
-    search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/>',
-    send: '<path d="M4 12l16-7-7 16-2.5-6.5z"/>',
-    chat: '<path d="M4 5h16v11H9l-5 4z"/>',
-    sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
-    key: '<circle cx="8" cy="12" r="4"/><path d="M12 12h9M17 12v3M20 12v2"/>',
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/>',
-    moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
-    monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
-    check: '<path d="M5 12.5 10 17.5 19 7"/>',
-    close: '<path d="M6 6l12 12M18 6 6 18"/>',
-    more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
-    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
-    eyeOff: '<path d="M4 4l16 16"/><path d="M9.9 5.9A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.3 4"/><path d="M6.1 7.6A17.5 17.5 0 0 0 2.5 12S6 18.5 12 18.5a9.4 9.4 0 0 0 3.7-.8"/><path d="M9.9 10a3 3 0 0 0 4.2 4.2"/>',
-    square: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
-    text: '<path d="M5 6h14"/><path d="M12 6v12"/><path d="M9 18h6"/>',
-    picker: '<path d="M15.5 3.5a2.1 2.1 0 0 1 3 0l2 2a2.1 2.1 0 0 1 0 3l-1.5 1.5-5-5z"/><path d="M14 5 5 14v5h5l9-9"/>',
-    redo: '<path d="M15 7h4V3"/><path d="M19 7a8 8 0 1 0 1 8"/>',
-    external: '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v6H4V6h6"/>',
-    doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>',
-    shield: '<path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6z"/>',
-  };
+  /* Google's Material Symbols, filled, on their 960 grid. The one glyph the
+   * set does not have - the assistant's sparkle - is drawn here on a 24 grid. */
+  const SPARKLE = '<path d="M12 2.4l1.95 5.65L19.6 10l-5.65 1.95L12 17.6l-1.95-5.65L4.4 10l5.65-1.95z"/>';
 
   function icon(name, size) {
-    const body = ICONS[name] || ICONS.file;
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"${size ? ` width="${size}" height="${size}"` : ''} aria-hidden="true">${body}</svg>`;
+    const dim = size ? ` width="${size}" height="${size}"` : '';
+    if (name === 'ai' || name === 'sparkle') {
+      return `<svg viewBox="0 0 24 24" fill="currentColor"${dim} aria-hidden="true">${SPARKLE}</svg>`;
+    }
+    const map = typeof MATERIAL_ICONS === 'undefined' ? {} : MATERIAL_ICONS;
+    const d = map[name] || map.file;
+    return `<svg viewBox="0 -960 960 960" fill="currentColor"${dim} aria-hidden="true"><path d="${d}"/></svg>`;
   }
 
   /* theme ---------------------------------------------------------------- */
@@ -93,6 +47,7 @@ const UI = (() => {
     spellcheck: 'on',        // on | off
     weekStart: 'mon',        // mon | sun
     confirmDelete: 'on',     // on | off
+    hideDone: 'off',         // on | off - planner hides completed tasks
   };
   function prefsAll() {
     let saved = {};
@@ -137,18 +92,37 @@ const UI = (() => {
   /* Optional shipped key, so the assistant works on first visit. Leave it empty
    * for a key in Settings: Google disables any key it finds in a public repo. */
   const AI_BUILTIN_KEY = '';
-  /* Web app URL from proxy/gemini-proxy.gs. When set, the assistant talks to it
-   * instead of Google and visitors need no key at all. */
+  /* Web app URL from proxy/gemini-proxy.gs. When set, the built-in assistant
+   * talks to it and visitors need no key at all. */
   const AI_PROXY = 'https://script.google.com/macros/s/AKfycby20OlnKhkATpsnsPZu-p_74VtbquZUrG1f0Z8RtaizA0_-hwBCD-clMkbXuxC3OG5BTA/exec';
-  const AI_DEFAULTS = { key: '', model: 'gemini-3.5-flash-lite', access: 'write' };
+  /* One endpoint shape per provider. Anything OpenAI-compatible shares the
+   * 'openai' shape; only Google and Anthropic need their own request body. */
+  const AI_PROVIDERS = {
+    builtin: { label: 'Yoph AI', model: 'gemini-3.5-flash-lite', shape: 'builtin', needsKey: false },
+    google: { label: 'Google', model: 'gemini-3.5-flash-lite', shape: 'google', needsKey: true },
+    openai: { label: 'OpenAI', model: 'gpt-4.1-mini', shape: 'openai', base: 'https://api.openai.com/v1', needsKey: true },
+    anthropic: { label: 'Anthropic', model: 'claude-sonnet-4-5', shape: 'anthropic', base: 'https://api.anthropic.com/v1', needsKey: true },
+    openrouter: { label: 'OpenRouter', model: 'openai/gpt-4.1-mini', shape: 'openai', base: 'https://openrouter.ai/api/v1', needsKey: true },
+    groq: { label: 'Groq', model: 'llama-3.3-70b-versatile', shape: 'openai', base: 'https://api.groq.com/openai/v1', needsKey: true },
+    mistral: { label: 'Mistral', model: 'mistral-large-latest', shape: 'openai', base: 'https://api.mistral.ai/v1', needsKey: true },
+    deepseek: { label: 'DeepSeek', model: 'deepseek-chat', shape: 'openai', base: 'https://api.deepseek.com/v1', needsKey: true },
+    xai: { label: 'xAI', model: 'grok-4', shape: 'openai', base: 'https://api.x.ai/v1', needsKey: true },
+    together: { label: 'Together', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', shape: 'openai', base: 'https://api.together.xyz/v1', needsKey: true },
+    custom: { label: 'Custom endpoint', model: '', shape: 'openai', base: '', needsKey: true },
+  };
+  const AI_DEFAULTS = { key: '', model: '', access: 'write', provider: 'builtin', base: '' };
   function aiConfig() {
     let cfg;
     try { cfg = Object.assign({}, AI_DEFAULTS, JSON.parse(localStorage.getItem(AI_KEY) || '{}')); }
     catch (_) { cfg = Object.assign({}, AI_DEFAULTS); }
     if (!['off', 'read', 'write'].includes(cfg.access)) cfg.access = AI_DEFAULTS.access;
+    if (!cfg.provider) cfg.provider = AI_DEFAULTS.provider;
     if (!cfg.key) cfg.key = AI_BUILTIN_KEY;
-    if (!cfg.model) cfg.model = AI_DEFAULTS.model;
+    if (!cfg.model) cfg.model = (typeof AI_PROVIDERS !== 'undefined' && AI_PROVIDERS[cfg.provider]
+      ? AI_PROVIDERS[cfg.provider].model : '');
     cfg.proxy = AI_PROXY;
+    cfg.providerInfo = AI_PROVIDERS[cfg.provider] || AI_PROVIDERS.builtin;
+    if (!cfg.model) cfg.model = cfg.providerInfo.model;
     return cfg;
   }
   function saveAIConfig(patch) {
@@ -159,37 +133,45 @@ const UI = (() => {
   }
 
   /* navigation ----------------------------------------------------------- */
+  /* core: shown in the phone rail. The rest stay in the rail on desktop and
+   * get a button on the Home screen on phones, so ten icons never crowd a
+   * 360px strip. */
   const NAV = [
-    ['index.html', 'Home', 'home'],
-    ['word.html', 'Word', 'word'],
-    ['planner.html', 'Planner', 'planner'],
-    ['calendar.html', 'Calendar', 'calendar'],
-    ['timeline.html', 'Timeline', 'timeline'],
-    ['paint.html', 'Paint', 'paint'],
-    ['ai.html', 'Yoph AI', 'ai'],
+    ['index.html', 'Home', 'home', true],
+    ['word.html', 'Word', 'word', true],
+    ['planner.html', 'Planner', 'planner', true],
+    ['calendar.html', 'Calendar', 'calendar', true],
+    ['timeline.html', 'Timeline', 'timeline', false],
+    ['paint.html', 'Paint', 'paint', true],
+    ['ai.html', 'Yoph AI', 'ai', true],
   ];
   const NAV_BOTTOM = [
-    ['files.html', 'Files', 'files'],
-    ['help.html', 'Help', 'help'],
+    ['files.html', 'Files', 'files', false],
+    ['help.html', 'Help', 'help', false],
+    ['settings.html', 'Settings', 'settings', false],
   ];
-  const ALIAS = { 'word-editor.html': 'word', 'paint-canvas.html': 'paint' };
+  const ALIAS = { 'index.html': 'home', 'word-editor.html': 'word', 'paint-canvas.html': 'paint' };
 
   function currentFile() {
     const name = location.pathname.split('/').pop();
     return name || 'index.html';
   }
+  function activeKey(file) {
+    if (ALIAS[file]) return ALIAS[file];
+    if (/^help/.test(file)) return 'help';
+    return file.replace('.html', '');
+  }
 
-  function railHTML(active) {
-    const item = ([href, label, ic]) => {
-      const on = ic === active ? ' on' : '';
-      return `<a class="nav-item${on}" href="${href}">${icon(ic)}<span>${label}</span></a>`;
+  function railHTML(here) {
+    const item = ([href, label, ic, core]) => {
+      const on = ic === here ? ' on' : '';
+      return `<a class="nav-item${on}${core ? '' : ' nav-rest'}" href="${href}" title="${label}">${icon(ic)}<span>${label}</span></a>`;
     };
-    return `<div class="brand"><div class="name">Yoph Suite</div></div>
+    return `<a class="brand" href="index.html"><img src="Profile-Hero.png" alt="" width="26" height="26"><span class="name">Yoph Suite</span></a>
       ${NAV.map(item).join('')}
       <div class="spacer"></div>
       <div class="sep"></div>
-      ${NAV_BOTTOM.map(item).join('')}
-      <a class="nav-item${active === 'settings' ? ' on' : ''}" href="settings.html">${icon('settings')}<span>Settings</span></a>`;
+      ${NAV_BOTTOM.map(item).join('')}`;
   }
 
   /* feedback ------------------------------------------------------------- */
@@ -378,14 +360,10 @@ const UI = (() => {
   }
 
   async function boot({ active } = {}) {
-    const here = active || ALIAS[currentFile()] || currentFile().replace('.html', '');
+    const here = active || activeKey(currentFile());
     const rail = document.querySelector('.rail');
     if (rail) {
       rail.innerHTML = railHTML(here);
-      /* Pages that stick something below the rail on a phone need its height. */
-      const measure = () => document.documentElement.style.setProperty('--rail-h', rail.offsetHeight + 'px');
-      measure();
-      window.addEventListener('resize', measure);
     }
     document.addEventListener('keydown', onShortcut);
     if (typeof VFS !== 'undefined') {
@@ -423,5 +401,7 @@ const UI = (() => {
     version: VERSION,
     icon, boot, toast, dialog, prompt, choose, confirm, openSettings, prefs,
     theme, aiConfig, aiBuiltinKey: () => AI_BUILTIN_KEY, saveAIConfig, fmtBytes, fmtDate, esc, currentFile,
+    providers: () => AI_PROVIDERS, activeKey,
+    nav: () => NAV.concat(NAV_BOTTOM).map(([href, label, ic, core]) => ({ href, label, ic, core })),
   };
 })();

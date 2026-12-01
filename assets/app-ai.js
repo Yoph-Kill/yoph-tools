@@ -41,7 +41,7 @@
     if (AI.needsKey()) {
       parts.push(`<div class="card" style="max-width:520px">
         <h2 style="font-size:15px">Connect Yoph AI</h2>
-        <p class="muted small" style="margin:8px 0 14px">Yoph AI runs on Gemini. Add an API key to continue.</p>
+        <p class="muted small" style="margin:8px 0 14px">Pick a provider and add your key in Settings.</p>
         <div class="row" style="gap:8px">
           <input class="input" id="key-inline" type="password" placeholder="Paste your API key" autocomplete="off">
           <button class="btn primary" id="key-save">Connect</button>
@@ -105,7 +105,9 @@
         if (!ok) return;
         AI.remove(id);
         if (chat && chat.id === id) {
-          chat = AI.list()[0] ? AI.load(AI.list()[0].id) : AI.create();
+          const wanted = new URLSearchParams(location.search).get('chat');
+          const found = wanted ? AI.load(wanted) : null;
+          chat = found || (AI.list()[0] ? AI.load(AI.list()[0].id) : AI.create());
         }
         renderChats();
         renderThread();
