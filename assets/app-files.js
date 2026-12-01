@@ -57,6 +57,8 @@
     });
   }
 
+  const lockedOf = entry => entry.dir && SYSTEM_DIRS.includes(entry.path);
+
   function renderTable() {
     const list = rows();
     if (!list.length) {
@@ -64,7 +66,7 @@
       return;
     }
     table.innerHTML = `<div class="file-head">Name</div>` + list.map(entry => `
-      <div class="file-row${selected === entry.path ? ' on' : ''}" data-path="${UI.esc(entry.path)}" data-dir="${entry.dir ? 1 : 0}" draggable="true">
+      <div class="file-row${selected === entry.path ? ' on' : ''}${lockedOf(entry) ? ' locked' : ''}" data-path="${UI.esc(entry.path)}" data-dir="${entry.dir ? 1 : 0}" draggable="${lockedOf(entry) ? 'false' : 'true'}">
         <div class="nm">${UI.icon(entry.dir ? 'folder' : iconFor(entry.name))}<span>${UI.esc(entry.name)}</span>
           ${query && !entry.dir ? `<span class="badge">${UI.esc(entry.path.slice(0, entry.path.lastIndexOf('/')) || '/')}</span>` : ''}</div>
         <div class="sz">${entry.dir ? '—' : UI.fmtBytes(entry.size)}</div>
@@ -227,6 +229,7 @@
 
   /* actions -------------------------------------------------------------- */
   async function rename(path) {
+    if (SYSTEM_DIRS.includes(path)) return UI.toast('System folders keep their names.');
     const name = base(path);
     const next = await UI.prompt({ title: 'Rename', label: 'Name', value: name, confirm: 'Rename' });
     if (!next || next === name) return;
@@ -251,6 +254,7 @@
 
   async function move(from, toDir) {
     if (from === toDir) return;
+    if (SYSTEM_DIRS.includes(from)) return UI.toast('System folders stay where they are.');
     if (toDir === from || toDir.startsWith(from + '/')) return UI.toast('A folder cannot move inside itself.');
     const target = join(toDir, base(from));
     if (target === from) return;

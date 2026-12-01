@@ -422,9 +422,17 @@
     }
   });
 
+  /* The title bar sticks, so the section list has to start below it. */
+  function measureHead() {
+    const head = document.querySelector('.page-head.sticky-head');
+    if (head) document.documentElement.style.setProperty('--head-h', head.offsetHeight + 'px');
+  }
+
   UI.boot().then(() => {
     render();
+    measureHead();
     highlightToc();
+    window.addEventListener('resize', measureHead);
     window.addEventListener('scroll', highlightToc, { passive: true });
   });
 })();
