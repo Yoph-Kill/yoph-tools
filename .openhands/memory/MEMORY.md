@@ -78,3 +78,16 @@
   the sandbox GITHUB_TOKEN is fine-grained without contents:write.
 
 - Push credentials: `GITHUB_TOKEN` in this environment is read-only (GitHub App token; git push and write APIs return 403 "Resource not accessible by integration"). Ask the user to grant contents:write before promising a push. Cloud backend cold start can exceed the 8 s boot caps, so guard every store against saving a blank state before `Cloud.synced`.
+
+## Backend deployment (2026-12-01)
+- Live client endpoint: `AKfycbz4-GlluxUbfuiVnppIp7VyzAx4XLn-ONdEIj-GbGlzHr3MEsaXIj8wiwfsxwZij-dy`
+  in `assets/cloud.js` (`ENDPOINT`); asset version now `?v=61`.
+- That deployment serves path-keyed dedupe (one row per path) and id-less upsert. It does NOT yet
+  include the newest-row fix committed in `server/yoph-cloud.gs` — deploying it means pasting the
+  file into the script editor and deploying **New version** of the existing deployment.
+- Sheets backend is slow: ~11–13 s per call when cold, so a page boot takes 20–60 s. Always wait a
+  minute before judging a UI state; a 0-event calendar right after load is usually not loaded yet.
+- `auth.login` rate-limits: too many logins returns 429 "Wait 15 minutes". Reuse a minted session
+  token instead of logging in for every probe.
+- Files rows can keep a `parentId` pointing at a deleted folder. The browser must trust the row's
+  `path` column; walking parentId lands on a different path and the store then invents a blank file.
