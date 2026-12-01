@@ -10,9 +10,7 @@
 const PLAN = (() => {
   const PATH = '/data/planner.json';
   const START_LISTS = [
-    { id: 'today', name: 'Today' },
-    { id: 'doing', name: 'Doing' },
-    { id: 'done', name: 'Done' },
+    { id: 'tasks', name: 'Tasks' },
   ];
   const PRIORITIES = ['low', 'normal', 'high'];
 

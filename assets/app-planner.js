@@ -68,7 +68,8 @@
   }
 
   function column(list) {
-    const tasks = PLAN.tasks(list.id)
+    const hideDone = UI.prefs.get('hideDone') === 'on';
+    const tasks = PLAN.tasks(list.id).filter(t => !hideDone || !t.done)
       .slice()
       .sort((a, b) => Number(a.done) - Number(b.done) || a.created - b.created);
     const open = tasks.filter(t => !t.done).length;

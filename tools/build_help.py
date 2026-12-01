@@ -35,6 +35,7 @@ HEAD = """<!doctype html>
 </div>
 
 <script src="assets/vfs.js?v={version}"></script>
+<script src="assets/icons.js?v={version}"></script>
 <script src="assets/ui.js?v={version}"></script>
 <script src="assets/help-data.js?v={version}"></script>
 <script src="assets/help.js?v={version}"></script>

@@ -58,3 +58,13 @@
 - Local preview server must bind the container IP (`10.8.22.212:12001`). `0.0.0.0` gives
   EADDRINUSE (runtime proxy owns it) and `127.0.0.1` is a 502 from the public host. Serve with
   `Cache-Control: no-store` while iterating, or old `?v=` assets keep masking fixes.
+
+## UI shell (2026-11-30, branch ui-material-refresh)
+- Icons: Material Symbols via `tools/build_icons.py` -> `assets/icons.js`, loaded before ui.js on
+  every page (help template included in `tools/build_help.py`).
+- Sticky: never `height: 100%` on body; phone rail height is CSS `--rail-h: 57px`, never measured
+  in JS. Text size scales with `--zoom` on body; `.rail` divides 100dvh by it.
+- AI chat is one fixed-height frame; composer is static at the foot, thread scrolls inside.
+- Paint docs are v2 with `layers`; fill stores a raster stroke on the active layer only.
+- Providers: `AI_PROVIDERS` in ui.js, shapes builtin/google/openai/anthropic; `callModel` returns a
+  Gemini-shaped reply for all of them.

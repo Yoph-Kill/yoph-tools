@@ -1,10 +1,24 @@
-/* Stroke renderer shared by the canvas and the drawing thumbnails. */
+/* Stroke renderer shared by the canvas, the thumbnails and the file preview. */
 const PaintRender = (() => {
+  const images = new Map();
+
   function hexToRgb(hex) {
     let v = String(hex || '#000').replace('#', '');
     if (v.length === 3) v = v.split('').map(c => c + c).join('');
     if (v.length !== 6) v = '000000';
     return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
+  }
+
+  /* A filled layer is stored as one raster stroke; keep the bitmap around so a
+   * replay does not wait for a decode on every frame. */
+  function image(url, done) {
+    let hit = images.get(url);
+    if (hit) { if (hit.complete && done) done(hit); return hit; }
+    hit = new Image();
+    hit.onload = () => { if (done) done(hit); };
+    hit.src = url;
+    images.set(url, hit);
+    return hit;
   }
 
   /* Scanline flood fill: a stack of row spans instead of every pixel. */
@@ -60,7 +74,7 @@ const PaintRender = (() => {
     return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay), ax, ay, bx, by };
   }
 
-  function stroke(ctx, canvas, s, scale) {
+  function stroke(ctx, canvas, s, scale, onRaster) {
     const k = scale || 1;
     ctx.save();
     ctx.strokeStyle = s.color;
@@ -99,20 +113,32 @@ const PaintRender = (() => {
       if (s.filled) ctx.fill();
       else ctx.stroke();
     } else if (s.tool === 'circle') {
-      /* older drawings stored a centre and a point on the circle */
       const r = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) * k;
       ctx.beginPath();
       ctx.arc(s.a[0] * k, s.a[1] * k, r, 0, Math.PI * 2);
       ctx.stroke();
     } else if (s.tool === 'text') {
       const size = Math.max(12, (s.size || 6) * 4) * k;
-      ctx.font = '600 ' + size + 'px Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.font = '600 ' + size + 'px Inter, Roboto, system-ui, -apple-system, "Segoe UI", sans-serif';
       ctx.textBaseline = 'middle';
       ctx.fillText(s.text || '', s.x * k, s.y * k);
-    } else if (s.tool === 'fill' && k === 1) {
-      floodFill(ctx, canvas, s.x, s.y, s.color);
+    } else if (s.tool === 'raster' && s.data) {
+      const img = image(s.data, onRaster);
+      if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      else if (onRaster) onRaster();
     }
     ctx.restore();
+  }
+
+  /* One layer on its own transparent canvas, so an eraser only clears the
+   * layer it belongs to. */
+  function layerCanvas(layer, width, height) {
+    const off = document.createElement('canvas');
+    off.width = width;
+    off.height = height;
+    const octx = off.getContext('2d', { willReadFrequently: true });
+    (layer.strokes || []).forEach(s => stroke(octx, off, s, 1));
+    return off;
   }
 
   function draw(canvas, strokes, scale) {
@@ -120,7 +146,25 @@ const PaintRender = (() => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    (strokes || []).forEach(s => stroke(ctx, canvas, s, scale));
+    (strokes || []).forEach(s => stroke(ctx, canvas, s, scale || 1));
+    return canvas;
+  }
+
+  /* Draws a whole document: every visible layer, bottom first. */
+  function drawDoc(canvas, doc, onRaster) {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const layers = doc.layers && doc.layers.length
+      ? doc.layers
+      : [{ id: 'base', visible: true, strokes: doc.strokes || [] }];
+    for (const layer of layers) {
+      if (layer.visible === false) continue;
+      const off = layerCanvas(layer, canvas.width, canvas.height);
+      if (onRaster) (layer.strokes || []).forEach(s => { if (s.tool === 'raster') image(s.data, onRaster); });
+      ctx.drawImage(off, 0, 0);
+    }
     return canvas;
   }
 
@@ -133,21 +177,25 @@ const PaintRender = (() => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    /* A flood fill has to run at document scale, so drawings that use one are
-     * rendered at full size and then scaled down. */
-    if ((doc.strokes || []).some(s => s.tool === 'fill')) {
-      const off = document.createElement('canvas');
-      off.width = w;
-      off.height = h;
-      draw(off, doc.strokes, 1);
-      ctx.drawImage(off, 0, 0, w * k, h * k);
-      return canvas;
-    }
-
-    ctx.setTransform(k, 0, 0, k, 0, 0);
-    (doc.strokes || []).forEach(s => stroke(ctx, canvas, s, 1));
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    drawDoc(off, doc);
+    ctx.drawImage(off, 0, 0, Math.round(w * k), Math.round(h * k));
     return canvas;
   }
 
-  return { draw, thumbnail, stroke, floodFill, hexToRgb };
+  /* Resizing a drawing scales every point so nothing is lost off the edge. */
+  function scaleStroke(s, sx, sy) {
+    const out = Object.assign({}, s);
+    if (s.points) out.points = s.points.map(([x, y]) => [x * sx, y * sy]);
+    if (s.a) out.a = [s.a[0] * sx, s.a[1] * sy];
+    if (s.b) out.b = [s.b[0] * sx, s.b[1] * sy];
+    if (typeof s.x === 'number') out.x = s.x * sx;
+    if (typeof s.y === 'number') out.y = s.y * sy;
+    if (s.size) out.size = s.size * ((sx + sy) / 2);
+    return out;
+  }
+
+  return { draw, drawDoc, layerCanvas, thumbnail, stroke, floodFill, hexToRgb, scaleStroke, image };
 })();

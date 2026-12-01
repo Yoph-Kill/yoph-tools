@@ -1,8 +1,6 @@
-/* Yoph AI — Gemini with file tools, plus the chat store. */
+/* Yoph AI — provider-neutral chat with file tools, plus the chat store. */
 const AI = (() => {
   const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
-  const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-  const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.1-flash-lite'];
   const REQUEST_TIMEOUT_MS = 45000;
   const MAX_STEPS = 8;
   const READ_LIMIT = 24000;
@@ -36,6 +34,16 @@ How to work:
 - If a tool fails, say what failed and try one other approach. Do not loop.
 - Match the user's tone. Skip preamble, skip summaries of what you are about to do.
 - Reply in plain prose. Short lists are fine. No headings unless the user asks for a document.`;
+
+  /* The clock is read on every turn, so "today" is never stale in a long chat. */
+  function systemPrompt() {
+    const now = new Date();
+    const stamp = now.toLocaleString(undefined, {
+      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+      hour: 'numeric', minute: '2-digit',
+    });
+    return SYSTEM + `\n\nThe current date and time is ${stamp} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Use it whenever the user asks about today, this week or how long something is until a date.`;
+  }
 
   const TOOL_DECLS = {
     list_files: {
@@ -86,6 +94,15 @@ How to work:
           new_path: { type: 'string', description: 'New absolute path.' },
         },
         required: ['path', 'new_path'],
+      },
+    },
+    read_help: {
+      name: 'read_help',
+      description: 'Search the Yoph Suite help library and read the matching articles. Use it when the user asks how a feature works or what a setting does.',
+      parameters: {
+        type: 'object',
+        properties: { query: { type: 'string', description: 'Words to look for, for example "autosave" or "calendar colours".' } },
+        required: ['query'],
       },
     },
     delete_file: {
@@ -323,8 +340,36 @@ How to work:
     return loose.length === 1 ? loose[0] : null;
   }
 
+  function helpText(article) {
+    const text = String(article.body || '')
+      .replace(/<h2[^>]*>/g, '\n## ').replace(/<h3[^>]*>/g, '\n### ')
+      .replace(/<li[^>]*>/g, '\n- ').replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    return article.title + ' - ' + article.summary + '\n' + text;
+  }
+
+  function searchHelp(query) {
+    const terms = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return 'Give me a word to look for.';
+    const library = typeof HELP === 'undefined' ? null : HELP;
+    if (!library) return 'The help library is not loaded on this page.';
+    const scored = [];
+    for (const section of library.sections || []) {
+      for (const article of section.articles || []) {
+        const hay = (article.title + ' ' + article.summary + ' ' + article.body).toLowerCase();
+        const score = terms.reduce((n, t) => n + (hay.split(t).length - 1), 0);
+        if (score) scored.push({ article, score });
+      }
+    }
+    if (!scored.length) return 'No help article matches that.';
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 2).map(({ article }) => helpText(article)).join('\n\n---\n\n').slice(0, 6000);
+  }
+
   async function runTool(name, args) {
     switch (name) {
+      case 'read_help':
+        return searchHelp(args.query);
       case 'list_files':
         return describe(args.path || '/');
       case 'read_file': {
@@ -492,8 +537,17 @@ How to work:
   }
 
   /* request -------------------------------------------------------------- */
-  function modelChain(configured) {
-    const chain = [configured || DEFAULT_MODEL, ...FALLBACK_MODELS];
+  /* Providers --------------------------------------------------------------
+   * One loop, three request shapes. callModel() takes the neutral "contents"
+   * array the loop already builds and hands back the same shape, so send()
+   * never has to know who answered. */
+
+  const FALLBACK = ['gemini-3.8-flash', 'gemini-3.1-flash-lite'];
+
+  function modelChain(cfg) {
+    const first = cfg.model || cfg.providerInfo.model;
+    if (cfg.providerInfo.shape !== 'google' && cfg.providerInfo.shape !== 'builtin') return [first].filter(Boolean);
+    const chain = [first, ...FALLBACK];
     return chain.filter((m, i) => m && chain.indexOf(m) === i);
   }
 
@@ -502,11 +556,12 @@ How to work:
       /no longer available|not found|deprecated|high demand|overloaded|unavailable/i.test(message || '');
   }
 
-  async function callModel(contents) {
-    const cfg = config();
-    const decls = declarations(cfg.access);
+  const newId = () => 'call_' + Math.random().toString(36).slice(2, 9);
+
+  /* --- Google, through the built-in proxy or with the visitor's own key --- */
+  async function callGoogle(cfg, model, contents, decls) {
     const body = {
-      systemInstruction: { parts: [{ text: SYSTEM }] },
+      systemInstruction: { parts: [{ text: systemPrompt() }] },
       contents,
       generationConfig: { temperature: 0.7, maxOutputTokens: 4096 },
     };
@@ -514,56 +569,189 @@ How to work:
       body.tools = [{ functionDeclarations: decls }];
       body.toolConfig = { functionCallingConfig: { mode: 'AUTO' } };
     }
+    /* The proxy is a plain POST on purpose: text/plain needs no CORS
+     * preflight, which Apps Script cannot answer. */
+    const res = cfg.proxy && cfg.providerInfo.shape === 'builtin'
+      ? await fetch(cfg.proxy, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ model, body }),
+          signal: activeSignal,
+        })
+      : await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+          body: JSON.stringify(body),
+          signal: activeSignal,
+        });
+    const data = await res.json().catch(() => null);
+    if (data === null) throw new Error('The assistant did not answer properly. Try again.');
+    if (!res.ok || data.error) {
+      const status = (data.error && data.error.code) || res.status;
+      const message = (data.error && data.error.message) || `Request failed (${status})`;
+      const err = new Error(message);
+      err.status = status;
+      throw err;
+    }
+    return data;
+  }
 
+  /* --- OpenAI and everything that speaks its /chat/completions --- */
+  function toOpenAI(contents) {
+    const out = [];
+    for (const turn of contents) {
+      const texts = [];
+      const calls = [];
+      const results = [];
+      for (const part of turn.parts || []) {
+        if (typeof part.text === 'string') texts.push(part.text);
+        if (part.functionCall) {
+          calls.push({
+            id: part.functionCall.id || newId(),
+            type: 'function',
+            function: { name: part.functionCall.name, arguments: JSON.stringify(part.functionCall.args || {}) },
+          });
+        }
+        if (part.functionResponse) results.push(part.functionResponse);
+      }
+      if (results.length) {
+        for (const r of results) {
+          out.push({ role: 'tool', tool_call_id: r.id || 'call_unknown', content: JSON.stringify(r.response) });
+        }
+        continue;
+      }
+      if (calls.length) {
+        out.push({ role: 'assistant', content: texts.join('') || null, tool_calls: calls });
+        continue;
+      }
+      if (texts.length) out.push({ role: turn.role === 'model' ? 'assistant' : 'user', content: texts.join('') });
+    }
+    return out;
+  }
+
+  async function callOpenAI(cfg, model, contents, decls) {
+    const base = cfg.providerInfo.base || cfg.base;
+    if (!base) throw new Error('Add the endpoint address in Settings.');
+    const body = {
+      model,
+      messages: [{ role: 'system', content: systemPrompt() }, ...toOpenAI(contents)],
+      temperature: 0.7,
+      max_tokens: 4096,
+    };
+    if (decls.length) {
+      body.tools = decls.map(d => ({ type: 'function', function: { name: d.name, description: d.description, parameters: d.parameters } }));
+    }
+    const res = await fetch(base.replace(/\/$/, '') + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.key },
+      body: JSON.stringify(body),
+      signal: activeSignal,
+    });
+    const data = await res.json().catch(() => null);
+    if (data === null) throw new Error('The assistant did not answer properly. Try again.');
+    if (!res.ok || data.error) {
+      const message = (data.error && data.error.message) || `Request failed (${res.status})`;
+      const err = new Error(message);
+      err.status = res.status;
+      throw err;
+    }
+    const message = ((data.choices || [])[0] || {}).message || {};
+    const parts = [];
+    if (message.content) parts.push({ text: String(message.content) });
+    for (const call of message.tool_calls || []) {
+      let args = {};
+      try { args = JSON.parse(call.function.arguments || '{}'); } catch (_) {}
+      parts.push({ functionCall: { id: call.id, name: call.function.name, args } });
+    }
+    return { candidates: [{ content: { parts }, finishReason: ((data.choices || [])[0] || {}).finish_reason }] };
+  }
+
+  /* --- Anthropic --- */
+  function toAnthropic(contents) {
+    const out = [];
+    for (const turn of contents) {
+      const blocks = [];
+      for (const part of turn.parts || []) {
+        if (typeof part.text === 'string') blocks.push({ type: 'text', text: part.text });
+        if (part.functionCall) blocks.push({ type: 'tool_use', id: part.functionCall.id || newId(), name: part.functionCall.name, input: part.functionCall.args || {} });
+        if (part.functionResponse) blocks.push({ type: 'tool_result', tool_use_id: part.functionResponse.id || 'call_unknown', content: JSON.stringify(part.functionResponse.response) });
+      }
+      if (blocks.length) out.push({ role: turn.role === 'model' ? 'assistant' : 'user', content: blocks });
+    }
+    return out;
+  }
+
+  async function callAnthropic(cfg, model, contents, decls) {
+    const base = cfg.providerInfo.base || 'https://api.anthropic.com/v1';
+    const body = {
+      model,
+      system: systemPrompt(),
+      messages: toAnthropic(contents),
+      max_tokens: 4096,
+      temperature: 0.7,
+    };
+    if (decls.length) body.tools = decls.map(d => ({ name: d.name, description: d.description, input_schema: d.parameters }));
+    const res = await fetch(base.replace(/\/$/, '') + '/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': cfg.key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify(body),
+      signal: activeSignal,
+    });
+    const data = await res.json().catch(() => null);
+    if (data === null) throw new Error('The assistant did not answer properly. Try again.');
+    if (!res.ok || data.error) {
+      const message = (data.error && data.error.message) || `Request failed (${res.status})`;
+      const err = new Error(message);
+      err.status = res.status;
+      throw err;
+    }
+    const parts = [];
+    for (const block of data.content || []) {
+      if (block.type === 'text') parts.push({ text: block.text });
+      if (block.type === 'tool_use') parts.push({ functionCall: { id: block.id, name: block.name, args: block.input || {} } });
+    }
+    return { candidates: [{ content: { parts }, finishReason: data.stop_reason }] };
+  }
+
+  async function callModel(contents) {
+    const cfg = config();
+    const decls = declarations(cfg.access);
+    const shape = cfg.providerInfo.shape;
     let lastError = null;
-    for (const model of modelChain(cfg.model)) {
+
+    for (const model of modelChain(cfg)) {
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), REQUEST_TIMEOUT_MS);
       try {
-        /* The proxy is a plain POST on purpose: text/plain needs no CORS
-         * preflight, which Apps Script cannot answer. */
-        const res = cfg.proxy
-          ? await fetch(cfg.proxy, {
-              method: 'POST',
-              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-              body: JSON.stringify({ model, body }),
-              signal: stop.signal,
-            })
-          : await fetch(`${ENDPOINT}/${model}:generateContent`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
-              body: JSON.stringify(body),
-              signal: stop.signal,
-            });
-        const data = await res.json().catch(() => null);
-        if (data === null) {
-          throw new Error(cfg.proxy
-            ? 'The assistant service did not answer properly. Try again, or add your own key in Settings.'
-            : `Request failed (${res.status}).`);
-        }
-        const error = data.error;
-        if (res.ok && !error) return data;
-        const status = (error && error.code) || res.status;
-        if (status === 401 || status === 403) {
-          throw new Error(cfg.key === UI.aiBuiltinKey()
-            ? 'The key built into this page is no longer valid. Add your own in Settings.'
-            : 'That key was rejected. Check it in Settings.');
-        }
-        const message = (error && error.message) || `Request failed (${status})`;
-        lastError = new Error(message);
-        if (!retryable(status, message)) break;
+        activeSignal = stop.signal;
+        if (shape === 'openai') return await callOpenAI(cfg, model, contents, decls);
+        if (shape === 'anthropic') return await callAnthropic(cfg, model, contents, decls);
+        return await callGoogle(cfg, model, contents, decls);
       } catch (err) {
+        const status = err.status || 0;
         lastError = new Error(err.name === 'AbortError' ? `${model} did not answer in time.` : err.message);
-        if (err.name !== 'AbortError') break;
+        if (status === 401 || status === 403) {
+          throw new Error('That key was rejected. Check it in Settings.');
+        }
+        if (!retryable(status, err.message)) break;
       } finally {
         clearTimeout(timer);
       }
     }
-    throw lastError;
+    throw lastError || new Error('The assistant did not answer.');
   }
 
+  /* Each provider call picks the timeout signal up from here, so the fetch
+   * plumbing stays in one place. */
+  let activeSignal = null;
+
   async function send({ contents, onEvent }) {
-    if (needsKey()) throw new Error('Add a Google AI Studio key in Settings first.');
+    if (needsKey()) throw new Error('Connect the assistant in Settings first.');
     const cfg = config();
     if (cfg.access === 'off') throw new Error('The assistant has no file access. Turn it on in Settings.');
 
@@ -619,6 +807,8 @@ How to work:
   }
 
   /* chats ---------------------------------------------------------------- */
+  /* A chat is a file named after the conversation, so the library reads like
+   * the rest of the suite and a chat can be moved or renamed from Files. */
   const DIR = '/chats';
 
   function slug(text) {
@@ -626,27 +816,51 @@ How to work:
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'chat';
   }
 
+  function chatPaths() {
+    return VFS.files().filter(path => /\.yophchat$/i.test(path) || (path.startsWith(DIR + '/') && /\.json$/i.test(path)));
+  }
+
+  function readChat(path) {
+    const chat = VFS.readJSON(path, null);
+    if (!chat || !Array.isArray(chat.messages) || !chat.messages.length) return null;
+    chat.path = path;
+    if (!chat.id) chat.id = path;
+    return chat;
+  }
+
   function list() {
     if (!VFS.ready) return [];
-    return VFS.children(DIR)
-      .filter(e => !e.dir && e.name.endsWith('.json'))
-      .map(e => {
-        const chat = VFS.readJSON(e.path, null);
-        return chat ? { id: chat.id || e.name.replace('.json', ''), title: chat.title || 'Untitled', updated: chat.updated || e.mtime, count: (chat.messages || []).length } : null;
-      })
-      .filter(chat => chat && chat.count > 0)
+    return chatPaths()
+      .map(readChat)
+      .filter(Boolean)
+      .map(chat => ({ id: chat.id, path: chat.path, title: chat.title || 'Chat', updated: chat.updated || 0, count: chat.messages.length }))
       .sort((a, b) => (b.updated || 0) - (a.updated || 0));
   }
 
+  function pathFor(chat, keep) {
+    const wanted = `${DIR}/${slug(chat.title)}.yophchat`;
+    if (wanted === keep) return wanted;
+    if (!VFS.stat(wanted)) return wanted;
+    const existing = VFS.readJSON(wanted, null);
+    if (existing && existing.id === chat.id) return wanted;
+    let n = 2;
+    while (VFS.stat(`${DIR}/${slug(chat.title)}-${n}.yophchat`)) n += 1;
+    return `${DIR}/${slug(chat.title)}-${n}.yophchat`;
+  }
+
   function create() {
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const id = 'chat-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const chat = { id, title: 'New chat', created: Date.now(), updated: Date.now(), messages: [], contents: [] };
     save(chat);
     return chat;
   }
 
   function load(id) {
-    return VFS.readJSON(`${DIR}/${id}.json`, null);
+    for (const path of chatPaths()) {
+      const chat = readChat(path);
+      if (chat && chat.id === id) return chat;
+    }
+    return null;
   }
 
   function save(chat) {
@@ -655,12 +869,22 @@ How to work:
       const first = chat.messages.find(m => m.role === 'user');
       if (first) chat.title = first.text.slice(0, 60);
     }
-    VFS.writeJSON(`${DIR}/${chat.id}.json`, chat);
+    const target = pathFor(chat, chat.path);
+    for (const path of chatPaths()) {
+      if (path === target) continue;
+      const other = VFS.readJSON(path, null);
+      if (other && other.id === chat.id) VFS.remove(path);
+    }
+    VFS.writeJSON(target, chat);
+    chat.path = target;
     return chat;
   }
 
   function remove(id) {
-    VFS.remove(`${DIR}/${id}.json`);
+    for (const path of chatPaths()) {
+      const chat = readChat(path);
+      if (chat && chat.id === id) VFS.remove(path);
+    }
   }
 
   return { ready, needsKey, config, send, list, create, load, save, remove, slug };

@@ -9,6 +9,12 @@
     ['ai.html', 'Yoph AI', 'ai', 'Assistant for your files.'],
   ];
 
+  const MORE = [
+    ['files.html', 'Files', 'files', 'Every file you own.'],
+    ['help.html', 'Help', 'help', 'How the suite works.'],
+    ['settings.html', 'Settings', 'settings', 'Appearance, assistant, data.'],
+  ];
+
   const KINDS = {
     '.yophdoc': ['word', 'Document'],
     '.md': ['word', 'Markdown'],
@@ -27,12 +33,15 @@
   }
 
   function render() {
-    document.getElementById('tools').innerHTML = TOOLS.map(([href, name, ic, desc]) => `
+    const card = ([href, name, ic, desc]) => `
       <a class="tool-card" href="${href}">
         <div class="ic">${UI.icon(ic)}</div>
         <div class="name">${name}</div>
         <div class="desc">${desc}</div>
-      </a>`).join('');
+      </a>`;
+    document.getElementById('tools').innerHTML = TOOLS.map(card).join('');
+    const more = document.getElementById('more-tools');
+    if (more) more.innerHTML = MORE.map(card).join('');
 
     const items = [];
     for (const dir of ['/documents', '/drawings']) {

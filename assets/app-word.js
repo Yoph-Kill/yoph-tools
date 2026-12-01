@@ -115,24 +115,33 @@
   }
 
   /* state ---------------------------------------------------------------- */
+  let savedAt = 0;
+
   function refreshStats() {
     const text = (paper.textContent || '').trim();
     const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
     statWords.textContent = words + (words === 1 ? ' word' : ' words');
     statChars.textContent = text.length + ' characters';
     statFile.textContent = path || '';
-    statSaved.textContent = dirty ? 'Unsaved changes' : 'Saved';
+    if (saving) { statSaved.textContent = 'Saving…'; statSaved.classList.add('saving'); }
+    else if (dirty) { statSaved.textContent = 'Unsaved changes'; statSaved.classList.add('saving'); }
+    else { statSaved.textContent = savedAt ? 'Saved ' + UI.fmtDate(savedAt) : 'Saved'; statSaved.classList.remove('saving'); }
   }
 
   function markDirty() { dirty = true; refreshStats(); }
 
-  async function save(silent) {
+  let saving = false;
+
+  async function save() {
     if (!path) return;
+    saving = true;
+    refreshStats();
     const body = ext() === '.md' ? htmlToMd(paper) : paper.innerHTML;
     await VFS.write(path, body);
     dirty = false;
+    saving = false;
+    savedAt = Date.now();
     refreshStats();
-    if (!silent) UI.toast('Saved');
   }
 
   async function rename(nextTitle) {
@@ -148,59 +157,11 @@
     refreshStats();
   }
 
-  function openPicker() {
-    const docs = VFS.children(DIR).filter(e => !e.dir && /\.(yophdoc|md)$/i.test(e.name));
-    const scrim = document.createElement('div');
-    scrim.className = 'scrim';
-    scrim.innerHTML = `<div class="sheet" style="width:min(520px,100%)">
-      <div class="row" style="justify-content:space-between">
-        <h2>Open document</h2>
-        <button class="btn icon" data-close>${UI.icon('close')}</button>
-      </div>
-      <div class="doc-list" style="margin-top:14px">
-        ${docs.length ? docs.map(d => `<button class="doc-row" data-path="${UI.esc(d.path)}" style="width:100%;text-align:left;cursor:pointer">
-          <div class="ic">${UI.icon('word')}</div>
-          <div class="grow"><div class="title truncate">${UI.esc(d.name.replace(/\.(yophdoc|md)$/i, ''))}</div>
-          <div class="meta">${UI.fmtDate(d.mtime)}</div></div>
-        </button>`).join('') : '<div class="empty">No documents yet.</div>'}
-      </div>
-    </div>`;
-    scrim.addEventListener('click', e => {
-      if (e.target === scrim || e.target.closest('[data-close]')) scrim.remove();
-      const row = e.target.closest('[data-path]');
-      if (row) {
-        scrim.remove();
-        location.href = 'word-editor.html?doc=' + encodeURIComponent(row.dataset.path);
-      }
-    });
-    document.body.appendChild(scrim);
-  }
-
-  function download(name, text, type) {
-    const blob = new Blob([text], { type: type || 'text/plain' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-
   /* commands ------------------------------------------------------------- */
   function wire() {
-    document.getElementById('save').innerHTML = UI.icon('save') + 'Save';
-    document.getElementById('open').innerHTML = UI.icon('folder');
-    document.getElementById('download').innerHTML = UI.icon('download');
-    document.getElementById('markdown').innerHTML = UI.icon('doc');
-    document.getElementById('print').innerHTML = UI.icon('external');
+    document.getElementById('print').innerHTML = UI.icon('print');
     document.querySelector('.page-head a.btn.icon').innerHTML = UI.icon('back');
-
-    document.getElementById('save').addEventListener('click', () => save());
-    document.getElementById('open').addEventListener('click', openPicker);
     document.getElementById('print').addEventListener('click', () => window.print());
-    document.getElementById('download').addEventListener('click', () =>
-      download(path.split('/').pop(), ext() === '.md' ? htmlToMd(paper) : paper.innerHTML));
-    document.getElementById('markdown').addEventListener('click', () =>
-      download(baseName() + '.md', htmlToMd(paper), 'text/markdown'));
 
     document.querySelectorAll('[data-cmd]').forEach(btn => {
       btn.addEventListener('mousedown', e => e.preventDefault());
@@ -245,7 +206,7 @@
       markDirty();
       if (UI.prefs.get('autosave') !== 'on') return;
       clearTimeout(autosave);
-      autosave = setTimeout(() => { if (dirty) save(true); }, 1200);
+      autosave = setTimeout(() => { if (dirty) save(); }, 900);
     });
     titleInput.addEventListener('change', () => rename(titleInput.value));
     titleInput.addEventListener('keydown', e => { if (e.key === 'Enter') titleInput.blur(); });
@@ -256,9 +217,10 @@
       if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); window.print(); }
     });
 
-    window.addEventListener('beforeunload', e => {
-      if (dirty) { e.preventDefault(); e.returnValue = ''; }
-    });
+    /* Autosave is the default, so leaving the page writes first and never
+     * asks the visitor to confirm a save they did not have to make. */
+    window.addEventListener('pagehide', () => { if (dirty) save(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) save(); });
   }
 
   /* start ---------------------------------------------------------------- */
@@ -285,6 +247,7 @@
     document.title = baseName() + ' — Yoph Suite';
     wire();
     dirty = false;
+    savedAt = Date.now();
     refreshStats();
     paper.focus();
   }

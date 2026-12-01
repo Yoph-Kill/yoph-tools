@@ -1,26 +1,38 @@
-/* File manager: browse, preview, create, rename, download, delete. */
+/* File manager: one search over the whole library, drag to move, drag in to
+ * import. Files are opened in the tool that owns them; /data stays private. */
 (() => {
   const table = document.getElementById('table');
   const crumbs = document.getElementById('crumbs');
   const preview = document.getElementById('preview');
-  const filterInput = document.getElementById('filter');
+  const searchInput = document.getElementById('search');
+
+  const HIDDEN = ['/data'];
+  const TEXT = /\.(txt|md|json|js|css|html|py|yophdoc|csv|log|yophchat)$/i;
+  const SYSTEM_DIRS = ['/', '/documents', '/drawings', '/chats'];
 
   let dir = '/';
   let selected = null;
-  let filter = '';
+  let query = '';
 
-  const TEXT = /\.(txt|md|json|js|css|html|py|yophdoc|csv|log)$/i;
+  const join = (dirPath, name) => (dirPath === '/' ? '/' + name : dirPath + '/' + name);
+  const base = path => path.slice(path.lastIndexOf('/') + 1);
+  const extOf = name => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i).toLowerCase() : ''; };
+  const hidden = path => HIDDEN.some(h => path === h || path.startsWith(h + '/'));
 
-  function join(dirPath, name) {
-    return dirPath === '/' ? '/' + name : dirPath + '/' + name;
+  function entries(path) {
+    return VFS.children(path).filter(e => !hidden(e.path));
+  }
+
+  function allFiles() {
+    return VFS.files().filter(p => !hidden(p)).map(p => ({ path: p, name: base(p), dir: false, size: (VFS.read(p) || '').length, mtime: VFS.stat(p) ? VFS.stat(p).mtime : 0 }));
   }
 
   function rows() {
-    const entries = VFS.children(dir);
-    const filtered = filter
-      ? entries.filter(e => e.name.toLowerCase().includes(filter.toLowerCase()))
-      : entries;
-    return filtered;
+    if (query) {
+      const needle = query.toLowerCase();
+      return allFiles().filter(f => f.name.toLowerCase().includes(needle) || f.path.toLowerCase().includes(needle));
+    }
+    return entries(dir);
   }
 
   function renderCrumbs() {
@@ -29,15 +41,18 @@
     const bits = [`<button data-go="/" class="${parts.length ? '' : 'here'}">Files</button>`];
     parts.forEach((part, i) => {
       acc += '/' + part;
-      const here = i === parts.length - 1;
-      bits.push(`<span>/</span><button data-go="${acc}" class="${here ? 'here' : ''}">${UI.esc(part)}</button>`);
+      bits.push(`<span>/</span><button data-go="${acc}" class="${i === parts.length - 1 ? 'here' : ''}">${UI.esc(part)}</button>`);
     });
     crumbs.innerHTML = bits.join('');
     crumbs.querySelectorAll('[data-go]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        dir = btn.dataset.go;
-        selected = null;
-        render();
+      btn.addEventListener('click', () => { dir = btn.dataset.go; selected = null; query = ''; searchInput.value = ''; render(); });
+      btn.addEventListener('dragover', e => { e.preventDefault(); crumbs.classList.add('dropping'); });
+      btn.addEventListener('dragleave', () => crumbs.classList.remove('dropping'));
+      btn.addEventListener('drop', e => {
+        e.preventDefault();
+        crumbs.classList.remove('dropping');
+        const from = e.dataTransfer.getData('text/yoph-path');
+        if (from) move(from, btn.dataset.go);
       });
     });
   }
@@ -45,36 +60,66 @@
   function renderTable() {
     const list = rows();
     if (!list.length) {
-      table.innerHTML = `<div class="file-head">Name</div><div class="empty" style="border:0">${filter ? 'No matches.' : 'Empty folder.'}</div>`;
+      table.innerHTML = `<div class="file-head">Name</div><div class="empty" style="border:0">${query ? 'No matches.' : 'Nothing here. Drop a file to add one.'}</div>`;
       return;
     }
     table.innerHTML = `<div class="file-head">Name</div>` + list.map(entry => `
-      <div class="file-row${selected === entry.path ? ' on' : ''}" data-path="${UI.esc(entry.path)}" data-dir="${entry.dir ? 1 : 0}">
-        <div class="nm">${UI.icon(entry.dir ? 'folder' : iconFor(entry.name))}<span>${UI.esc(entry.name)}</span></div>
+      <div class="file-row${selected === entry.path ? ' on' : ''}" data-path="${UI.esc(entry.path)}" data-dir="${entry.dir ? 1 : 0}" draggable="true">
+        <div class="nm">${UI.icon(entry.dir ? 'folder' : iconFor(entry.name))}<span>${UI.esc(entry.name)}</span>
+          ${query && !entry.dir ? `<span class="badge">${UI.esc(entry.path.slice(0, entry.path.lastIndexOf('/')) || '/')}</span>` : ''}</div>
         <div class="sz">${entry.dir ? '—' : UI.fmtBytes(entry.size)}</div>
-        <div class="dt">${UI.fmtDate(entry.mtime)}</div>
+        <div class="dt">${entry.dir && !SYSTEM_DIRS.includes(entry.path)
+          ? `<button class="btn icon sm" data-drop-dir="${UI.esc(entry.path)}" title="Delete folder">${UI.icon('trash')}</button>`
+          : UI.fmtDate(entry.mtime)}</div>
       </div>`).join('');
 
     table.querySelectorAll('.file-row').forEach(row => {
+      const path = row.dataset.path;
       row.addEventListener('click', () => {
-        const path = row.dataset.path;
-        if (row.dataset.dir === '1') {
-          dir = path;
+        if (row.dataset.dir === '1') { dir = path; selected = null; query = ''; searchInput.value = ''; render(); return; }
+        selected = path;
+        renderTable();
+        renderPreview();
+      });
+      row.addEventListener('dblclick', () => { if (row.dataset.dir !== '1') openInTool(path); });
+      const drop = row.querySelector('[data-drop-dir]');
+      if (drop) {
+        drop.addEventListener('click', async e => {
+          e.stopPropagation();
+          const ok = await UI.confirm({
+            title: 'Delete folder?',
+            body: UI.esc(path) + ' and everything inside it will be deleted. This cannot be undone.',
+            confirm: 'Delete',
+            danger: true,
+          });
+          if (!ok) return;
+          await VFS.remove(path);
+          if (dir === path) dir = '/';
           selected = null;
           render();
-        } else {
-          selected = path;
-          renderTable();
-          renderPreview();
-        }
+        });
+      }
+      row.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/yoph-path', path);
+        e.dataTransfer.effectAllowed = 'move';
+        row.classList.add('dragging');
       });
+      row.addEventListener('dragend', () => row.classList.remove('dragging'));
+      if (row.dataset.dir === '1') {
+        row.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; });
+        row.addEventListener('drop', e => {
+          e.preventDefault();
+          const from = e.dataTransfer.getData('text/yoph-path');
+          if (from) move(from, path);
+        });
+      }
     });
   }
 
   function iconFor(name) {
     if (/\.yophpaint$/i.test(name)) return 'paint';
     if (/\.(yophdoc|md)$/i.test(name)) return 'word';
-    if (/\.html$/i.test(name)) return 'external';
+    if (/\.yophchat$/i.test(name)) return 'ai';
     return 'file';
   }
 
@@ -84,47 +129,71 @@
     const blob = new Blob([body], { type: 'text/plain' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = path.split('/').pop();
+    a.download = base(path);
     a.click();
     URL.revokeObjectURL(a.href);
+  }
+
+  /* A drawing exports as a PNG from here, which is the only place the suite
+   * lets a file leave the browser. */
+  function exportPng(path) {
+    const doc = VFS.readJSON(path, null);
+    if (!doc) return;
+    const off = document.createElement('canvas');
+    off.width = doc.width || 1200;
+    off.height = doc.height || 800;
+    PaintRender.drawDoc(off, doc);
+    const a = document.createElement('a');
+    a.href = off.toDataURL('image/png');
+    a.download = base(path).replace(/\.yophpaint$/i, '') + '.png';
+    a.click();
   }
 
   function openInTool(path) {
     if (/\.yophpaint$/i.test(path)) return void (location.href = 'paint-canvas.html?doc=' + encodeURIComponent(path));
     if (/\.(yophdoc|md)$/i.test(path)) return void (location.href = 'word-editor.html?doc=' + encodeURIComponent(path));
-    UI.toast('No editor for this file.');
+    if (/\.yophchat$/i.test(path)) {
+      const chat = VFS.readJSON(path, null);
+      return void (location.href = 'ai.html' + (chat && chat.id ? '?chat=' + encodeURIComponent(chat.id) : ''));
+    }
+    if (/\.(html|txt|json|csv|log|js|css|py)$/i.test(path)) {
+      selected = path;
+      renderTable();
+      renderPreview();
+      return UI.toast('Previewing ' + base(path) + '.');
+    }
+    UI.toast('No app opens this file.');
   }
 
   function renderPreview() {
     if (!selected) {
-      preview.innerHTML = `<div class="pv-empty">${UI.icon('file', 22)}<div style="margin-top:10px">Select a file to preview.</div></div>`;
+      preview.innerHTML = `<div class="pv-empty">${UI.icon('file', 22)}<div style="margin-top:10px">Select a file.</div></div>`;
       return;
     }
-    const name = selected.split('/').pop();
+    const name = base(selected);
     const body = VFS.read(selected) || '';
+    const paint = /\.yophpaint$/i.test(selected);
     const actions = `
       <div class="pv-head">
         <span class="grow truncate" style="font-weight:550">${UI.esc(name)}</span>
         <button class="btn icon" data-act="open" title="Open">${UI.icon('open')}</button>
         <button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>
+        ${paint ? `<button class="btn icon" data-act="png" title="Export PNG">${UI.icon('image')}</button>` : ''}
         <button class="btn icon" data-act="download" title="Download">${UI.icon('download')}</button>
         <button class="btn icon" data-act="delete" title="Delete">${UI.icon('trash')}</button>
       </div>`;
 
     let bodyHTML = '';
-    if (/\.yophpaint$/i.test(selected)) {
+    if (paint) {
       const doc = VFS.readJSON(selected, null);
-      bodyHTML = `<div class="pv-body" style="padding:12px"><canvas id="thumb" width="340" height="230" style="width:100%;border-radius:10px;background:#fff"></canvas></div>`;
+      bodyHTML = `<div class="pv-body" style="padding:12px"><canvas id="thumb" width="340" height="230" style="width:100%;background:#fff"></canvas></div>`;
       setTimeout(() => {
         const c = document.getElementById('thumb');
         if (c && doc) { try { PaintRender.thumbnail(c, doc, 340, 230); } catch (_) {} }
       }, 0);
     } else if (/\.(html|yophdoc)$/i.test(selected)) {
       bodyHTML = `<div class="pv-body"><iframe id="pv-frame" sandbox="allow-same-origin" title="preview"></iframe></div>`;
-      setTimeout(() => {
-        const frame = document.getElementById('pv-frame');
-        if (frame) frame.srcdoc = body;
-      }, 0);
+      setTimeout(() => { const frame = document.getElementById('pv-frame'); if (frame) frame.srcdoc = body; }, 0);
     } else if (TEXT.test(selected)) {
       bodyHTML = `<div class="pv-body"><pre>${UI.esc(body.slice(0, 20000))}</pre></div>`;
     } else {
@@ -137,15 +206,8 @@
         const act = btn.dataset.act;
         if (act === 'open') openInTool(selected);
         if (act === 'download') download(selected);
-        if (act === 'rename') {
-          const next = await UI.prompt({ title: 'Rename', label: 'New name', value: name, confirm: 'Rename' });
-          if (!next || next === name) return;
-          const target = join(dir, next);
-          if (VFS.stat(target)) return UI.toast('Name already in use.');
-          await VFS.rename(selected, target);
-          selected = target;
-          render();
-        }
+        if (act === 'png') exportPng(selected);
+        if (act === 'rename') rename(selected);
         if (act === 'delete') {
           const ok = await UI.confirm({ title: 'Delete file?', body: UI.esc(name) + ' will be deleted. This cannot be undone.', confirm: 'Delete', danger: true });
           if (!ok) return;
@@ -164,57 +226,103 @@
   }
 
   /* actions -------------------------------------------------------------- */
-  async function newFile() {
-    const name = await UI.prompt({ title: 'New file', label: 'Name', placeholder: 'notes.md', confirm: 'Create' });
-    if (!name) return;
-    const path = join(dir, name);
-    if (VFS.stat(path)) return UI.toast('Name already in use.');
-    await VFS.write(path, '');
-    selected = path;
+  async function rename(path) {
+    const name = base(path);
+    const next = await UI.prompt({ title: 'Rename', label: 'Name', value: name, confirm: 'Rename' });
+    if (!next || next === name) return;
+    const problem = checkName(next, path);
+    if (problem) return UI.toast(problem);
+    const target = join(path.slice(0, path.lastIndexOf('/')) || '/', next);
+    if (VFS.stat(target)) return UI.toast('Name already in use.');
+    await VFS.rename(path, target);
+    if (selected === path) selected = target;
     render();
   }
 
+  /* The extension decides which app opens a file, so a rename may change the
+   * name but never the type, and never smuggle a path separator in. */
+  function checkName(next, path) {
+    if (/[\\/]/.test(next)) return 'Names cannot contain slashes.';
+    if (next.startsWith('.')) return 'Names cannot start with a dot.';
+    if (extOf(next) !== extOf(base(path))) return 'Keep the ' + (extOf(base(path)) || 'current') + ' extension.';
+    if (extOf(next) === '.yophdoc' && /\.(md|txt|html)\./i.test(next)) return 'That name hides a second extension.';
+    return '';
+  }
+
+  async function move(from, toDir) {
+    if (from === toDir) return;
+    if (toDir === from || toDir.startsWith(from + '/')) return UI.toast('A folder cannot move inside itself.');
+    const target = join(toDir, base(from));
+    if (target === from) return;
+    if (VFS.stat(target)) return UI.toast('Name already in use there.');
+    await VFS.rename(from, target);
+    if (selected === from) selected = target;
+    render();
+    UI.toast('Moved to ' + (toDir === '/' ? 'Files' : toDir));
+  }
+
   async function newFolder() {
-    const name = await UI.prompt({ title: 'New folder', label: 'Name', placeholder: 'archive', confirm: 'Create' });
+    const name = await UI.prompt({ title: 'New folder', label: 'Name', placeholder: 'Folder name', confirm: 'Create' });
     if (!name) return;
+    if (/[\\/]/.test(name)) return UI.toast('Names cannot contain slashes.');
     const path = join(dir, name);
     if (VFS.stat(path)) return UI.toast('Name already in use.');
     await VFS.mkdir(path);
     render();
   }
 
+  function importFiles(files, targetDir) {
+    const list = [...files];
+    if (!list.length) return;
+    let done = 0;
+    const next = async () => {
+      for (const file of list) {
+        if (file.size > 400 * 1024) { UI.toast(file.name + ' is over 400 KB.'); continue; }
+        const path = join(targetDir, file.name);
+        if (VFS.stat(path)) {
+          const ok = await UI.confirm({ title: 'Replace ' + file.name + '?', body: 'That name is already here.', confirm: 'Replace', danger: true });
+          if (!ok) continue;
+        }
+        await VFS.write(path, await file.text());
+        done++;
+      }
+      render();
+      if (done) UI.toast(done === 1 ? 'Imported 1 file' : `Imported ${done} files`);
+    };
+    next();
+  }
+
   function upload() {
     const picker = document.getElementById('upload-input');
     picker.value = '';
-    picker.onchange = async () => {
-      const files = [...picker.files];
-      for (const file of files) {
-        if (file.size > 200 * 1024) { UI.toast(file.name + ' is over 200 KB.'); continue; }
-        const text = await file.text();
-        const path = join(dir, file.name);
-        if (VFS.stat(path)) {
-          const ok = await UI.dialog({ title: 'Replace ' + file.name + '?', body: 'This file already exists.', confirm: 'Replace', danger: true });
-          if (!ok) continue;
-        }
-        await VFS.write(path, text);
-      }
-      render();
-      if (files.length) UI.toast(files.length === 1 ? 'Uploaded' : `Uploaded ${files.length} files`);
-    };
+    picker.onchange = () => importFiles(picker.files, dir);
     picker.click();
   }
 
+  /* Drag a file in from the desktop and it lands in the folder on screen. */
+  function wireDropZone() {
+    ['dragover', 'dragenter'].forEach(type => table.addEventListener(type, e => {
+      if (!e.dataTransfer.types.includes('Files')) return;
+      e.preventDefault();
+      table.classList.add('dropping');
+    }));
+    table.addEventListener('dragleave', e => { if (!table.contains(e.relatedTarget)) table.classList.remove('dropping'); });
+    table.addEventListener('drop', e => {
+      if (!e.dataTransfer.types.includes('Files')) return;
+      e.preventDefault();
+      table.classList.remove('dropping');
+      importFiles(e.dataTransfer.files, dir);
+    });
+  }
+
   UI.boot().then(() => {
-    document.getElementById('new-file').innerHTML = UI.icon('filePlus');
     document.getElementById('new-folder').innerHTML = UI.icon('folderPlus');
     document.getElementById('upload').innerHTML = UI.icon('upload');
-    document.getElementById('new-file').addEventListener('click', newFile);
     document.getElementById('new-folder').addEventListener('click', newFolder);
     document.getElementById('upload').addEventListener('click', upload);
-    filterInput.addEventListener('input', e => {
-      filter = e.target.value.trim();
-      renderTable();
-    });
+    document.getElementById('new-file')?.remove();
+    searchInput.addEventListener('input', e => { query = e.target.value.trim(); renderTable(); });
+    wireDropZone();
     render();
   });
 })();

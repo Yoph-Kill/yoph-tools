@@ -21,7 +21,7 @@ STYLE.md            design rules
 Profile-Hero.png    source art for the favicon and app icons
 favicon.ico         browser tab icon
 assets/             site.css, ui.js (shell, theme, preferences), vfs.js (file store),
-                    ai.js (Gemini + tools + chat store), paint-render.js (strokes and
+                    ai.js (assistant + tools + chat store), paint-render.js (strokes and
                     flood fill), plan-store.js and cal-store.js (planner and calendar
                     data, shared by the board, the calendar and the timeline),
                     app-*.js (one per page), help-data.js (help text), help.js
@@ -34,13 +34,13 @@ No build step, no dependencies, no backend.
 
 ## The assistant
 
-`assets/ai.js` talks to the Gemini API with function calling. It is given six tools — `list_files`, `read_file`, `write_file`, `create_folder`, `rename_file`, `delete_file` — which run against the same store the UI uses, so anything the model writes shows up in Files immediately.
+`assets/ai.js` talks to the selected provider with function calling. It is given six tools — `list_files`, `read_file`, `write_file`, `create_folder`, `rename_file`, `delete_file` — which run against the same store the UI uses, so anything the model writes shows up in Files immediately.
 
 The key is entered in Settings and kept in `localStorage`, one per browser. `assets/ui.js` also has `AI_BUILTIN_KEY` for a key compiled into the page, which makes the assistant work on first visit — but it ships empty, because this repository is public. GitHub's push protection refuses to accept a key in a commit, and Google switches off keys it finds in public repositories, so a published key dies within the hour. Keep the constant empty and let people paste their own.
 
-For a copy that asks nobody for a key, use `proxy/gemini-proxy.gs`: a small Apps Script web app that holds the key on Google's side and forwards `{model, body}` to Gemini. Deploy it, put the `/exec` URL in `AI_PROXY` (also in `assets/ui.js`), and the page talks to that instead. See `proxy/README.md`.
+For a copy that asks nobody for a key, use `proxy/gemini-proxy.gs`: a small Apps Script web app that holds the key on its side and forwards `{model, body}` to Gemini. Deploy it, put the `/exec` URL in `AI_PROXY` (also in `assets/ui.js`), and the page talks to that instead. See `proxy/README.md`.
 
-Model defaults to `gemini-3.5-flash-lite`; Settings → List shows what your key can reach.
+The built-in assistant pins its own model. Choose another provider in Settings to enter a key, an endpoint and a model of your own.
 
 ## Preferences
 
