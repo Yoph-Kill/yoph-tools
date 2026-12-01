@@ -104,3 +104,16 @@
   falls back to `files.get` when the answer has no content, so old deployments still work.
 - Verify backend logic without deploying: /tmp/bench/harness.js runs the real .gs in a vm context
   with a fake SpreadsheetApp (fresh context per call = fresh execution), counting sheet ops.
+
+## Leave prompt: only the person's unsent work (2026-12-01)
+- `UI.dirty` arms the browser's `beforeunload` prompt. `Cloud` marks `cloud` while a push is in the
+  queue; a page that boots writes its own defaults (first plan, blank calendar, sample pruning) and
+  those pushes used to arm it, so changing pages mid-load asked "leave?".
+- Rule now: `VFS.write/remove/rename/writeJSON(path, value, { quiet: true })` marks the page's own
+  writes. The adapter keeps a `quiet` Set of paths; `flush()` arms the prompt only when a pending
+  path is not quiet. A person's write on the same path clears its mark.
+- Folders alone never arm the prompt (an unsent empty folder loses nothing); quiet pushes that fail
+  retry without a toast. Held-back writes (account not answered yet) still arm it — they are the user's.
+- Verify guard behaviour in a real browser without JS eval: append a `setInterval` to a copy of
+  `assets/ui.js` that records `UI.dirty.reasons()` + `Cloud.busy` + `Cloud.synced` into
+  `sessionStorage`, serve the copy with `python3 -m http.server`, and read it with the browser tool.
