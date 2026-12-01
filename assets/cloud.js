@@ -536,8 +536,9 @@ const Cloud = (() => {
         return;
       }
       /* Only work a person did earns the "not saved yet" prompt. A page that
-         is still filling itself in must let the reader move on. */
-      const mine = dirs || paths.some(path => !quiet.has(path));
+         is still filling itself in must let the reader move on. A folder on its
+         own carries nothing, so losing one loses nothing to warn about. */
+      const mine = paths.some(path => !quiet.has(path));
       pendingPushes += 1;
       if (mine && typeof UI !== 'undefined' && UI.dirty) UI.dirty.mark('cloud');
       busy(1);

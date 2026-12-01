@@ -275,4 +275,5 @@ page is only catching up with itself the browser is never asked whether you mean
 to leave. A quiet write that fails retries without a toast. The mark is per path,
 so the moment a person edits one of those files it becomes their work and the
 prompt comes back. A write held back because the account has not answered yet is
-still the person's, and does hold the page.
+still the person's, and does hold the page. A folder on its own never holds the
+page: an empty folder that has not landed loses nothing.
