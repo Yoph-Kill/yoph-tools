@@ -4,6 +4,9 @@ A small set of tools that run entirely in the browser: documents, a planner, a c
 
 Live: https://yoph-kill.github.io/yoph-tools/
 
+Accounts, storage, sharing and the server-side assistant live in
+`server/yoph-cloud.gs`, documented in [docs/cloud.md](docs/cloud.md).
+
 ## What is in here
 
 ```

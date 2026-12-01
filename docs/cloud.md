@@ -1,0 +1,143 @@
+# Yoph Cloud
+
+`server/yoph-cloud.gs` is the whole backend: accounts, storage, sharing and the
+assistant, in one Apps Script file backed by one spreadsheet. The browser talks
+to it over HTTPS and holds nothing but a session token.
+
+## Deploying it
+
+1. Open the sheet `1e-UFVRygDlybwFyKTpi3SWTqjpoz4gT1-G1zTYLPIAE` → **Extensions →
+   Apps Script**.
+2. Delete the placeholder `Code.gs` content and paste all of `server/yoph-cloud.gs`.
+3. Put your Generative Language key in `GEMINI_KEY` at the top (leave it empty to
+   disable the assistant; every other endpoint still works).
+4. Run `setup()` once from the editor and accept the permission prompt. It renames
+   the three blank starter sheets to `Users`, `Sessions` and `Files`, and creates
+   `Chunks`, `Shares`, `Settings`, `Runs` and `Events` with their headers.
+5. **Deploy → New deployment → Web app**. Execute as **me**, who has access
+   **anyone**. Copy the `/exec` URL.
+6. Check it: open the `/exec` URL in a browser. You should get
+   `{"ok":true,"service":"yoph-cloud",...}`.
+
+The `/exec` URL goes into `assets/cloud.js` as `CLOUD_URL` once the client is
+wired up (next step after this deployment).
+
+## How the browser talks to it
+
+Every call is a `POST` of one JSON object with an `action` and, for anything
+after sign-in, a `token`. The body is sent as `text/plain` so the browser does
+not need a CORS preflight. The reply is always JSON; failures look like
+`{"error":{"code":403,"message":"..."}}`.
+
+```js
+const res = await fetch(CLOUD_URL, {
+  method: 'POST',
+  headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+  body: JSON.stringify({ action: 'files.list', token }),
+  redirect: 'follow',
+});
+const data = await res.json();
+```
+
+### Public actions
+
+| action | body | returns |
+| --- | --- | --- |
+| `health` | – | `{ok, service, time}` |
+| `auth.register` | `username, password, displayName?, avatarColor?, avatarEmoji?, device?` | `{token, user}` |
+| `auth.login` | `username, password, device?` | `{token, user}` |
+| `shares.peek` | `token` (the share token) | `{file, mode, owner}` |
+
+### Signed-in actions
+
+| action | body | returns |
+| --- | --- | --- |
+| `auth.session` | – | `{user, serverTime}` |
+| `auth.logout` | – | `{ok}` |
+| `account.update` | `displayName?, avatarColor?, avatarEmoji?` | `{user}` |
+| `account.credentials` | `currentPassword, username?, password?` | `{user}` |
+| `account.delete` | `password` | `{ok}` |
+| `settings.get` / `settings.set` | `settings?` | `{settings}` / `{ok}` |
+| `files.list` | `since?` | `{files[], serverTime}` |
+| `files.get` | `ids[]` | `{files[{id, rev, content}], denied[]}` |
+| `files.put` | `files[{id?, parentId?, name?, app?, baseRev?, content}]` | `{files[{id, rev}` \| `{conflict{rev, content}}` \| `{error}]}` |
+| `files.mkdir` | `parentId?, name` | `{file}` |
+| `files.rename` | `id, name` | `{file}` |
+| `files.move` | `id, parentId?` | `{file}` |
+| `files.delete` | `ids[]` | `{removed[]}` |
+| `shares.create` | `fileId, mode ('view'\|'edit'), targetUserId?` | `{share}` |
+| `shares.list` | `fileId` | `{canManage, link, people[]}` |
+| `shares.revoke` | `shareId` | `{ok}` |
+| `shares.accept` | `token` | `{fileId, mode}` |
+| `shares.leave` | `fileId` | `{ok}` |
+| `ai.start` | `chatId, prompt, model?` | `{runId, status, cursor, events[]}` or `{busy: true}` |
+| `ai.poll` | `runId, cursor` | `{status, cursor, events[], error}` |
+
+`file` objects are `{id, name, path, parentId, type, app, rev, size, updatedAt,
+createdAt, access, owner}`. `access` is `owner`, `edit`, `view` or absent.
+`owner` is `{id, username, displayName, avatar:{color, emoji}}` — the avatar is a
+circle in `color` with `emoji` in the middle, and every place the UI prints a
+username it prints that circle too.
+
+## Data model
+
+| Sheet | One row per | Notes |
+| --- | --- | --- |
+| `Users` | account | `passHash` is 15,000 SHA-256 rounds over `salt + password`; the salt is 32 random hex characters |
+| `Sessions` | device | stores only `SHA-256('session:' + token)`, so a leaked sheet cannot be replayed |
+| `Files` | file or folder | `parentId` makes the tree, `path` is a cached display path, `rev` counts writes |
+| `Chunks` | 45,000 characters | a file is its chunks joined in `idx` order |
+| `Shares` | grant | `targetUserId` for a person, `token` for a link, never both |
+| `Settings` | account | one JSON blob per user, mirrored to the client on sign-in |
+| `Runs` / `Events` | assistant run / event | lets a run survive a closed tab |
+
+## Sharing
+
+- A link share has one `token` per file; `shares.create` reuses it and just
+  changes the mode, so a link can be upgraded from view to edit and back.
+- `shares.accept` (what the share page calls after sign-in) adds a personal grant,
+  so the file appears in the recipient's Files list without them owning it.
+- Recipients cannot rename, move or delete: `files.rename`, `files.move` and
+  `files.delete` all check `access === 'owner'`. They can edit when the grant is
+  `edit`, and they can drop the file with `shares.leave`.
+- A grant on a folder applies to everything below it, because `accessFor()` walks
+  the parent chain. Subfolders need no extra rows, and new files inherit access.
+- `shares.list` is the owner's panel: the link (with its token) and every person
+  with their mode and avatar. `shares.revoke` removes either.
+- Renaming never touches `fileId`, so links and grants survive a rename.
+
+## Co-editing
+
+- Writes carry `baseRev`. If the server has moved on, the reply is
+  `{conflict: {rev, content}}` and the client merges: for Word it re-applies the
+  local text over the new revision, for calendar and timeline it merges by item
+  id, and for paint the newer revision wins because drawings are not co-edited.
+- All writes take a script lock, so two devices cannot interleave a chunk rewrite.
+- Chats allow one answer at a time: `ai.start` returns `{busy: true}` while a run
+  is open for that chat, and the second asker's message is queued in the UI rather
+  than sent.
+
+## The assistant, server side
+
+- `ai.start` records the run, appends the question to the chat file and runs up to
+  six tool rounds (or four minutes). If it runs out, the run stays `working`.
+- `ai.poll` returns new events and, when the run has been idle for five seconds,
+  pushes it forward. Any signed-in device polling that run keeps it alive, so
+  closing the tab does not stop the work.
+- Tools act as the account that asked, never as the chat owner: `runTool()` loads
+  `run.userId` and every read and write goes through `accessFor()`. A chat shared
+  with a collaborator therefore answers with the collaborator's own files.
+- The system prompt carries the account's display name and username, the date and
+  time, and the rule that `/documents`, `/drawings`, `/chats` and `/data` are off
+  limits for deletes and renames.
+
+## Limits worth knowing
+
+- 45,000 characters per cell → files are chunked; `MAX_FILE` is 4 MB.
+- Apps Script runs for at most 6 minutes; the assistant stops at 4 and resumes.
+- Each request re-reads the sheets it needs. At a few thousand files this is fine;
+  past that, add an index sheet mapping `fileId → row`.
+- Login is limited to 10 attempts per username per 15 minutes, sign-up to 5 per
+  username per hour.
+- Google serves the web app over HTTPS only, so credentials never travel in clear
+  text, and the sheet never holds a password or a usable session token.
