@@ -267,6 +267,10 @@ function now() {
   return new Date().toISOString();
 }
 
+/* When this execution's script was loaded. health reports the time spent since
+   then, which is the part you can change: cold start plus the request itself. */
+const BOOTED_AT = Date.now();
+
 /* ---------------------------------------------------------------- sessions */
 
 function createSession(userId, device) {
@@ -1071,7 +1075,7 @@ function leaveShare(payload, user) {
 
 function publicRoutes() {
   return {
-    health: () => ({ ok: true, service: 'yoph-cloud', time: now() }),
+    health: () => ({ ok: true, service: 'yoph-cloud', time: now(), ms: Date.now() - BOOTED_AT }),
     'auth.register': payload => register(payload),
     'auth.login': payload => login(payload),
     'shares.peek': payload => peekShare(payload),
@@ -1136,7 +1140,7 @@ function doGet(e) {
     try { return json(peekShare({ token: cellText(e.parameter.token) })); }
     catch (err) { return json({ error: { code: err.http || 500, message: err.message } }); }
   }
-  return json({ ok: true, service: 'yoph-cloud', time: now() });
+  return json({ ok: true, service: 'yoph-cloud', time: now(), ms: Date.now() - BOOTED_AT });
 }
 
 /* ------------------------------------------------------------------- setup */
