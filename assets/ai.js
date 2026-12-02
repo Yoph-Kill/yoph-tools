@@ -293,9 +293,9 @@ How to work:
   function config() { return UI.aiConfig(); }
   function ready() {
     const cfg = config();
-    return Boolean(cfg.key || cfg.proxy) && cfg.access !== 'off';
+    return Boolean(cfg.key || cfg.proxy || cfg.server) && cfg.access !== 'off';
   }
-  function needsKey() { return !config().key && !config().proxy; }
+  function needsKey() { const cfg = config(); return !cfg.key && !cfg.proxy && !cfg.server; }
 
   function declarations(access) {
     const names = access === 'read' ? READ_TOOLS : access === 'write' ? READ_TOOLS.concat(WRITE_TOOLS) : [];
@@ -604,6 +604,16 @@ How to work:
     if (decls.length) {
       body.tools = [{ functionDeclarations: decls }];
       body.toolConfig = { functionCallingConfig: { mode: 'AUTO' } };
+    }
+    /* The built-in assistant goes through our backend, which adds the key.
+     * It answers with Gemini's own body, errors included. */
+    if (cfg.server && cfg.providerInfo.shape === 'builtin') {
+      try {
+        return await Cloud.call('ai.generate', { model, body });
+      } catch (err) {
+        err.status = err.status || err.code;
+        throw err;
+      }
     }
     /* The proxy is a plain POST on purpose: text/plain needs no CORS
      * preflight, which Apps Script cannot answer. */

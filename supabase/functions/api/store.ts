@@ -346,6 +346,24 @@ export function makeStore(db: Db) {
         [key, JSON.stringify(value)],
       );
     },
+
+    /* -------------------------------------------------------------- counters */
+    /* One row per key per day. The increment happens in the update itself, so
+       two tabs cannot both spend the last call of the day. */
+    async bumpDaily(key: string) {
+      const rows = await db.query<{ n: number }>(
+        `insert into meta (key, value, at) values ($1, '{"n":1}'::jsonb, now())
+         on conflict (key) do update
+           set value = jsonb_set(meta.value, '{n}', to_jsonb(coalesce((meta.value->>'n')::int, 0) + 1)),
+               at = now()
+         returning (value->>'n')::int as n`,
+        [key],
+      );
+      const n = Number(rows[0] ? rows[0].n : 0);
+      /* A fresh day is the moment to drop the days nobody needs. */
+      if (n === 1) await db.query(`delete from meta where key like 'ai:%' and at < now() - interval '7 days'`);
+      return n;
+    },
   };
 }
 

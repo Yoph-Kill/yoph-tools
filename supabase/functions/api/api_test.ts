@@ -22,7 +22,7 @@ async function makeWorld(env: Partial<Env> = {}) {
     },
   };
   const settings: Env = {
-    archiveUrl: '', archiveKey: '', archiveAfterDays: 30, ...env,
+    archiveUrl: '', archiveKey: '', archiveAfterDays: 30, aiKey: '', aiDaily: 300, ...env,
   };
   const api = createApi(db, settings);
   const caller = (token = ''): Caller => ({
@@ -283,4 +283,43 @@ Deno.test('an idle account is archived to the sheet and comes back on sign in', 
   } finally {
     await server.shutdown();
   }
+});
+
+Deno.test('the built-in assistant runs on the server key, within a daily cap', async () => {
+  const world = await makeWorld({ aiKey: 'server-key', aiDaily: 2 });
+  const person = await newUser(world, 'asker');
+  const seen: { url: string; key: string | null; body: any }[] = [];
+  const real = globalThis.fetch;
+  /* Stand in for Google so the real request path runs without a network. */
+  globalThis.fetch = (async (input: any, init: any = {}) => {
+    seen.push({ url: String(input), key: init.headers['x-goog-api-key'], body: JSON.parse(String(init.body)) });
+    return Response.json({ candidates: [{ content: { parts: [{ text: 'hello' }] } }] });
+  }) as typeof fetch;
+  try {
+    const body = { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] };
+    const first = await person.call('ai.generate', { model: 'gemini-3.5-flash-lite', body });
+    equal(first.candidates[0].content.parts[0].text, 'hello', 'the answer comes back');
+    equal(seen[0].key, 'server-key', 'the server adds the key');
+    assert(seen[0].url.endsWith('/models/gemini-3.5-flash-lite:generateContent'), 'the model is in the url');
+    equal(seen[0].body.contents[0].parts[0].text, 'hi', 'the body is passed through');
+
+    const refused = await person.call('ai.generate', { model: 'gpt-4o', body });
+    equal(refused.error.code, 400, 'a model outside the list is refused');
+
+    await person.call('ai.generate', { model: 'gemini-3.8-flash', body });
+    const over = await person.call('ai.generate', { model: 'gemini-3.8-flash', body });
+    equal(over.error.code, 429, 'the third call of a two-call day is refused');
+
+    const stranger = await world.caller().call('ai.generate', { model: 'gemini-3.5-flash-lite', body });
+    equal(stranger.error.code, 401, 'no session, no assistant');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+Deno.test('the assistant says so when the server has no key', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'keyless');
+  const out = await person.call('ai.generate', { model: 'gemini-3.5-flash-lite', body: { contents: [] } });
+  equal(out.error.code, 501, 'no key means a clear 501');
 });
