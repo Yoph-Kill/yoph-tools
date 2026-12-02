@@ -101,11 +101,17 @@
   }
 
   function renderChats() {
-    const list = AI.list();
+    const list = AI.list().map(item => {
+      const record = item.path ? VFS.meta(item.path) : null;
+      const shared = record && record.access && record.access !== 'owner';
+      return Object.assign({}, item, {
+        sharedBy: shared && record.owner ? (record.owner.displayName || record.owner.username) : '',
+      });
+    });
     const head = `<button class="chat-item${chat && !list.find(c => c.id === chat.id) ? ' on' : ''}" data-id="__new" style="display:none"></button>`;
     chatsHost.innerHTML = head + (list.length ? list.map(item => `
       <div class="chat-item${chat && item.id === chat.id ? ' on' : ''}" data-id="${item.id}">
-        <span class="t">${UI.esc(item.title)}</span>
+        <span class="t">${UI.esc(item.title)}${item.sharedBy ? `<span class="muted small"> · ${UI.esc(item.sharedBy)}</span>` : ''}</span>
         <button class="x" data-del="${item.id}" title="Delete chat">${UI.icon('close', 14)}</button>
       </div>`).join('') : `<div class="muted small" style="padding:8px 10px">No chats yet.</div>`);
 
@@ -269,11 +275,27 @@
 
     const params = new URLSearchParams(location.search);
     const wanted = params.get('chat');
-    if (wanted && AI.load(wanted)) open(wanted);
-    else {
+    const firstOrNew = () => {
       const first = AI.list()[0];
       if (first) open(first.id);
       else newChat();
+    };
+    if (!wanted) firstOrNew();
+    else if (AI.load(wanted)) open(wanted);
+    else {
+      /* A chat someone shared with you is not in the local copy, so the link
+         only opens once the account has answered. Without this the page fell
+         through to a fresh chat and the link looked broken. */
+      const wait = typeof Cloud !== 'undefined' && Cloud.whenSynced
+        ? Cloud.whenSynced(6000)
+        : Promise.resolve(false);
+      wait.then(() => {
+        if (AI.load(wanted)) open(wanted);
+        else {
+          UI.toast('That chat is not in your files.');
+          firstOrNew();
+        }
+      }, firstOrNew);
     }
 
     document.getElementById('new-chat').addEventListener('click', newChat);
@@ -295,5 +317,8 @@
 
     document.addEventListener('ai-config', renderThread);
     document.addEventListener('vfs-ready', () => { if (chat) renderThread(); });
+    /* A chat shared with you only arrives with the account, so the list is
+       painted again once it has answered. */
+    document.addEventListener('cloud-changed', () => { renderChats(); if (chat) renderThread(); });
   });
 })();

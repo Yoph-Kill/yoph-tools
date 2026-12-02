@@ -323,3 +323,92 @@ Deno.test('the assistant says so when the server has no key', async () => {
   const out = await person.call('ai.generate', { model: 'gemini-3.5-flash-lite', body: { contents: [] } });
   equal(out.error.code, 501, 'no key means a clear 501');
 });
+
+Deno.test('what you put in someone else\'s folder is yours and survives its delete', async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, 'alice');
+  const bob = await newUser(world, 'bob');
+
+  const folder = (await alice.call('files.mkdir', { name: 'Shared work' })).file;
+  await alice.call('files.put', { files: [{ name: 'plan.txt', parentId: folder.id, content: 'alice plan' }] });
+  await alice.call('shares.create', { fileId: folder.id, targetUserId: bob.user.id, mode: 'edit' });
+
+  const seen = await bob.call('files.list');
+  assert(seen.files.some((f: any) => f.name === 'Shared work'), 'bob sees the folder');
+
+  const put = await bob.call('files.put', {
+    files: [{ name: 'bob notes.txt', parentId: folder.id, content: 'bob keeps this' }],
+  });
+  assert(!put.files[0].error, 'bob writes into the shared folder: ' + JSON.stringify(put));
+
+  /* The words are bob's, so they come out of bob's space and only bob can
+     delete them. */
+  const bobsList = (await bob.call('files.list')).files;
+  const hisRow = bobsList.find((f: any) => f.name === 'bob notes.txt');
+  equal(hisRow.owner.username, 'bob', 'bob owns what he wrote');
+
+  await alice.call('files.delete', { ids: [folder.id] });
+
+  const after = (await bob.call('files.list')).files;
+  const kept = after.find((f: any) => f.name === 'bob notes.txt');
+  assert(kept, 'bob still has his file: ' + JSON.stringify(after.map((f: any) => f.path)));
+  equal(kept.path, '/bob notes.txt', 'it moved to the top of bobs tree');
+  equal(kept.parentId, '', 'and no longer points at a folder that is gone');
+  const read = await bob.call('files.get', { ids: [kept.id] });
+  equal(read.files[0].content, 'bob keeps this', 'the words are still there');
+
+  assert(!after.some((f: any) => f.name === 'plan.txt'), 'alices own file went with the folder');
+});
+
+Deno.test('a folder full of someone else\'s work keeps its shape when it moves', async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, 'alice');
+  const bob = await newUser(world, 'bob');
+
+  const shared = (await alice.call('files.mkdir', { name: 'Project' })).file;
+  await alice.call('shares.create', { fileId: shared.id, targetUserId: bob.user.id, mode: 'edit' });
+
+  const mine = (await bob.call('files.mkdir', { name: 'Chapters', parentId: shared.id })).file;
+  await bob.call('files.put', { files: [{ name: 'one.txt', parentId: mine.id, content: 'first' }] });
+  await bob.call('files.put', { files: [{ name: 'two.txt', parentId: mine.id, content: 'second' }] });
+
+  await alice.call('files.delete', { ids: [shared.id] });
+
+  const paths = (await bob.call('files.list')).files.map((f: any) => f.path).sort();
+  equal(paths, ['/Chapters', '/Chapters/one.txt', '/Chapters/two.txt'], 'bobs folder came out whole');
+});
+
+Deno.test('giving up a shared folder keeps the files you put in it', async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, 'alice');
+  const bob = await newUser(world, 'bob');
+
+  const folder = (await alice.call('files.mkdir', { name: 'Swap' })).file;
+  await alice.call('shares.create', { fileId: folder.id, targetUserId: bob.user.id, mode: 'edit' });
+  await bob.call('files.put', { files: [{ name: 'mine.txt', parentId: folder.id, content: 'bob wrote this' }] });
+
+  await bob.call('shares.leave', { fileId: folder.id });
+
+  const after = (await bob.call('files.list')).files;
+  assert(!after.some((f: any) => f.name === 'Swap'), 'the folder is gone from bobs list');
+  const kept = after.find((f: any) => f.name === 'mine.txt');
+  assert(kept, 'but his file is still there: ' + JSON.stringify(after.map((f: any) => f.path)));
+  equal(kept.path, '/mine.txt', 'at the top of his tree');
+});
+
+Deno.test('taking a share back does not hide what the other person put there', async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, 'alice');
+  const bob = await newUser(world, 'bob');
+
+  const folder = (await alice.call('files.mkdir', { name: 'Handover' })).file;
+  const share = (await alice.call('shares.create', { fileId: folder.id, targetUserId: bob.user.id, mode: 'edit' })).share;
+  await bob.call('files.put', { files: [{ name: 'notes.txt', parentId: folder.id, content: 'bob notes' }] });
+
+  await alice.call('shares.revoke', { shareId: share.id });
+
+  const after = (await bob.call('files.list')).files;
+  const kept = after.find((f: any) => f.name === 'notes.txt');
+  assert(kept, 'bob keeps his file after a revoke: ' + JSON.stringify(after.map((f: any) => f.path)));
+  equal(kept.path, '/notes.txt', 'at the top of his tree');
+});

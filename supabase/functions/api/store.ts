@@ -65,6 +65,20 @@ export function makeStore(db: Db) {
     return rows.length ? rows[0] : null;
   };
 
+  /* A name that is free at the top of someone's tree, so a rescued file never
+     lands on one of their own. */
+  const freeName = async (ownerId: string, name: string): Promise<string> => {
+    const at = name.lastIndexOf('.');
+    const stem = at > 0 ? name.slice(0, at) : name;
+    const tail = at > 0 ? name.slice(at) : '';
+    let candidate = name;
+    let n = 2;
+    while (await one('select id from files where owner_id = $1 and path = $2', [ownerId, joinPath('/', candidate)])) {
+      candidate = `${stem} (${n++})${tail}`;
+    }
+    return candidate;
+  };
+
   return {
     /* ---------------------------------------------------------------- users */
     userByUsername: (username: string) =>
@@ -233,14 +247,16 @@ export function makeStore(db: Db) {
       );
     },
 
-    /* Moving a folder moves its whole subtree: one prefix rewrite does it. */
+    /* Moving a folder moves its whole subtree: one prefix rewrite does it.
+       Files other people added inside the folder travel with it, which is why
+       the prefix rewrite is not limited to the folder's owner. */
     async repath(ownerId: string, from: string, to: string, name?: string) {
       await db.query(
         `update files
-            set path = $3 || substring(path from length($2) + 1),
+            set path = $2 || substring(path from length($1) + 1),
                 updated_at = now()
-          where owner_id = $1 and (path = $2 or path like $2 || '/%')`,
-        [ownerId, from, to],
+          where path = $1 or path like $1 || '/%'`,
+        [from, to],
       );
       if (name !== undefined) {
         await db.query('update files set name = $3, updated_at = now() where owner_id = $1 and path = $2', [ownerId, to, name]);
@@ -263,6 +279,58 @@ export function makeStore(db: Db) {
            or exists (select 1 from unnest($3::text[]) as p where files.path like p || '/%'))`,
         [userId, ids, paths],
       );
+    },
+
+    /* The paths a delete would take: the folders picked, plus everything the
+       same owner keeps underneath them. */
+    async doomedPaths(userId: string, ids: string[]) {
+      if (!ids.length) return [] as string[];
+      const rows = await db.query<{ path: string }>(
+        'select path from files where owner_id = $1 and id = any($2::text[])', [userId, ids],
+      );
+      if (!rows.length) return [] as string[];
+      const paths = rows.map(row => String(row.path));
+      const under = await db.query<{ path: string }>(
+        `select path from files where owner_id = $1
+           and exists (select 1 from unnest($2::text[]) as p where files.path like p || '/%')`,
+        [userId, paths],
+      );
+      return paths.concat(under.map(row => String(row.path)));
+    },
+
+    /* Everyone else who has files inside those paths. Their work is theirs:
+       deleting the folder must not take it, so it is moved out first. */
+    async otherOwnersInside(userId: string, paths: string[]) {
+      if (!paths.length) return [] as string[];
+      const rows = await db.query<{ owner_id: string }>(
+        `select distinct owner_id from files
+          where owner_id <> $1
+            and exists (select 1 from unnest($2::text[]) as p where files.path like p || '/%')`,
+        [userId, paths],
+      );
+      return rows.map(row => String(row.owner_id));
+    },
+
+    /* Move one person's files out of folders that are about to disappear.
+       Only the top-most entries move; their own subfolders come along through
+       the prefix rewrite, so a folder they filled keeps its shape. */
+    async rehome(userId: string, paths: string[]) {
+      if (!paths.length) return 0;
+      const rows = await db.query<{ id: string; parent_id: string | null; name: string; path: string }>(
+        `select id, parent_id, name, path from files
+          where owner_id = $1
+            and exists (select 1 from unnest($2::text[]) as p where files.path like p || '/%')`,
+        [userId, paths],
+      );
+      if (!rows.length) return 0;
+      const inside = new Set(rows.map(row => String(row.id)));
+      const tops = rows.filter(row => !row.parent_id || !inside.has(String(row.parent_id)));
+      for (const row of tops) {
+        const name = await freeName(userId, String(row.name));
+        await db.query('update files set parent_id = null, updated_at = now() where id = $1', [row.id]);
+        await this.repath(userId, String(row.path), joinPath('/', name), name);
+      }
+      return tops.length;
     },
 
     /* ---------------------------------------------------------------- shares */

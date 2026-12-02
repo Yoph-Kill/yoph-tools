@@ -9,18 +9,31 @@
     return (tmp.textContent || '').replace(/\s+/g, ' ').trim();
   }
 
+  function sharedRecord(path) {
+    const record = VFS.meta(path);
+    return record && record.access && record.access !== 'owner' ? record : null;
+  }
+
+  /* Documents shared with you keep the path they have in the other person's
+     tree, which is often not /documents. List by path so a share shows up
+     wherever it lives. */
   function documents() {
-    return VFS.children(DIR)
-      .filter(e => !e.dir && /\.(yophdoc|md)$/i.test(e.name))
-      .map(e => {
-        const body = VFS.read(e.path) || '';
+    const own = VFS.children(DIR).filter(e => !e.dir).map(e => e.path);
+    const shared = VFS.files().filter(path => sharedRecord(path));
+    const paths = [...new Set(own.concat(shared))].filter(path => /\.(yophdoc|md)$/i.test(path));
+    return paths
+      .map(path => {
+        const stat = VFS.stat(path) || { size: 0, mtime: 0 };
+        const name = path.split('/').pop();
+        const record = sharedRecord(path);
         return {
-          path: e.path,
-          name: e.name.replace(/\.(yophdoc|md)$/i, ''),
-          ext: e.name.slice(e.name.lastIndexOf('.')).toLowerCase(),
-          mtime: e.mtime,
-          size: e.size,
-          snippet: plain(body).slice(0, 120),
+          path,
+          name: name.replace(/\.(yophdoc|md)$/i, ''),
+          ext: name.slice(name.lastIndexOf('.')).toLowerCase(),
+          mtime: stat.mtime,
+          size: stat.size,
+          snippet: plain(VFS.read(path) || '').slice(0, 120),
+          sharedBy: record && record.owner ? (record.owner.displayName || record.owner.username) : '',
         };
       })
       .sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
@@ -57,7 +70,7 @@
         <div class="ic">${UI.icon(doc.ext === '.md' ? 'doc' : 'word')}</div>
         <div class="grow" role="button" tabindex="0">
           <div class="title truncate">${UI.esc(doc.name)}</div>
-          <div class="meta truncate">${UI.esc(doc.snippet || 'Empty document')}</div>
+          <div class="meta truncate">${doc.sharedBy ? UI.esc('Shared by ' + doc.sharedBy + ' · ') : ''}${UI.esc(doc.snippet || 'Empty document')}</div>
         </div>
         <div class="meta" style="white-space:nowrap">${UI.fmtDate(doc.mtime)}</div>
         <div class="actions">
@@ -115,6 +128,9 @@
       filter = e.target.value.trim();
       render();
     });
+    /* Documents shared with you arrive with the account, after the first
+       paint: draw the list again when it has answered. */
+    document.addEventListener('cloud-changed', render);
     render();
   });
 })();
