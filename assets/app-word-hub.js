@@ -34,6 +34,9 @@
           size: stat.size,
           snippet: plain(VFS.read(path) || '').slice(0, 120),
           sharedBy: record && record.owner ? (record.owner.displayName || record.owner.username) : '',
+          /* A share with view only rights cannot be renamed or deleted, so the
+             row offers neither. */
+          writable: VFS.canWrite(path),
         };
       })
       .sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
@@ -74,9 +77,9 @@
         </div>
         <div class="meta" style="white-space:nowrap">${UI.fmtDate(doc.mtime)}</div>
         <div class="actions">
-          <button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>
+          ${doc.writable ? `<button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>` : ''}
           <button class="btn icon" data-act="download" title="Download">${UI.icon('download')}</button>
-          <button class="btn icon" data-act="delete" title="Delete">${UI.icon('trash')}</button>
+          ${doc.writable ? `<button class="btn icon" data-act="delete" title="Delete">${UI.icon('trash')}</button>` : ''}
         </div>
       </div>`).join('');
 
@@ -85,7 +88,7 @@
       row.querySelector('.grow').addEventListener('click', () => open(path));
       row.querySelector('.grow').addEventListener('keydown', e => { if (e.key === 'Enter') open(path); });
 
-      row.querySelector('[data-act="rename"]').addEventListener('click', async () => {
+      row.querySelector('[data-act="rename"]')?.addEventListener('click', async () => {
         const current = path.split('/').pop().replace(/\.(yophdoc|md)$/i, '');
         const ext = path.slice(path.lastIndexOf('.'));
         const next = await UI.prompt({ title: 'Rename', label: 'Name', value: current, confirm: 'Rename' });
@@ -106,7 +109,7 @@
         URL.revokeObjectURL(a.href);
       });
 
-      row.querySelector('[data-act="delete"]').addEventListener('click', async () => {
+      row.querySelector('[data-act="delete"]')?.addEventListener('click', async () => {
         const ok = await UI.confirm({
           title: 'Delete this document?',
           body: UI.esc(path.split('/').pop()) + ' is removed for good.',

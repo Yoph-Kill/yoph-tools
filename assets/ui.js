@@ -494,11 +494,17 @@ const UI = (() => {
     try { localStorage.setItem(flag, '1'); } catch (_) {}
   }
 
-  async function boot({ active, gate } = {}) {
+  /* `open` is for the help pages: they read without an account, but the rail
+     still shows whose account is signed in when there is one. */
+  async function boot({ active, gate, open = false } = {}) {
     const here = active || activeKey(currentFile());
     const rail = document.querySelector('.rail');
-    const signedIn = typeof Cloud === 'undefined' ? true : await Cloud.boot();
-    if (rail && !signedIn) {
+    let signedIn = true;
+    if (typeof Cloud !== 'undefined') {
+      if (open && !Cloud.hasToken) Cloud.boot().catch(() => {});
+      else signedIn = await Cloud.boot().catch(() => open);
+    }
+    if (rail && !signedIn && !open) {
       /* Every tool needs an account; the sign-in page is the only way in. */
       const next = location.pathname.split('/').pop() + location.search;
       location.replace('signin.html?next=' + encodeURIComponent(next));

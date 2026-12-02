@@ -16,6 +16,38 @@
   let zoom = 1;
   /* The point the reader is looking at, kept in place while zooming. */
   let anchor = null;   // { time, at }
+  const drag = { id: '', pin: null, x: 0, from: '', active: false, pointer: 0 };
+  let swallowClick = false;
+
+  function dateAt(x) {
+    const rect = track.getBoundingClientRect();
+    if (!rect.width || !span.width) return '';
+    const at = Math.min(Math.max((x - rect.left) / rect.width, 0), 1);
+    const time = span.min + at * (span.max - span.min);
+    return CAL.day(new Date(time));
+  }
+
+  function stopDrag() {
+    const wasDrag = drag.active;
+    const id = drag.id;
+    const from = drag.from;
+    const pin = drag.pin;
+    drag.id = '';
+    drag.pin = null;
+    drag.active = false;
+    document.body.classList.remove('cal-dragging');
+    if (pin) pin.classList.remove('is-dragging');
+    return { wasDrag, id, from };
+  }
+
+  function clampPins() {
+    const width = track.clientWidth;
+    track.querySelectorAll('.ev-pin').forEach(pin => {
+      const half = pin.offsetWidth / 2;
+      const x = (Number(pin.dataset.p) / 100) * width;
+      pin.style.left = Math.min(Math.max(x, half + 6), width - half - 6) + 'px';
+    });
+  }
 
   function setZoom(next) {
     zoom = Math.min(Math.max(next, 1), 40);
@@ -70,12 +102,18 @@
   function renderSelect() {
     const current = calendarSelect.value;
     calendarSelect.innerHTML = CAL.calendars()
-      .map(c => `<option value="${c.id}">${UI.esc(c.name)}</option>`)
+      .map(c => {
+        const locked = !CAL.canEdit(c.id);
+        return `<option value="${c.id}"${locked ? ' disabled' : ''}>${UI.esc(c.name)}${locked ? ' (read only)' : ''}</option>`;
+      })
       .join('');
-    if (current && CAL.calendar(current)) calendarSelect.value = current;
+    if (current && CAL.canEdit(current)) calendarSelect.value = current;
+    const editable = CAL.calendars().some(c => CAL.canEdit(c.id));
+    form.hidden = !editable;
   }
 
   function render() {
+    if (!CAL.ready) return;
     const events = [...CAL.visibleEvents('timeline')].sort((a, b) => a.date.localeCompare(b.date));
     countChip.textContent = events.length + (events.length === 1 ? ' point' : ' points');
     renderLegend();
@@ -128,6 +166,10 @@
         if (swallowClick) { swallowClick = false; return; }
         const event = CAL.events().find(x => x.id === pin.dataset.id);
         if (!event) return;
+        if (!CAL.canEdit(event.calendarId)) {
+          UI.toast('This calendar is read only.');
+          return;
+        }
         const ok = await UI.confirm({
           title: 'Delete event?',
           body: UI.esc(event.title) + ' — ' + event.date + ' (' + CAL.nameOf(event.calendarId) + ')',
@@ -148,7 +190,7 @@
     const pin = e.target.closest('.ev-pin[data-id]');
     if (!pin) return;
     const event = CAL.events().find(x => x.id === pin.dataset.id);
-    if (!event) return;
+    if (!event || !CAL.canEdit(event.calendarId)) return;
     drag.id = event.id;
     drag.pin = pin;
     drag.from = event.date;
@@ -202,6 +244,10 @@
       const date = dateInput.value;
       const title = titleInput.value.trim();
       if (!date || !title) return;
+      if (!CAL.canEdit(calendarSelect.value)) {
+        UI.toast('This calendar is read only.');
+        return;
+      }
       CAL.addEvent({ calendarId: calendarSelect.value, date, title });
       titleInput.value = '';
       UI.dirty.clear('form');

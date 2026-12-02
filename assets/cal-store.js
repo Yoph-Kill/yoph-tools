@@ -45,6 +45,9 @@ const CAL = (() => {
       for (const calendar of state.calendars) {
         const text = pack(calendar);
         if (written.get(calendar.id) === text) continue;
+        /* One calendar shared with you as view only must not hold up the
+           others: skip it and let its own page say why. */
+        if (!canEdit(calendar.id)) continue;
         await VFS.write(pathOf(calendar.id), text, options);
         written.set(calendar.id, text);
         known.add(calendar.id);
@@ -54,6 +57,7 @@ const CAL = (() => {
       for (const id of [...known]) {
         if (state.calendars.some(calendar => calendar.id === id)) continue;
         if (accountSilent()) break;
+        if (!canEdit(id)) continue;
         await VFS.remove(pathOf(id), options);
         known.delete(id);
         written.delete(id);
@@ -228,14 +232,25 @@ const CAL = (() => {
     return next;
   }
 
-  const calendars = () => state.calendars;
-  const calendar = id => state.calendars.find(c => c.id === id) || null;
+  const calendars = () => (state ? state.calendars : []);
+  const calendar = id => calendars().find(c => c.id === id) || null;
   const colorOf = id => (calendar(id) || {}).color || PALETTE[0];
   const nameOf = id => (calendar(id) || {}).name || 'Calendar';
-  const events = () => state.events;
+  const events = () => (state ? state.events : []);
+
+  /* A calendar shared with you as view only is not yours to change: the
+     server would refuse the write, so every edit path asks this first. */
+  function canEdit(id) {
+    return typeof VFS === 'undefined' || !VFS.canWrite || VFS.canWrite(pathOf(id));
+  }
+
+  function refuse() {
+    if (typeof UI !== 'undefined' && UI.toast) UI.toast('This calendar is read only.');
+    return null;
+  }
 
   function visibleEvents(scope) {
-    return state.events.filter(e => isVisible(e.calendarId, scope));
+    return events().filter(e => isVisible(e.calendarId, scope));
   }
 
   function onDate(date) {
@@ -256,7 +271,7 @@ const CAL = (() => {
 
   function renameCalendar(id, name) {
     const cal = calendar(id);
-    if (!cal) return null;
+    if (!cal || !canEdit(id)) return null;
     const next = String(name || '').trim() || cal.name;
     if (next === cal.name) return cal;
     cal.name = next;
@@ -266,7 +281,7 @@ const CAL = (() => {
 
   function setColor(id, color) {
     const cal = calendar(id);
-    if (!cal || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+    if (!cal || !canEdit(id) || !/^#[0-9a-f]{6}$/i.test(color)) return null;
     if (color === cal.color) return cal;
     cal.color = color;
     save();
@@ -274,7 +289,7 @@ const CAL = (() => {
   }
 
   function removeCalendar(id) {
-    if (state.calendars.length < 2) return false;
+    if (!canEdit(id) || state.calendars.length < 2) return false;
     state.calendars = state.calendars.filter(c => c.id !== id);
     state.events = state.events.filter(e => e.calendarId !== id);
     save();
@@ -282,7 +297,8 @@ const CAL = (() => {
   }
 
   function addEvent({ calendarId, date, title, notes, uid: sourceUid }) {
-    const target = calendar(calendarId) || state.calendars[0];
+    const target = calendar(calendarId) || calendars()[0];
+    if (!target || !canEdit(target.id)) return refuse();
     const event = {
       id: uid(),
       calendarId: target.id,
@@ -299,7 +315,7 @@ const CAL = (() => {
   /* A patch that matches what the event already says is not an edit, and an
      edit is what triggers a sync. */
   function updateEvent(id, patch) {
-    const event = state.events.find(e => e.id === id);
+    const event = events().find(e => e.id === id);
     if (!event) return null;
     const next = {
       date: patch.date ? String(patch.date).slice(0, 10) : event.date,
@@ -309,12 +325,16 @@ const CAL = (() => {
     };
     if (next.date === event.date && next.title === event.title
       && next.notes === event.notes && next.calendarId === event.calendarId) return event;
+    /* Moving an event between calendars changes both files. */
+    if (!canEdit(event.calendarId) || !canEdit(next.calendarId)) return refuse();
     Object.assign(event, next);
     save();
     return event;
   }
 
   function removeEvent(id) {
+    const event = events().find(e => e.id === id);
+    if (!event || !canEdit(event.calendarId)) return false;
     const before = state.events.length;
     state.events = state.events.filter(e => e.id !== id);
     if (state.events.length !== before) save();
@@ -377,7 +397,9 @@ const CAL = (() => {
     if (!fresh.length) return { calendar: null, added: 0, skipped };
 
     /* Importing the same file twice should top up its calendar, not make another. */
-    const cal = state.calendars.find(c => c.name.toLowerCase() === name.toLowerCase()) || addCalendar(name);
+    const cal = state.calendars.find(c => c.name.toLowerCase() === name.toLowerCase() && canEdit(c.id))
+      || addCalendar(name);
+    if (!cal) return { calendar: null, added: 0, skipped: parsed.events.length };
     let added = 0;
     for (const e of fresh) {
       state.events.push({
@@ -397,12 +419,14 @@ const CAL = (() => {
 
   return {
     PALETTE,
+    get ready() { return Boolean(state); },
     ensure,
     reload,
     save,
     day,
     calendars,
     calendar,
+    canEdit,
     colorOf,
     nameOf,
     isVisible,

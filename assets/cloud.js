@@ -413,6 +413,10 @@ const Cloud = (() => {
       if (cached) {
         /* Paint the tree from last time straight away, then catch up. */
         const state = stateFromCache(cached);
+        /* Polling needs the tree this page is holding, and a page that never
+           writes never calls flush: without this, a share made elsewhere only
+           arrived on the next reload. */
+        live = state;
         refreshInto(state)
           .then(() => document.dispatchEvent(new CustomEvent('cloud-changed')))
           .catch(() => {})
@@ -420,6 +424,7 @@ const Cloud = (() => {
         return state;
       }
       const state = { files: {}, dirs: ['/'] };
+      live = state;
       try {
         await refreshInto(state);
       } finally {

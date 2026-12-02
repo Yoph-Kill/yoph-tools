@@ -124,8 +124,10 @@ const Share = (() => {
   /** Calendars are one file each, so ask which one before showing the sheet. */
   function calendar() {
     if (typeof CAL === 'undefined') return UI.toast('The calendar is still loading.');
-    const list = CAL.calendars();
-    if (!list.length) return UI.toast('Make a calendar first.');
+    /* Only your own calendars can be shared: a calendar someone shared with
+       you is theirs to hand out. */
+    const list = CAL.calendars().filter(cal => CAL.canEdit(cal.id));
+    if (!list.length) return UI.toast('You have no calendar of your own to share.');
     if (list.length === 1) return open('/data/calendars/' + list[0].id + '.json');
 
     const holder = sheet('<p class="section-desc">Which calendar do you want to share?</p>'

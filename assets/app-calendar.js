@@ -124,13 +124,16 @@
     calList.innerHTML = CAL.calendars().map(cal => {
       const count = CAL.events().filter(e => e.calendarId === cal.id).length;
       const on = CAL.isVisible(cal.id);
+      const editable = CAL.canEdit(cal.id);
+      const title = editable ? 'Colour' : 'Shared with you as view only';
       return `<div class="cal-item ${on ? '' : 'off'}" data-cal="${cal.id}">
-        <button class="chip-swatch sm" data-color="${cal.id}" style="--c:${cal.color}" title="Colour"></button>
-        <span class="cal-name grow" data-rename="${cal.id}" title="Rename">${UI.esc(cal.name)}</span>
+        <button class="chip-swatch sm" ${editable ? `data-color="${cal.id}"` : 'disabled'} style="--c:${cal.color}" title="${title}"></button>
+        <span class="cal-name grow" ${editable ? `data-rename="${cal.id}" title="Rename"` : 'title="Shared with you as view only"'}>${UI.esc(cal.name)}</span>
+        ${editable ? '' : '<span class="readonly-chip" style="font-size:11px">Read only</span>'}
         <span class="cal-n">${count}</span>
         <button class="btn icon sm" data-eye="${cal.id}" title="${on ? 'Hide' : 'Show'}"
           aria-pressed="${on}">${UI.icon(on ? 'eye' : 'eyeOff', 15)}</button>
-        <button class="btn icon sm" data-cal-menu="${cal.id}" title="Options">${UI.icon('more', 15)}</button>
+        ${editable ? `<button class="btn icon sm" data-cal-menu="${cal.id}" title="Options">${UI.icon('more', 15)}</button>` : ''}
       </div>`;
     }).join('');
 
@@ -163,43 +166,53 @@
 
   function eventChip(event) {
     const color = CAL.colorOf(event.calendarId);
+    const hint = CAL.canEdit(event.calendarId) ? 'drag to move' : 'read only';
     return `<div class="cal-ev" data-ev="${event.id}" draggable="false" style="--c:${color}"
-      title="${UI.esc(event.title)} · ${UI.esc(CAL.nameOf(event.calendarId))} · drag to move">${UI.esc(event.title)}</div>`;
+      title="${UI.esc(event.title)} · ${UI.esc(CAL.nameOf(event.calendarId))} · ${hint}">${UI.esc(event.title)}</div>`;
   }
 
   function taskChip(task) {
     return `<div class="cal-ev cal-task" data-task="${task.id}" title="${UI.esc(task.title)} · Planner">${UI.esc(task.title)}</div>`;
   }
 
-  /* One event: rename it, move it to another date or calendar, add notes. */
+  /* One event: rename it, move it to another date or calendar, add notes.
+     A calendar shared with you as view only opens the same sheet to read. */
   function openEvent(event) {
+    const editable = CAL.canEdit(event.calendarId);
     const options = CAL.calendars()
-      .map(c => `<option value="${c.id}"${c.id === event.calendarId ? ' selected' : ''}>${UI.esc(c.name)}</option>`)
+      .map(c => {
+        /* The event's own calendar stays listed even when it is read only, or
+           the closed select shows nothing. */
+        const locked = !CAL.canEdit(c.id) && c.id !== event.calendarId;
+        return `<option value="${c.id}"${c.id === event.calendarId ? ' selected' : ''}${locked ? ' disabled' : ''}>${UI.esc(c.name)}${locked ? ' (read only)' : ''}</option>`;
+      })
       .join('');
     const { scrim, close } = sheet(`
       <h2>${UI.esc(event.title)}</h2>
       <p class="meta" style="margin:2px 0 16px">${UI.esc(CAL.nameOf(event.calendarId))} · ${longDate(event.date)}</p>
+      ${editable ? '' : '<p class="meta" style="margin:0 0 14px">Shared with you as view only.</p>'}
       <form data-event style="display:grid;gap:12px">
         <div class="field"><label for="ev-title">Title</label>
-          <input class="input" id="ev-title" name="title" value="${UI.esc(event.title)}" autocomplete="off"></div>
+          <input class="input" id="ev-title" name="title" value="${UI.esc(event.title)}" autocomplete="off"${editable ? '' : ' disabled'}></div>
         <div class="row" style="gap:10px">
           <div class="field grow"><label for="ev-date">Date</label>
-            <input class="input" id="ev-date" name="date" type="date" value="${event.date}"></div>
+            <input class="input" id="ev-date" name="date" type="date" value="${event.date}"${editable ? '' : ' disabled'}></div>
           <div class="field grow"><label for="ev-cal">Calendar</label>
-            <select class="input" id="ev-cal" name="calendar">${options}</select></div>
+            <select class="input" id="ev-cal" name="calendar"${editable ? '' : ' disabled'}>${options}</select></div>
         </div>
         <div class="field"><label for="ev-notes">Notes</label>
-          <textarea class="input" id="ev-notes" name="notes" rows="3">${UI.esc(event.notes || '')}</textarea></div>
+          <textarea class="input" id="ev-notes" name="notes" rows="3"${editable ? '' : ' disabled'}>${UI.esc(event.notes || '')}</textarea></div>
         <div class="row" style="justify-content:space-between;gap:8px;margin-top:4px">
-          <button class="btn danger" type="button" data-del>${UI.icon('trash', 15)} Delete</button>
+          ${editable ? `<button class="btn danger" type="button" data-del>${UI.icon('trash', 15)} Delete</button>` : '<span></span>'}
           <div class="row" style="gap:8px">
-            <button class="btn ghost" type="button" data-close>Cancel</button>
-            <button class="btn primary" type="submit">Save</button>
+            <button class="btn ghost" type="button" data-close>${editable ? 'Cancel' : 'Close'}</button>
+            ${editable ? '<button class="btn primary" type="submit">Save</button>' : ''}
           </div>
         </div>
       </form>`);
 
-    scrim.querySelector('[data-del]').addEventListener('click', async () => {
+    const del = scrim.querySelector('[data-del]');
+    if (del) del.addEventListener('click', async () => {
       const ok = await UI.confirm({
         title: 'Delete event?',
         body: '“' + UI.esc(event.title) + '” on ' + longDate(event.date) + ' will be deleted.',
@@ -214,6 +227,7 @@
 
     scrim.querySelector('form').addEventListener('submit', e => {
       e.preventDefault();
+      if (!editable) return;
       const form = e.target;
       const patch = {
         title: form.querySelector('[name="title"]').value.trim() || event.title,
@@ -280,6 +294,8 @@
     swallowClick = false;
     const chip = e.target.closest('.cal-ev[data-ev]');
     if (!chip) return;
+    const event = CAL.events().find(x => x.id === chip.dataset.ev);
+    if (!event || !CAL.canEdit(event.calendarId)) return;
     drag.id = chip.dataset.ev;
     drag.chip = chip;
     drag.from = chip.closest('.cal-day').dataset.day;
@@ -370,15 +386,24 @@
     });
   }
 
+  function calendarOptions(selected) {
+    return CAL.calendars()
+      .map(c => {
+        const locked = !CAL.canEdit(c.id);
+        return `<option value="${c.id}"${c.id === selected ? ' selected' : ''}${locked ? ' disabled' : ''}>${UI.esc(c.name)}${locked ? ' (read only)' : ''}</option>`;
+      })
+      .join('');
+  }
+
+  const anyEditable = () => CAL.calendars().some(c => CAL.canEdit(c.id));
+
   function openDay(day) {
     const { scrim, close } = sheet('');
 
     const paint = () => {
       const events = CAL.onDate(day);
       const tasks = PLAN.dueOn(day);
-      const options = CAL.calendars()
-        .map(c => `<option value="${c.id}">${UI.esc(c.name)}</option>`)
-        .join('');
+      const options = calendarOptions();
       scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
         <div class="row" style="justify-content:space-between">
           <h2>${longDate(day)}</h2>
@@ -391,8 +416,8 @@
               <div class="title">${UI.esc(e.title)}</div>
               <div class="meta">${UI.esc(CAL.nameOf(e.calendarId))}${e.notes ? ' · ' + UI.esc(e.notes) : ''}</div>
             </button>
-            <button class="btn icon" data-open="${e.id}" type="button" title="Edit or move">${UI.icon('edit')}</button>
-            <button class="btn icon danger" data-del="${e.id}" type="button" title="Delete">${UI.icon('trash')}</button>
+            <button class="btn icon" data-open="${e.id}" type="button" title="${CAL.canEdit(e.calendarId) ? 'Edit or move' : 'Read only'}">${UI.icon(CAL.canEdit(e.calendarId) ? 'edit' : 'eye')}</button>
+            ${CAL.canEdit(e.calendarId) ? `<button class="btn icon danger" data-del="${e.id}" type="button" title="Delete">${UI.icon('trash')}</button>` : ''}
           </div>`).join('')}
           ${tasks.map(t => `<div class="doc-row">
             <button class="check" data-check="${t.id}" role="checkbox" aria-checked="false"
@@ -406,11 +431,11 @@
           ${!events.length && !tasks.length
             ? `<div class="empty">${UI.icon('calendar')}<div>No events.</div></div>` : ''}
         </div>
-        <form class="row wrap" data-add style="margin-top:14px;gap:8px">
+        ${anyEditable() ? `<form class="row wrap" data-add style="margin-top:14px;gap:8px">
           <input class="input" name="title" placeholder="Add something…" autocomplete="off" style="flex:1;min-width:180px">
           <select class="input" name="calendar" style="width:auto">${options}</select>
           <button class="btn primary" type="submit">Add</button>
-        </form>
+        </form>` : '<p class="meta" style="margin-top:14px">This calendar is shared with you as view only.</p>'}
       </div>`;
     };
 
@@ -452,7 +477,12 @@
       const input = form.querySelector('input[name="title"]');
       const title = input.value.trim();
       if (!title) return;
-      CAL.addEvent({ calendarId: form.querySelector('select[name="calendar"]').value, date: day, title });
+      const calendarId = form.querySelector('select[name="calendar"]').value;
+      if (!CAL.canEdit(calendarId)) {
+        UI.toast('This calendar is read only.');
+        return;
+      }
+      CAL.addEvent({ calendarId, date: day, title });
       render();
       paint();
       scrim.querySelector('input[name="title"]').focus();
@@ -476,9 +506,7 @@
   function renderDayPanel() {
     const events = CAL.onDate(selected);
     const tasks = PLAN.dueOn(selected);
-    const options = CAL.calendars()
-      .map(c => `<option value="${c.id}">${UI.esc(c.name)}</option>`)
-      .join('');
+    const options = calendarOptions();
     const bits = [];
     if (events.length) bits.push(events.length + (events.length === 1 ? ' event' : ' events'));
     if (tasks.length) bits.push(tasks.length + (tasks.length === 1 ? ' task' : ' tasks'));
@@ -495,7 +523,7 @@
             <div class="t">${UI.esc(e.title)}</div>
             <div class="m">${UI.esc(CAL.nameOf(e.calendarId))}</div>
           </button>
-          <button class="btn icon sm danger" data-del="${e.id}" type="button" title="Delete">${UI.icon('trash', 15)}</button>
+          ${CAL.canEdit(e.calendarId) ? `<button class="btn icon sm danger" data-del="${e.id}" type="button" title="Delete">${UI.icon('trash', 15)}</button>` : ''}
         </div>`).join('')}
         ${tasks.map(t => `<div class="dp-item">
           <button class="check" data-check="${t.id}" role="checkbox" aria-checked="false"
@@ -509,16 +537,17 @@
           ? `<div class="empty" style="border:0;padding:18px 0">${UI.icon('calendar')}<div>Free day.</div></div>`
           : ''}
       </div>
-      <form class="dp-add" data-add>
+      ${anyEditable() ? `<form class="dp-add" data-add>
         <input class="input" name="title" placeholder="Add an event…" autocomplete="off">
         <div class="row" style="gap:6px">
           <select class="input" name="calendar" style="flex:1">${options}</select>
           <button class="btn primary sm" type="submit">Add</button>
         </div>
-      </form>`;
+      </form>` : '<p class="meta">This calendar is shared with you as view only.</p>'}`;
   }
 
   function render() {
+    if (!CAL.ready) return;
     const shown = CAL.visibleEvents().length;
     countChip.textContent = shown + (shown === 1 ? ' event' : ' events');
     renderCalendars();
@@ -583,7 +612,12 @@
       const input = dayPanel.querySelector('input[name="title"]');
       const title = input.value.trim();
       if (!title) return;
-      CAL.addEvent({ calendarId: dayPanel.querySelector('select[name="calendar"]').value, date: selected, title });
+      const calendarId = dayPanel.querySelector('select[name="calendar"]').value;
+      if (!CAL.canEdit(calendarId)) {
+        UI.toast('This calendar is read only.');
+        return;
+      }
+      CAL.addEvent({ calendarId, date: selected, title });
       input.value = '';
       render();
       dayPanel.querySelector('input[name="title"]').focus();
