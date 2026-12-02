@@ -886,6 +886,10 @@ How to work:
   }
 
   function pathFor(chat, keep) {
+    /* A chat someone shared with you keeps its place: the file is theirs, so
+       saving under a new name would fork it instead of adding to it. */
+    const record = keep ? VFS.meta(keep) : null;
+    if (record && record.access && record.access !== 'owner') return keep;
     const wanted = `${DIR}/${slug(chat.title)}.yophchat`;
     if (wanted === keep) return wanted;
     if (!VFS.stat(wanted)) return wanted;

@@ -173,7 +173,12 @@ export function createApi(db: Db, env: Env) {
       return { id: existing.id, rev, path: existing.path, updatedAt: nowIso() };
     }
 
-    const { ownerId, parent } = await ownerForParent(user, item && item.parentId ? String(item.parentId) : null);
+    /* A folder can be someone else's while the file you drop in it is yours:
+       what you write belongs to you, even inside a folder shared with you.
+       That way the folder's owner deleting it cannot take your work, and the
+       bytes come out of your own space. */
+    const { parent } = await ownerForParent(user, item && item.parentId ? String(item.parentId) : null);
+    const ownerId = user.id;
     const name = cleanName(item && item.name, 'Untitled');
     const dir = parent ? String(parent.path) : '/';
     const path = joinPath(dir, name);
@@ -387,7 +392,8 @@ export function createApi(db: Db, env: Env) {
     },
 
     async 'files.mkdir'(payload, ctx) {
-      const { ownerId, parent } = await ownerForParent(ctx.user, payload.parentId ? String(payload.parentId) : null);
+      const { parent } = await ownerForParent(ctx.user, payload.parentId ? String(payload.parentId) : null);
+      const ownerId = ctx.user.id;
       const name = cleanName(payload.name, 'Folder');
       const dir = parent ? String(parent.path) : '/';
       const path = joinPath(dir, name);
@@ -438,19 +444,28 @@ export function createApi(db: Db, env: Env) {
     async 'files.delete'(payload, ctx) {
       const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [];
       let deleted = 0;
+      let kept = 0;
       for (const id of ids) {
         const row = await store.fileFor(ctx.user.id, id);
         if (!row) continue;
         if (String(row.owner_id) !== ctx.user.id) {
-          /* Deleting someone else's file from your list gives up the share. */
+          /* Deleting someone else's file from your list gives up the share, but
+             not the files you put inside it: those move to your own tree. */
+          if (row.type === 'folder') kept += await store.rehome(ctx.user.id, [String(row.path)]);
           await store.leaveShare(id, ctx.user.id);
           deleted += 1;
           continue;
         }
+        /* Others may have written into this folder. Move their work out first
+           so a delete never takes what someone else made. */
+        const doomed = await store.doomedPaths(ctx.user.id, [id]);
+        for (const ownerId of await store.otherOwnersInside(ctx.user.id, doomed)) {
+          kept += await store.rehome(ownerId, doomed);
+        }
         await store.deleteFiles(ctx.user.id, [id]);
         deleted += 1;
       }
-      return { deleted };
+      return { deleted, kept };
     },
 
     async 'shares.create'(payload, ctx) {
@@ -499,6 +514,14 @@ export function createApi(db: Db, env: Env) {
     },
 
     async 'shares.revoke'(payload, ctx) {
+      const share = await store.shareById(String(payload.shareId || ''));
+      /* Taking a folder back must not hide what the other person put in it. */
+      if (share && String(share.owner_id) === ctx.user.id && share.target_user_id) {
+        const row = await store.fileFor(ctx.user.id, String(share.file_id));
+        if (row && row.type === 'folder') {
+          await store.rehome(String(share.target_user_id), [String(row.path)]);
+        }
+      }
       await store.revokeShare(String(payload.shareId || ''), ctx.user.id);
       return { ok: true };
     },
@@ -515,6 +538,11 @@ export function createApi(db: Db, env: Env) {
     },
 
     async 'shares.leave'(payload, ctx) {
+      const row = await store.fileFor(ctx.user.id, String(payload.fileId || ''));
+      if (row && row.type === 'folder') {
+        /* Your own files inside go with you, not down with the share. */
+        await store.rehome(ctx.user.id, [String(row.path)]);
+      }
       await store.leaveShare(String(payload.fileId || ''), ctx.user.id);
       return { ok: true };
     },

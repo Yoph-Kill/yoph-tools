@@ -269,20 +269,54 @@ const Cloud = (() => {
         while (cursor && guard++ < 40) { parts.unshift(cursor.name); cursor = byId.get(cursor.parentId); }
         return '/' + parts.join('/');
       };
-      /* The sheet can hold more than one row for a path, from a client that
-         inserted instead of updating or from a folder created twice. Keep the
-         newest, or an older copy can arrive last and paint stale content. */
-      const newest = new Map();
-      files.forEach(file => {
-        const key = pathOf(file);
-        const held = newest.get(key);
-        if (!held || String(file.updatedAt) > String(held.updatedAt)
-          || (String(file.updatedAt) === String(held.updatedAt) && Number(file.rev || 0) > Number(held.rev || 0))) {
-          newest.set(key, file);
+      /* Two rows can want the same path: the same file twice, or your own file
+         and one shared with you. Yours keeps the plain path; anything else
+         moves beside it with the owner's name, so a share never hides a file
+         you already had and neither copy is dropped. */
+      const mine = (file) => !file.access || file.access === 'owner';
+      const fresher = (a, b) => String(a.updatedAt) > String(b.updatedAt)
+        || (String(a.updatedAt) === String(b.updatedAt) && Number(a.rev || 0) > Number(b.rev || 0));
+      const ordered = files.slice().sort((a, b) => {
+        if ((a.type === 'folder') !== (b.type === 'folder')) return a.type === 'folder' ? -1 : 1;
+        if (a.type === 'folder') {
+          const depth = pathOf(a).split('/').length - pathOf(b).split('/').length;
+          if (depth) return depth;
         }
+        if (mine(a) !== mine(b)) return mine(a) ? -1 : 1;
+        return fresher(a, b) ? -1 : 1;
       });
-      files = [...newest.values()];
-      files.forEach(file => serverPaths.add(pathOf(file)));
+
+      const aliases = new Map();   // original folder path -> where it shows
+      const placed = new Map();       // shown path -> file
+      const throughAliases = (path) => {
+        let out = path;
+        for (const [from, to] of aliases) {
+          if (out === from || out.startsWith(from + '/')) { out = to + out.slice(from.length); break; }
+        }
+        return out;
+      };
+      const beside = (path, file) => {
+        const at = path.lastIndexOf('/');
+        const dir = at > 0 ? path.slice(0, at) : '';
+        const name = path.slice(at + 1);
+        const dot = name.lastIndexOf('.');
+        const stem = dot > 0 ? name.slice(0, dot) : name;
+        const tail = dot > 0 ? name.slice(dot) : '';
+        const who = (file.owner && (file.owner.displayName || file.owner.username)) || 'shared';
+        let candidate = `${dir}/${stem} (${who})${tail}`;
+        let n = 2;
+        while (placed.has(candidate)) candidate = `${dir}/${stem} (${who} ${n++})${tail}`;
+        return candidate;
+      };
+
+      ordered.forEach(file => {
+        const original = pathOf(file);
+        let path = throughAliases(original);
+        if (placed.has(path)) path = beside(path, file);
+        placed.set(path, file);
+        if (file.type === 'folder' && path !== original) aliases.set(original, path);
+      });
+      placed.forEach((file, path) => serverPaths.add(path));
       Object.keys(state.files).forEach(path => {
         const local = state.files[path];
         const base = snapshot.get(path);
@@ -293,8 +327,7 @@ const Cloud = (() => {
       snapshot.clear();
       state.files = {};
       state.dirs = (state.dirs || []).filter(path => path === '/');
-      files.forEach(file => {
-        const path = pathOf(file);
+      placed.forEach((file, path) => {
         meta.set(path, { id: file.id, rev: file.rev, access: file.access, owner: file.owner, type: file.type });
         if (file.type === 'folder') {
           if (!state.dirs.includes(path)) state.dirs.push(path);
