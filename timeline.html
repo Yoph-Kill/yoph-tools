@@ -34,6 +34,7 @@
       <select class="input" id="calendar" style="width:auto" title="Calendar"></select>
       <button class="btn primary" type="submit">Add</button>
     </form>
+    <p class="hint" id="read-only-note" hidden>Every calendar here is shared with you as view only.</p>
 
     <div class="cal-legend" id="legend"></div>
 
@@ -50,7 +51,7 @@
 <script src="assets/icons.js?v=64"></script>
 <script src="assets/ui.js?v=68"></script>
 <script src="assets/cal-store.js?v=65"></script>
-<script src="assets/app-timeline.js?v=65"></script>
+<script src="assets/app-timeline.js?v=67"></script>
 <script>
 document.querySelector('[data-share-cal]')?.addEventListener('click', () => {
   if (typeof Share === 'undefined') return;

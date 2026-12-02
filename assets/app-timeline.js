@@ -7,6 +7,7 @@
   const dateInput = document.getElementById('date');
   const titleInput = document.getElementById('title');
   const calendarSelect = document.getElementById('calendar');
+  const roNote = document.getElementById('read-only-note');
 
   const save = () => CAL.save();
 
@@ -92,9 +93,10 @@
   function renderLegend() {
     legend.innerHTML = CAL.calendars().map(cal => {
       const on = CAL.isVisible(cal.id, 'timeline');
+      const locked = !CAL.canEdit(cal.id);
       return `<button class="cal-chip ${on ? '' : 'off'}" data-toggle="${cal.id}" type="button"
-        aria-pressed="${on}" title="${on ? 'Hide' : 'Show'} ${UI.esc(cal.name)}">
-        <span class="chip-swatch sm" style="--c:${cal.color}"></span>${UI.esc(cal.name)}
+        aria-pressed="${on}" title="${on ? 'Hide' : 'Show'} ${UI.esc(cal.name)}${locked ? ' (read only)' : ''}">
+        <span class="chip-swatch sm" style="--c:${cal.color}"></span>${UI.esc(cal.name)}${locked ? '<span class="readonly-chip" style="margin-left:6px;font-size:11px">Read only</span>' : ''}
       </button>`;
     }).join('');
   }
@@ -110,6 +112,7 @@
     if (current && CAL.canEdit(current)) calendarSelect.value = current;
     const editable = CAL.calendars().some(c => CAL.canEdit(c.id));
     form.hidden = !editable;
+    if (roNote) roNote.hidden = editable;
   }
 
   function render() {
