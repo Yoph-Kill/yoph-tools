@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <title>Settings — Yoph Suite</title>
-<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
+<script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=63">
+<link rel="stylesheet" href="assets/site.css?v=65">
 </head>
 <body>
 <div class="app">
@@ -19,7 +19,7 @@
     <div class="page-head sticky-head">
       <h1>Settings</h1>
       <div class="grow"></div>
-      <a class="btn ghost sm" href="help-settings.html">Help</a>
+      <a class="btn ghost sm" href="help.html#/settings">Help</a>
     </div>
 
     <div class="settings-shell">
@@ -33,11 +33,11 @@
   </main>
 </div>
 
-<script src="assets/vfs.js?v=63"></script>
-<script src="assets/cloud.js?v=63"></script>
-<script src="assets/icons.js?v=63"></script>
-<script src="assets/ui.js?v=63"></script>
-<script src="assets/app-account.js?v=63"></script>
-<script src="assets/app-settings.js?v=63"></script>
+<script src="assets/vfs.js?v=64"></script>
+<script src="assets/cloud.js?v=65"></script>
+<script src="assets/icons.js?v=64"></script>
+<script src="assets/ui.js?v=64"></script>
+<script src="assets/app-account.js?v=64"></script>
+<script src="assets/app-settings.js?v=64"></script>
 </body>
 </html>

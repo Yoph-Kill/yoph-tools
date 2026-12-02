@@ -55,6 +55,14 @@
 - Class names collide easily in this sheet: `.task` is the planner card, `.check` is the checkbox,
   `.chip-swatch` is a colour dot. Qualify new ones (`.cal-dot.is-task`) instead of reusing a bare
   name, or the other component's padding/border comes with it.
+- Dev backend: Supabase edge function at `http://localhost:12001/` (`supabase/functions/api/api.ts`),
+  static site at `http://localhost:12000/` served from a copy in `/tmp/site2` whose `cloud.js`
+  `ENDPOINT` is rewritten to the local API. `files.put` takes `{files:[{name,parentId,app,content}]}`
+  and `files.delete` takes `{ids}`, not `id`/`path`.
+- Sharing: `writeCache` stores only files you own, so a shared file's `access` is known only after
+  the first live pull — any page that decides read-only must re-check on `cloud-changed` **and**
+  `Cloud.whenSynced()`. The cache is per account (`user` field, checked in `readCache`); without that
+  the next person to sign in in the same browser inherits the previous tree.
 - Local preview server must bind the container IP (`10.8.22.212:12001`). `0.0.0.0` gives
   EADDRINUSE (runtime proxy owns it) and `127.0.0.1` is a 502 from the public host. Serve with
   `Cache-Control: no-store` while iterating, or old `?v=` assets keep masking fixes.

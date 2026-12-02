@@ -1,4 +1,9 @@
-/* Landing page for a share link: /share.html?t=<token>. */
+/* Landing page for a share link: /share.html?t=<token>.
+ *
+ * Signed in, opening the link adds the file to your account and takes you
+ * straight into the app that owns it. Signed out, it offers the sign-in page
+ * and comes back here afterwards.
+ */
 (() => {
   const params = new URLSearchParams(location.search);
   const token = params.get('t') || '';
@@ -7,15 +12,22 @@
   const error = document.getElementById('share-error');
   const go = document.getElementById('share-go');
 
-  const EXT = { yophdoc: 'word-editor.html?doc=', yophpaint: 'paint-canvas.html?doc=',
-    yophchat: 'ai.html?chat=', ics: 'calendar.html', yophcal: 'calendar.html', yophtime: 'timeline.html' };
+  const EXT = {
+    yophdoc: 'word-editor.html?doc=',
+    md: 'word-editor.html?doc=',
+    yophpaint: 'paint-canvas.html?doc=',
+    yophchat: 'ai.html?chat=',
+    ics: 'calendar.html',
+    yophcal: 'calendar.html',
+    yophtime: 'timeline.html',
+  };
 
-  function openUrl(file, path) {
-    const ext = (file.name.split('.').pop() || '').toLowerCase();
+  function openUrl(file) {
+    const ext = (String(file.name).split('.').pop() || '').toLowerCase();
     const base = EXT[ext];
     if (!base) return 'files.html';
     if (!base.includes('=')) return base;
-    return base + encodeURIComponent(path);
+    return base + encodeURIComponent(file.path);
   }
 
   function fail(message) {
@@ -23,6 +35,22 @@
     error.classList.add('on');
     title.textContent = 'That link does not work';
     lead.textContent = 'Ask the owner for a new one.';
+  }
+
+  function busyButton(text) {
+    go.hidden = false;
+    go.disabled = true;
+    go.textContent = text;
+  }
+
+  /* Adding is idempotent on the server, so opening the link twice is safe. */
+  async function addAndOpen() {
+    busyButton('Adding…');
+    const added = await Cloud.acceptShare(token);
+    const list = await Cloud.call('files.list');
+    const file = (list.files || []).find(entry => entry.id === added.fileId);
+    if (!file) throw new Error('The file was added but has not appeared yet. Try again.');
+    location.replace(openUrl(file));
   }
 
   (async () => {
@@ -50,19 +78,22 @@
     go.textContent = 'Add to my files and open';
     go.hidden = false;
     go.addEventListener('click', async () => {
-      go.disabled = true;
-      go.textContent = 'Adding…';
-      try {
-        const added = await Cloud.acceptShare(token);
-        const list = await Cloud.call('files.list');
-        const file = (list.files || []).find(entry => entry.id === added.fileId);
-        location.replace(file ? openUrl(file, file.path) : 'files.html');
-      } catch (err) {
+      try { await addAndOpen(); }
+      catch (err) {
         go.disabled = false;
         go.textContent = 'Try again';
         error.textContent = err.message;
         error.classList.add('on');
       }
     });
+
+    /* Signed in, the link is enough: no second click to get the file. */
+    try { await addAndOpen(); }
+    catch (err) {
+      go.disabled = false;
+      go.textContent = 'Try again';
+      error.textContent = err.message;
+      error.classList.add('on');
+    }
   })();
 })();

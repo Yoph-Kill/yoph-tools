@@ -12,6 +12,8 @@
 
   let chat = null;
   let busy = false;
+  let readOnly = false;
+  let sharedBy = null;
 
   /* rendering ------------------------------------------------------------ */
   function inline(text) {
@@ -31,7 +33,12 @@
   }
 
   function bubbleHTML(message) {
-    if (message.role === 'user') return `<div class="bubble user">${UI.esc(message.text)}</div>`;
+    if (message.role === 'user') {
+      /* In a chat someone shared with you, the face beside each message says
+         whose words they are. */
+      const face = sharedBy ? `<span class="bubble-face">${Cloud.avatar(sharedBy, 22)}</span>` : '';
+      return `<div class="bubble-row user">${face}<div class="bubble user">${UI.esc(message.text)}</div></div>`;
+    }
     if (message.role === 'tool') {
       return `<div class="tool-line">${UI.icon('check', 14)}<span>${UI.esc(toolLabel(message))}</span></div>`;
     }
@@ -39,8 +46,13 @@
     return `<div class="bubble bot">${inline(message.text)}</div>`;
   }
 
+  function atBottom() {
+    return thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
+  }
+
   function renderThread() {
     if (!chat) return;
+    const stick = atBottom();
     const parts = [];
 
     if (AI.needsKey()) {
@@ -69,6 +81,8 @@
     }
 
     thread.innerHTML = parts.join('');
+    /* New text arrives while you read: follow it only if you were at the end. */
+    if (stick) thread.scrollTop = thread.scrollHeight;
 
     const keySave = document.getElementById('key-save');
     if (keySave) {
@@ -132,17 +146,46 @@
   }
 
   /* chat lifecycle ------------------------------------------------------- */
+  function composer() {
+    input.readOnly = readOnly;
+    input.placeholder = readOnly ? 'Read only' : 'Message Yoph AI';
+    sendBtn.disabled = readOnly || busy;
+    sendBtn.title = readOnly ? 'Read only' : 'Send';
+    sendBtn.classList.toggle('is-readonly', readOnly);
+  }
+
   function open(id) {
     const loaded = AI.load(id);
     if (!loaded) return;
     chat = loaded;
+    readOnly = Boolean(loaded.path) && !VFS.canWrite(loaded.path);
+    sharedBy = null;
+    if (loaded.path) {
+      const record = VFS.meta(loaded.path);
+      if (record && record.access && record.access !== 'owner') sharedBy = record.owner || null;
+    }
     if (!chat.contents) chat.contents = rebuildContents(chat);
     history.replaceState(null, '', '?chat=' + encodeURIComponent(chat.id));
     setTitle(chat.title);
     showList(false);
     renderChats();
     renderThread();
-    if (wide.matches) input.focus();
+    composer();
+    if (wide.matches && !readOnly) input.focus();
+    /* A shared chat is not in the cache, so the first pull is what says whether
+       it can be written. Re-check once the account has answered. */
+    if (typeof Cloud !== 'undefined' && Cloud.whenSynced) {
+      Cloud.whenSynced().then(() => {
+        if (!chat || chat.id !== loaded.id || !chat.path) return;
+        const now = !VFS.canWrite(chat.path);
+        if (now === readOnly) return;
+        readOnly = now;
+        const record = VFS.meta(chat.path);
+        sharedBy = record && record.access && record.access !== 'owner' ? record.owner || null : null;
+        composer();
+        renderThread();
+      }, () => {});
+    }
   }
 
   function rebuildContents(target) {
@@ -156,6 +199,9 @@
 
   function newChat() {
     chat = { id: null, title: 'New chat', messages: [], contents: [] };
+    readOnly = false;
+    sharedBy = null;
+    composer();
     history.replaceState(null, '', location.pathname);
     setTitle('New chat');
     showList(false);
@@ -167,6 +213,7 @@
   /* sending -------------------------------------------------------------- */
   async function submit(text) {
     if (busy) return;
+    if (readOnly) return UI.toast('This chat is read only.');
     const message = (text || input.value).trim();
     if (!message) return;
     if (AI.needsKey()) return UI.toast('Add a key first.');
@@ -184,6 +231,9 @@
     renderThread();
     renderChats();
     sendBtn.disabled = true;
+    /* The answer is not written until it is whole, so say the page is holding
+       something rather than let a tab close mid-run without a word. */
+    if (UI.dirty) UI.dirty.mark('ai');
 
     try {
       const { reply, contents } = await AI.send({
@@ -199,8 +249,9 @@
       chat.messages.push({ role: 'error', text: err.message });
     } finally {
       busy = false;
-      sendBtn.disabled = false;
-      AI.save(chat);
+      composer();
+      if (UI.dirty) UI.dirty.clear('ai');
+      try { AI.save(chat); } catch (err) { UI.toast(err.message); }
       renderThread();
       renderChats();
     }

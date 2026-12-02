@@ -5,7 +5,11 @@
  * lives in the sheet.
  */
 const Cloud = (() => {
-  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbz4-GlluxUbfuiVnppIp7VyzAx4XLn-ONdEIj-GbGlzHr3MEsaXIj8wiwfsxwZij-dy/exec';
+  /* Supabase project + the `api` edge function in supabase/functions/api.
+     The Google Sheet is no longer the live store: it keeps archived accounts
+     (server/yoph-cloud.gs), and the edge function moves them there. */
+  const SUPABASE_URL = 'https://xatomvnkvcxwqxfxxjrv.supabase.co';
+  const ENDPOINT = SUPABASE_URL + '/functions/v1/api';
   const K_TOKEN = 'yoph.token';
   const K_USER = 'yoph.user';
   const SYSTEM_FOLDERS = ['documents', 'drawings', 'chats'];
@@ -27,25 +31,31 @@ const Cloud = (() => {
 
   async function call(action, body, options) {
     const payload = Object.assign({ action }, body || {});
-    if (token && !(options && options.anonymous)) payload.token = token;
+    /* The session token travels in a header, not the body: share links carry a
+       token of their own and the two must not collide. */
+    const headers = { 'Content-Type': 'text/plain;charset=utf-8' };
+    if (token && !(options && options.anonymous)) headers.Authorization = 'Bearer ' + token;
     let res;
     try {
       res = await fetch(ENDPOINT, {
         method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        headers: headers,
         body: JSON.stringify(payload),
         redirect: 'follow',
       });
     } catch (err) {
       throw CloudError('Cannot reach Yoph Cloud. Check your connection.', 0);
     }
-    if (!res.ok) throw CloudError('Yoph Cloud answered ' + res.status + '.', res.status);
-    let data;
-    try { data = await res.json(); } catch (err) { throw CloudError('Yoph Cloud sent something unreadable.', res.status); }
+    /* The server sends its own words with a real status code, so read the body
+       first: "Your account is full" is more use than "answered 413". */
+    let data = null;
+    try { data = await res.json(); } catch (err) { data = null; }
     if (data && data.error) {
       if (data.error.code === 401) forget();
       throw CloudError(data.error.message, data.error.code);
     }
+    if (!res.ok) throw CloudError('Yoph Cloud answered ' + res.status + '.', res.status);
+    if (!data) throw CloudError('Yoph Cloud sent something unreadable.', res.status);
     return data;
   }
 
@@ -114,14 +124,22 @@ const Cloud = (() => {
     return false;
   }
 
+  /* cloud.js is loaded on its own by the share and sign-in pages, so it cannot
+     borrow UI.esc: escaping is local. */
+  function esc(text) {
+    return String(text == null ? '' : text)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
   function avatar(target, size) {
     const person = target || user || { avatar: { color: '#9aa0a6', emoji: '?' }, displayName: '?' };
     const colour = (person.avatar && person.avatar.color) || '#dd7e6b';
     const emoji = (person.avatar && person.avatar.emoji) || '🙂';
     const px = size || 22;
-    return '<span class="avatar" style="--av:' + UI.esc(colour) + ';width:' + px + 'px;height:' + px
-      + 'px;font-size:' + Math.round(px * 0.55) + 'px" title="' + UI.esc(person.displayName || person.username || '')
-      + '" aria-hidden="true">' + UI.esc(emoji) + '</span>';
+    return '<span class="avatar" style="--av:' + esc(colour) + ';width:' + px + 'px;height:' + px
+      + 'px;font-size:' + Math.round(px * 0.55) + 'px" title="' + esc(person.displayName || person.username || '')
+      + '" aria-hidden="true">' + esc(emoji) + '</span>';
   }
 
   function nameOf(person) {
@@ -197,12 +215,23 @@ const Cloud = (() => {
       /* Ids from another deployment mean nothing here: start clean rather than
          paint a tree whose writes cannot land. */
       if (parsed.endpoint !== ENDPOINT) return null;
+      /* A cache belongs to the account that wrote it: another person signing in
+         on this browser must not be shown the previous tree. */
+      if (!user || parsed.user !== user.id) return null;
       return parsed;
     } catch (_) { return null; }
   }
 
+  /* Only the files this account owns go in the cache. A file shared with you
+     is read from the account every time, so you always get the owner's latest
+     version instead of a copy that may have moved on. */
   function writeCache(files) {
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), endpoint: ENDPOINT, files: files })); } catch (_) {}
+    try {
+      const mine = files.filter(file => !file.access || file.access === 'owner');
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        at: Date.now(), endpoint: ENDPOINT, user: user && user.id, files: mine,
+      }));
+    } catch (_) {}
   }
 
   function clearCache() {
@@ -221,6 +250,9 @@ const Cloud = (() => {
     let queue = Promise.resolve();
 
     function applyFiles(state, files, contents) {
+      const before = new Map();
+      Object.keys(state.files).forEach(path => before.set(path, state.files[path].c));
+      const dirsBefore = (state.dirs || []).slice();
       /* Anything written since the last load is still on its way up, so it wins
          over what the server says. Everything else takes the server's word. */
       const serverPaths = new Set();
@@ -274,6 +306,17 @@ const Cloud = (() => {
         snapshot.set(path, content);
       });
       pending.forEach((value, path) => { state.files[path] = value; });
+      /* A pull only repaints when the picture actually moved, so an idle poll
+         costs nothing on screen. */
+      let changed = before.size !== Object.keys(state.files).length
+        || dirsBefore.length !== state.dirs.length;
+      if (!changed) {
+        for (const [path, text] of before) {
+          if (!state.files[path] || state.files[path].c !== text) { changed = true; break; }
+        }
+      }
+      if (!changed) changed = dirsBefore.some(path => !state.dirs.includes(path));
+      return changed;
     }
 
     function stateFromCache(cached) {
@@ -285,8 +328,8 @@ const Cloud = (() => {
       return state;
     }
 
+    /* Reads never touch the sync dial: the spinner belongs to writes. */
     async function refreshInto(state) {
-      busy(1);
       try {
         /* One call brings the tree and the small files' text. A backend that
            predates that answers without content, and the rest is fetched. */
@@ -306,12 +349,13 @@ const Cloud = (() => {
            looks like one someone cleared, and the store saves it back. */
         const missing = files.filter(f => f.type !== 'folder' && !contents.has(f.id)).map(f => f.id);
         if (missing.length) throw new Error('No content came back for ' + missing.length + ' file(s)');
-        applyFiles(state, files, contents);
+        const changed = applyFiles(state, files, contents);
         lastSync = list.serverTime || '';
         synced = true;
         writeCache(files.map(file => Object.assign({}, file, { content: contents.get(file.id) || '' })));
-      } finally {
-        busy(-1);
+        return changed;
+      } catch (err) {
+        throw err;
       }
     }
 
@@ -357,11 +401,6 @@ const Cloud = (() => {
       const made = await call('files.mkdir', { name: path.split('/').pop(), parentId: await folderIdFor(parentPath(path)) });
       meta.set(path, { id: made.file.id, rev: 1, access: 'owner', owner: user, type: 'folder' });
       return made.file.id;
-    }
-
-    function pathForId(id) {
-      for (const [path, record] of meta.entries()) if (record.id === id) return path;
-      return '';
     }
 
     async function push(state) {
@@ -456,9 +495,12 @@ const Cloud = (() => {
 
       for (const path of removed) {
         const record = meta.get(path);
-        if (!record || record.access !== 'owner') { snapshot.delete(path); continue; }
+        if (!record) { snapshot.delete(path); continue; }
         try {
-          await call('files.delete', { ids: [record.id] });
+          /* Deleting someone else's file from your list means giving up the
+             share, not deleting their file. */
+          if (record.access === 'owner') await call('files.delete', { ids: [record.id] });
+          else await call('shares.leave', { fileId: record.id });
           meta.delete(path);
           snapshot.delete(path);
         } catch (err) { /* keep it so the next push retries */ }
@@ -468,8 +510,12 @@ const Cloud = (() => {
         && path !== '/' && !(state.dirs || []).includes(path));
       for (const path of goneFolders) {
         const record = meta.get(path);
-        if (!record || record.access !== 'owner') continue;
-        try { await call('files.delete', { ids: [record.id] }); meta.delete(path); } catch (err) { /* retry later */ }
+        if (!record) continue;
+        try {
+          if (record.access === 'owner') await call('files.delete', { ids: [record.id] });
+          else await call('shares.leave', { fileId: record.id });
+          meta.delete(path);
+        } catch (err) { /* retry later */ }
       }
 
       writeCache([...meta.entries()].map(([path, record]) => ({
@@ -564,37 +610,34 @@ const Cloud = (() => {
          page moves on and the sheet catches up. */
     }
 
+    /* Every poll reads the whole tree. `files.list` answers with the text of
+       small files in the same call, so this is one request, and a file deleted
+       on another device leaves this one too — a since-cursor can never tell
+       you that something is gone. */
+    /* Fills the tree metadata and the cache even before VFS has taken the
+       adapter, which is what the share page needs. */
+    async function sync() {
+      if (syncing) return;
+      syncing = true;
+      try {
+        const state = live || { files: {}, dirs: ['/'] };
+        const changed = await refreshInto(state);
+        if (live && changed) document.dispatchEvent(new CustomEvent('cloud-changed'));
+      } finally {
+        syncing = false;
+      }
+    }
+
     async function pull() {
       if (!live || syncing) return;
       syncing = true;
-      let busyShown = false;
       try {
-        const list = await call('files.list', lastSync ? { since: lastSync } : {});
-        lastSync = list.serverTime || lastSync;
-        const incoming = (list.files || []).filter(file => file.type !== 'folder');
-        /* An idle poll that finds nothing must not flash the sync light. */
-        if (!incoming.length) return;
-        busyShown = true;
-        busy(1);
-        const got = await call('files.get', { ids: incoming.map(file => file.id) });
-        let changed = false;
-        (got.files || []).forEach(file => {
-          const path = pathForId(file.id);
-          if (!path) return;
-          const record = meta.get(path) || {};
-          if (record.rev === file.rev) return;
-          meta.set(path, Object.assign(record, { rev: file.rev }));
-          if (snapshot.get(path) === file.content) return;
-          snapshot.set(path, file.content);
-          if (live.files[path]) live.files[path] = { c: file.content, t: Date.now() };
-          changed = true;
-        });
+        const changed = await refreshInto(live);
         if (changed) document.dispatchEvent(new CustomEvent('cloud-changed'));
       } catch (err) {
         if (err.code === 401) location.replace('signin.html');
       } finally {
         syncing = false;
-        if (busyShown) busy(-1);
         /* Anything held back while the account was silent can go now. */
         if (synced && live && pendingWork(live)) flush(live);
       }
@@ -610,6 +653,7 @@ const Cloud = (() => {
     refresh: refreshPublic,
       flush,
       pull,
+      sync,
       startPolling,
       meta: path => meta.get(path) || null,
       snapshotOf: path => snapshot.get(path),
@@ -646,6 +690,9 @@ const Cloud = (() => {
     adapter: getAdapter,
     async boot() {
       try {
+        /* One cheap call per page load: it tells the server the site is alive
+           and gives it the chance to shelf accounts nobody has opened. */
+        call('health', {}, { anonymous: true }).catch(() => {});
         const person = await restore();
         if (!person) { markReady(); return null; }
         VFS.setAdapter(getAdapter());
@@ -675,10 +722,29 @@ const Cloud = (() => {
     },
     listShares(fileId) { return call('shares.list', { fileId }); },
     revokeShare(shareId) { return call('shares.revoke', { shareId }); },
-    acceptShare(shareToken) { return call('shares.accept', { token: shareToken }); },
+    async acceptShare(shareToken) {
+      const added = await call('shares.accept', { token: shareToken });
+      /* Pull before the next page opens, so the file and its access are in the
+         tree already instead of arriving after an empty cache is painted. */
+      try { await getAdapter().sync(); } catch (_) { /* the page retries */ }
+      return added;
+    },
     leaveShare(fileId) { return call('shares.leave', { fileId }); },
     peekShare(shareToken) { return call('shares.peek', { token: shareToken }, { anonymous: true }); },
-    aiStart(chatId, prompt, model) { return call('ai.start', { chatId, prompt, model }); },
-    aiPoll(runId, cursor) { return call('ai.poll', { runId, cursor }); },
+    /* A link can open a file this page has never seen: give the first pull a
+       chance to land instead of declaring the file missing. */
+    waitForPath(path, ms) {
+      const until = Date.now() + (ms || 15000);
+      const seen = () => Boolean(getAdapter().meta(path));
+      if (seen()) return Promise.resolve(true);
+      return new Promise(resolve => {
+        const tick = () => {
+          if (seen()) return resolve(true);
+          if (Date.now() >= until) return resolve(false);
+          setTimeout(tick, 250);
+        };
+        tick();
+      });
+    },
   };
 })();

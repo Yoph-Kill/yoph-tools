@@ -1,0 +1,534 @@
+/* The actions the browser calls. The protocol is the one the Google Sheet
+ * backend spoke: a JSON body with an `action`, and a token once signed in. */
+
+import type { Db, Env } from './lib.ts';
+import {
+  ApiError, LIMITS, USERNAME_RE, byteLength, hashPassword, joinPath, letterFor,
+  newId, nowIso, parentPath, pickColor, str, verifyPassword,
+} from './lib.ts';
+import { fileMeta, makeStore, publicUser, requireWrite, type UserRow } from './store.ts';
+import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
+
+type Ctx = { user: UserRow; session: { session_id: string }; token: string };
+
+const MODES = ['view', 'edit'];
+const SWEEP_EVERY_MS = 60 * 60 * 1000;      // look for idle accounts hourly
+const SWEEP_BATCH = 2;                      // and move at most two per look
+
+/* A small limiter for the two routes that take a password. It lives in the
+   isolate, which is enough to blunt a script guessing passwords. */
+const attempts = new Map<string, { count: number; until: number }>();
+function limit(key: string, max: number, seconds: number) {
+  const now = Date.now();
+  const entry = attempts.get(key);
+  if (entry && entry.until > now && entry.count >= max) {
+    throw new ApiError(429, 'Too many tries. Wait a minute and try again.');
+  }
+  if (!entry || entry.until <= now) attempts.set(key, { count: 1, until: now + seconds * 1000 });
+  else entry.count += 1;
+}
+
+export function createApi(db: Db, env: Env) {
+  const store = makeStore(db);
+  const started = Date.now();
+
+  /* ------------------------------------------------------------- archiving */
+
+  async function snapshot(user: UserRow): Promise<ArchiveBlob> {
+    const files = await db.query<any>('select * from files where owner_id = $1 order by path', [user.id]);
+    const shares = await db.query<any>(
+      'select * from shares where owner_id = $1 or target_user_id = $1', [user.id],
+    );
+    return {
+      version: 1,
+      archivedAt: nowIso(),
+      user: {
+        id: user.id, username: user.username, display_name: user.display_name, salt: user.salt,
+        hash: user.hash, avatar_color: user.avatar_color, avatar_emoji: user.avatar_emoji,
+        settings: user.settings, created_at: user.created_at, seen_at: user.seen_at,
+      },
+      files: files.map(row => ({
+        id: row.id, parent_id: row.parent_id, name: row.name, path: row.path, type: row.type,
+        app: row.app, content: row.content, size: row.size, rev: row.rev,
+        created_at: row.created_at, updated_at: row.updated_at,
+      })),
+      shares: shares.map(row => ({
+        id: row.id, file_id: row.file_id, owner_id: row.owner_id, target_user_id: row.target_user_id,
+        mode: row.mode, token: row.token, revoked: row.revoked, created_at: row.created_at,
+      })),
+    };
+  }
+
+  async function archiveAccount(user: UserRow): Promise<void> {
+    const blob = await snapshot(user);
+    await archivePut(env, blob);
+    await store.deleteUser(user.id);
+  }
+
+  async function restoreAccount(username: string): Promise<UserRow | null> {
+    let blob: ArchiveBlob | null = null;
+    try { blob = await archiveGet(env, username); } catch { return null; }
+    if (!blob || !blob.user) return null;
+    const person = blob.user as Record<string, any>;
+    if (String(person.username) !== username) return null;
+    await store.createUser({
+      id: String(person.id), username: String(person.username),
+      displayName: String(person.display_name || ''), salt: String(person.salt), hash: String(person.hash),
+      color: String(person.avatar_color || '#6b8afd'), emoji: String(person.avatar_emoji || '?'),
+      createdAt: String(person.created_at || nowIso()),
+    });
+    await store.updateUser(String(person.id), { settings: JSON.stringify(person.settings || {}) });
+    for (const file of blob.files || []) {
+      try {
+        await store.insertFile({
+          id: String(file.id), owner_id: String(person.id),
+          parent_id: file.parent_id == null ? null : String(file.parent_id),
+          name: String(file.name), path: String(file.path), type: String(file.type || 'file'),
+          app: String(file.app || ''), content: String(file.content || ''),
+          size: Number(file.size || 0), rev: Number(file.rev || 1),
+          created_at: String(file.created_at || nowIso()), updated_at: String(file.updated_at || nowIso()),
+        });
+      } catch { /* a file that cannot come back is better than a failed restore */ }
+    }
+    for (const share of blob.shares || []) {
+      try {
+        await db.query(
+          `insert into shares (id, file_id, owner_id, target_user_id, mode, token, revoked, created_at)
+           values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
+          [share.id, share.file_id, share.owner_id, share.target_user_id, share.mode,
+            share.token, Boolean(share.revoked), share.created_at || nowIso()],
+        );
+      } catch { /* the file it pointed at may be gone */ }
+    }
+    return await store.userById(String(person.id));
+  }
+
+  /* Runs at most hourly, from `health`, which the site calls on every load. */
+  async function sweep(): Promise<number> {
+    if (!env.archiveUrl || !env.archiveKey) return 0;
+    const last = await store.metaGet('archiveSweep');
+    const at = last && typeof last === 'object' ? Number((last as any).at || 0) : 0;
+    if (Date.now() - at < SWEEP_EVERY_MS) return 0;
+    await store.metaSet('archiveSweep', { at: Date.now() });
+    const idle = await store.idleUsers(env.archiveAfterDays, SWEEP_BATCH);
+    let moved = 0;
+    for (const user of idle) {
+      try { await archiveAccount(user); moved += 1; } catch { /* the next sweep tries again */ }
+    }
+    return moved;
+  }
+
+  /* ---------------------------------------------------------------- helpers */
+
+  async function ctxFor(token: string): Promise<Ctx> {
+    if (!token) throw new ApiError(401, 'Sign in first.');
+    const session = await store.sessionUser(token);
+    if (!session) throw new ApiError(401, 'Your session has ended. Sign in again.');
+    const user = await store.userById(session.user_id);
+    if (!user) throw new ApiError(401, 'Your session has ended. Sign in again.');
+    await store.touchSession(session.session_id);
+    return { user, session, token };
+  }
+
+  function mode(value: unknown): string {
+    const text = String(value || 'view');
+    return MODES.includes(text) ? text : 'view';
+  }
+
+  function cleanName(value: unknown, fallback: string): string {
+    const name = String(value || '').trim() || fallback;
+    if (/[\\/]/.test(name) || name.startsWith('.') || name.length > 120) {
+      throw new ApiError(400, 'That name cannot be used.');
+    }
+    return name;
+  }
+
+  async function ownerForParent(user: UserRow, parentId: string | null) {
+    if (!parentId) return { ownerId: user.id, parent: null as any };
+    const parent = await store.fileFor(user.id, parentId);
+    if (!parent) throw new ApiError(404, 'That folder is gone.');
+    if (parent.type !== 'folder') throw new ApiError(400, 'That is not a folder.');
+    requireWrite(parent.access);
+    return { ownerId: String(parent.owner_id), parent };
+  }
+
+  async function saveOne(user: UserRow, item: any) {
+    const content = item && item.content == null ? '' : String(item.content);
+    const size = byteLength(content);
+    if (size > LIMITS.fileBytes) return { id: (item && item.id) || null, error: 'That file is over 1 MB.' };
+
+    if (item && item.id) {
+      const existing = await store.fileFor(user.id, String(item.id));
+      if (!existing) return { id: String(item.id), error: 'That file is gone.' };
+      requireWrite(existing.access);
+      if (item.baseRev != null && Number(item.baseRev) !== Number(existing.rev)) {
+        return { id: existing.id, conflict: { rev: Number(existing.rev) } };
+      }
+      const used = await store.accountBytes(String(existing.owner_id), String(existing.id));
+      if (used + size > LIMITS.accountBytes) {
+        return { id: existing.id, error: 'Your account is full (1 MB). Delete something to make room.' };
+      }
+      const rev = Number(existing.rev) + 1;
+      await store.updateContent(existing.id, content, size, rev);
+      return { id: existing.id, rev, path: existing.path, updatedAt: nowIso() };
+    }
+
+    const { ownerId, parent } = await ownerForParent(user, item && item.parentId ? String(item.parentId) : null);
+    const name = cleanName(item && item.name, 'Untitled');
+    const dir = parent ? String(parent.path) : '/';
+    const path = joinPath(dir, name);
+    const twin = await store.fileAt(ownerId, ownerId, path);
+    if (twin) {
+      /* The same path already exists: write into that row instead of failing
+         on the unique index, so a client that lost its ids catches up. */
+      const used = await store.accountBytes(ownerId, twin.id);
+      if (used + size > LIMITS.accountBytes) {
+        return { id: twin.id, error: 'Your account is full (1 MB). Delete something to make room.' };
+      }
+      const rev = Number(twin.rev) + 1;
+      await store.updateContent(twin.id, content, size, rev);
+      return { id: twin.id, rev, path, updatedAt: nowIso() };
+    }
+    const used = await store.accountBytes(ownerId);
+    if (used + size > LIMITS.accountBytes) {
+      return { id: null, error: 'Your account is full (1 MB). Delete something to make room.' };
+    }
+    const id = newId('f');
+    await store.insertFile({
+      id, owner_id: ownerId, parent_id: parent ? String(parent.id) : null, name, path,
+      type: 'file', app: String((item && item.app) || ''), content, size, rev: 1,
+      created_at: nowIso(), updated_at: nowIso(),
+    });
+    return { id, rev: 1, path, updatedAt: nowIso() };
+  }
+
+  /* ---------------------------------------------------------------- actions */
+
+  const publicRoutes: Record<string, (payload: any) => Promise<unknown>> = {
+    async health() {
+      const moved = await sweep().catch(() => 0);
+      return {
+        ok: true, service: 'yoph-cloud', backend: 'supabase', time: nowIso(),
+        ms: Date.now() - started, archived: moved,
+        limits: { fileBytes: LIMITS.fileBytes, accountBytes: LIMITS.accountBytes },
+      };
+    },
+
+    async 'auth.register'(payload) {
+      limit('register:' + String(payload.username || ''), 8, 60);
+      const username = str(payload.username, 'Username', 24).toLowerCase();
+      if (!USERNAME_RE.test(username)) {
+        throw new ApiError(400, 'Usernames are 3 to 24 characters: letters, numbers, dots, dashes or underscores.');
+      }
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      if (password.length < 8) throw new ApiError(400, 'Passwords need at least 8 characters.');
+      if (await store.userByUsername(username)) throw new ApiError(409, 'That username is taken.');
+      const displayName = String(payload.displayName || '').trim().slice(0, 40) || username;
+      const made = await hashPassword(password);
+      const id = newId('u');
+      /* The icon is a random colour and the first letter of the name; it can be
+         changed later in Settings. */
+      await store.createUser({
+        id, username, displayName, salt: made.salt, hash: made.hash,
+        color: pickColor(), emoji: letterFor(displayName),
+      });
+      const token = await store.createSession(id, String(payload.device || 'browser'));
+      return { token, user: publicUser(await store.userById(id)) };
+    },
+
+    async 'auth.login'(payload) {
+      const username = str(payload.username, 'Username', 24).toLowerCase();
+      limit('login:' + username, 10, 60);
+      let user = await store.userByUsername(username);
+      if (!user) {
+        /* Not in the live store: it may be waiting in the archive. */
+        user = await restoreAccount(username);
+      }
+      if (!user) throw new ApiError(401, 'That username and password do not match.');
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      if (!(await verifyPassword(password, user.salt, user.hash))) {
+        throw new ApiError(401, 'That username and password do not match.');
+      }
+      const token = await store.createSession(user.id, String(payload.device || 'browser'));
+      return { token, user: publicUser(user) };
+    },
+
+    async 'shares.peek'(payload) {
+      const token = str(payload.token, 'Token', 200);
+      const share = await store.shareByToken(token);
+      if (!share) throw new ApiError(404, 'That link is no longer active.');
+      return {
+        file: { name: String(share.file_name), type: String(share.file_type), path: String(share.file_path) },
+        mode: String(share.mode),
+        owner: publicUser({
+          id: share.owner_id, username: share.username, display_name: share.display_name,
+          avatar_color: share.avatar_color, avatar_emoji: share.avatar_emoji, created_at: share.created_at,
+        }),
+      };
+    },
+  };
+
+  const protectedRoutes: Record<string, (payload: any, ctx: Ctx) => Promise<unknown>> = {
+    async 'auth.session'(payload, ctx) {
+      return { user: publicUser(ctx.user), serverTime: nowIso() };
+    },
+
+    async 'auth.logout'(payload, ctx) {
+      await store.deleteSession(ctx.token);
+      return { ok: true };
+    },
+
+    async 'account.update'(payload, ctx) {
+      const patch: Record<string, unknown> = {};
+      if (typeof payload.displayName === 'string') {
+        const name = payload.displayName.trim().slice(0, 40);
+        if (!name) throw new ApiError(400, 'Your display name cannot be empty.');
+        patch.display_name = name;
+        if (!ctx.user.avatar_emoji || ctx.user.avatar_emoji === '?') patch.avatar_emoji = letterFor(name);
+      }
+      if (typeof payload.avatarColor === 'string' && /^#[0-9a-f]{6}$/i.test(payload.avatarColor)) {
+        patch.avatar_color = payload.avatarColor.toLowerCase();
+      }
+      if (typeof payload.avatarEmoji === 'string') {
+        patch.avatar_emoji = payload.avatarEmoji.trim().slice(0, 4) || letterFor(ctx.user.display_name);
+      }
+      await store.updateUser(ctx.user.id, patch);
+      return { user: publicUser(await store.userById(ctx.user.id)) };
+    },
+
+    async 'account.credentials'(payload, ctx) {
+      const current = typeof payload.currentPassword === 'string' ? payload.currentPassword : '';
+      if (!(await verifyPassword(current, ctx.user.salt, ctx.user.hash))) {
+        throw new ApiError(403, 'That password is not right.');
+      }
+      const patch: Record<string, unknown> = {};
+      if (typeof payload.username === 'string' && payload.username.trim().toLowerCase() !== ctx.user.username) {
+        const username = payload.username.trim().toLowerCase();
+        if (!USERNAME_RE.test(username)) throw new ApiError(400, 'That username cannot be used.');
+        if (await store.userByUsername(username)) throw new ApiError(409, 'That username is taken.');
+        patch.username = username;
+      }
+      if (typeof payload.password === 'string' && payload.password) {
+        if (payload.password.length < 8) throw new ApiError(400, 'Passwords need at least 8 characters.');
+        const made = await hashPassword(payload.password);
+        patch.salt = made.salt;
+        patch.hash = made.hash;
+      }
+      if (!Object.keys(patch).length) throw new ApiError(400, 'Nothing to change.');
+      await store.updateUser(ctx.user.id, patch);
+      if (patch.hash) await store.deleteOtherSessions(ctx.user.id, ctx.token);
+      return { user: publicUser(await store.userById(ctx.user.id)) };
+    },
+
+    async 'account.delete'(payload, ctx) {
+      const password = typeof payload.password === 'string' ? payload.password : '';
+      if (!(await verifyPassword(password, ctx.user.salt, ctx.user.hash))) {
+        throw new ApiError(403, 'That password is not right.');
+      }
+      /* Gone means gone: drop any archived copy as well. */
+      try { await archiveDelete(env, ctx.user.username); } catch { /* nothing archived */ }
+      await store.deleteUser(ctx.user.id);
+      return { ok: true };
+    },
+
+    async 'settings.get'(payload, ctx) {
+      return { settings: await store.getSettings(ctx.user.id) };
+    },
+
+    async 'settings.set'(payload, ctx) {
+      const incoming = payload.settings;
+      if (!incoming || typeof incoming !== 'object') throw new ApiError(400, 'No settings were sent.');
+      const merged = Object.assign({}, await store.getSettings(ctx.user.id), incoming);
+      await store.setSettings(ctx.user.id, merged);
+      return { settings: merged };
+    },
+
+    async 'files.list'(payload, ctx) {
+      const rows = await store.listFiles(ctx.user.id);
+      const files = rows.map(fileMeta);
+      if (payload.content) {
+        const contents = await store.listContents(ctx.user.id);
+        const byId = new Map(contents.map(row => [String(row.id), String(row.content || '')]));
+        let budget = LIMITS.inlineBytes;
+        for (const file of files) {
+          if (file.type === 'folder') continue;
+          const text = byId.get(file.id) || '';
+          if (byteLength(text) <= LIMITS.inlineFile && byteLength(text) <= budget) {
+            (file as any).content = text;
+            budget -= byteLength(text);
+          }
+        }
+      }
+      return { files, serverTime: nowIso() };
+    },
+
+    async 'files.get'(payload, ctx) {
+      const ids = Array.isArray(payload.ids) ? payload.ids.slice(0, 60).map(String) : [];
+      const files: { id: string; content: string }[] = [];
+      for (const id of ids) {
+        const row = await store.fileFor(ctx.user.id, id);
+        if (!row) continue;
+        files.push({ id, content: String(row.content || '') });
+      }
+      return { files };
+    },
+
+    async 'files.put'(payload, ctx) {
+      const items = Array.isArray(payload.files) ? payload.files.slice(0, 50) : [];
+      const files = [];
+      for (const item of items) {
+        try {
+          files.push(await saveOne(ctx.user, item));
+        } catch (err) {
+          files.push({ id: item && item.id ? String(item.id) : null, error: (err as Error).message });
+        }
+      }
+      return { files };
+    },
+
+    async 'files.mkdir'(payload, ctx) {
+      const { ownerId, parent } = await ownerForParent(ctx.user, payload.parentId ? String(payload.parentId) : null);
+      const name = cleanName(payload.name, 'Folder');
+      const dir = parent ? String(parent.path) : '/';
+      const path = joinPath(dir, name);
+      const twin = await store.fileAt(ownerId, ownerId, path);
+      if (twin) return { file: fileMeta(Object.assign({}, twin, { access: 'owner' })) };
+      const id = newId('f');
+      await store.insertFile({
+        id, owner_id: ownerId, parent_id: parent ? String(parent.id) : null, name, path,
+        type: 'folder', app: '', content: '', size: 0, rev: 1,
+        created_at: nowIso(), updated_at: nowIso(),
+      });
+      return { file: fileMeta(await store.fileFor(ctx.user.id, id)) };
+    },
+
+    async 'files.rename'(payload, ctx) {
+      const row = await store.fileFor(ctx.user.id, String(payload.id || ''));
+      if (!row) throw new ApiError(404, 'That file is gone.');
+      requireWrite(row.access);
+      const name = cleanName(payload.name, row.name);
+      const target = joinPath(parentPath(row.path), name);
+      if (target !== row.path) {
+        const twin = await store.fileAt(String(row.owner_id), String(row.owner_id), target);
+        if (twin && twin.id !== row.id) throw new ApiError(409, 'That name is already in use.');
+        await store.repath(String(row.owner_id), row.path, target, name);
+      }
+      return { file: fileMeta(await store.fileFor(ctx.user.id, row.id)) };
+    },
+
+    async 'files.move'(payload, ctx) {
+      const row = await store.fileFor(ctx.user.id, String(payload.id || ''));
+      if (!row) throw new ApiError(404, 'That file is gone.');
+      requireWrite(row.access);
+      const { ownerId, parent } = await ownerForParent(ctx.user, payload.parentId ? String(payload.parentId) : null);
+      if (ownerId !== String(row.owner_id)) throw new ApiError(403, 'You can only move files within one account.');
+      const dir = parent ? String(parent.path) : '/';
+      if (dir === row.path || dir.startsWith(row.path + '/')) {
+        throw new ApiError(400, 'A folder cannot move inside itself.');
+      }
+      const target = joinPath(dir, row.name);
+      if (target === row.path) return { file: fileMeta(row) };
+      const twin = await store.fileAt(ownerId, ownerId, target);
+      if (twin && twin.id !== row.id) throw new ApiError(409, 'That name is already in use.');
+      await store.setParent(row.id, parent ? String(parent.id) : null);
+      await store.repath(ownerId, row.path, target);
+      return { file: fileMeta(await store.fileFor(ctx.user.id, row.id)) };
+    },
+
+    async 'files.delete'(payload, ctx) {
+      const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [];
+      let deleted = 0;
+      for (const id of ids) {
+        const row = await store.fileFor(ctx.user.id, id);
+        if (!row) continue;
+        if (String(row.owner_id) !== ctx.user.id) {
+          /* Deleting someone else's file from your list gives up the share. */
+          await store.leaveShare(id, ctx.user.id);
+          deleted += 1;
+          continue;
+        }
+        await store.deleteFiles(ctx.user.id, [id]);
+        deleted += 1;
+      }
+      return { deleted };
+    },
+
+    async 'shares.create'(payload, ctx) {
+      const fileId = String(payload.fileId || '');
+      const row = await store.fileFor(ctx.user.id, fileId);
+      if (!row) throw new ApiError(404, 'That file is gone.');
+      if (String(row.owner_id) !== ctx.user.id) throw new ApiError(403, 'Only the owner can share this.');
+      const shareMode = mode(payload.mode);
+      if (payload.targetUserId) {
+        const target = await store.userById(String(payload.targetUserId));
+        if (!target) throw new ApiError(404, 'No such person.');
+        if (target.id === ctx.user.id) throw new ApiError(400, 'That is you.');
+        const id = await store.upsertPersonShare(fileId, ctx.user.id, target.id, shareMode);
+        return { share: { id, mode: shareMode, user: publicUser(target) } };
+      }
+      const link = await store.upsertLinkShare(fileId, ctx.user.id, shareMode);
+      return { link: { token: link.token, mode: shareMode } };
+    },
+
+    async 'shares.list'(payload, ctx) {
+      const fileId = String(payload.fileId || '');
+      const row = await store.fileFor(ctx.user.id, fileId);
+      if (!row) throw new ApiError(404, 'That file is gone.');
+      const shares = await store.sharesFor(fileId);
+      const linkRow = shares.find(share => !share.target_user_id);
+      const people = shares.filter(share => share.target_user_id).map(share => ({
+        id: share.id,
+        mode: share.mode,
+        user: publicUser({
+          id: share.target_user_id, username: share.username, display_name: share.display_name,
+          avatar_color: share.avatar_color, avatar_emoji: share.avatar_emoji, created_at: share.created_at,
+        }),
+      }));
+      return {
+        canManage: String(row.owner_id) === ctx.user.id,
+        link: linkRow ? { token: linkRow.token, mode: linkRow.mode } : null,
+        people,
+      };
+    },
+
+    async 'users.find'(payload) {
+      const username = str(payload.username, 'Username', 24).toLowerCase();
+      const user = await store.userByUsername(username);
+      if (!user) throw new ApiError(404, 'Nobody here has that username.');
+      return { user: publicUser(user) };
+    },
+
+    async 'shares.revoke'(payload, ctx) {
+      await store.revokeShare(String(payload.shareId || ''), ctx.user.id);
+      return { ok: true };
+    },
+
+    async 'shares.accept'(payload, ctx) {
+      const token = str(payload.token, 'Token', 200);
+      const share = await store.shareByToken(token);
+      if (!share) throw new ApiError(404, 'That link is no longer active.');
+      if (String(share.owner_id) === ctx.user.id) {
+        return { fileId: String(share.file_id), mode: String(share.mode) };
+      }
+      await store.upsertPersonShare(String(share.file_id), String(share.owner_id), ctx.user.id, String(share.mode));
+      return { fileId: String(share.file_id), mode: String(share.mode) };
+    },
+
+    async 'shares.leave'(payload, ctx) {
+      await store.leaveShare(String(payload.fileId || ''), ctx.user.id);
+      return { ok: true };
+    },
+  };
+
+  async function handle(action: string, payload: any, token: string): Promise<unknown> {
+    if (!action) throw new ApiError(400, 'Missing action.');
+    const open = publicRoutes[action];
+    if (open) return open(payload);
+    const guarded = protectedRoutes[action];
+    if (!guarded) throw new ApiError(404, 'Unknown action: ' + action);
+    const ctx = await ctxFor(token);
+    return guarded(payload, ctx);
+  }
+
+  return { handle, sweep, store };
+}

@@ -1,0 +1,358 @@
+/* Every SQL statement the API runs. Kept in one place so the handlers read as
+ * the rules they are, and so the tests can drive the same code. */
+
+import type { Db } from './lib.ts';
+import { ApiError, baseName, byteLength, canWrite, joinPath, newId, newToken, nowIso, sha256Hex } from './lib.ts';
+
+export type UserRow = {
+  id: string; username: string; display_name: string; salt: string; hash: string;
+  avatar_color: string; avatar_emoji: string; settings: Record<string, unknown>;
+  created_at: string; seen_at: string;
+};
+
+export type FileRow = {
+  id: string; owner_id: string; parent_id: string | null; name: string; path: string;
+  type: string; app: string; content?: string; size: number; rev: number;
+  created_at: string; updated_at: string;
+};
+
+export type Access = { file: FileRow; access: string };
+
+/* One recursive grant table: files shared with the user, plus everything
+   inside a shared folder. */
+const GRANTED = `
+  with recursive granted(id, mode) as (
+    select s.file_id, s.mode from shares s
+      where s.target_user_id = $1 and not s.revoked
+    union
+    select c.id, g.mode from files c join granted g on c.parent_id = g.id
+  )`;
+
+export function publicUser(row: Partial<UserRow> | null | undefined) {
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    username: String(row.username || ''),
+    displayName: String(row.display_name || row.username || ''),
+    avatar: { color: String(row.avatar_color || '#6b8afd'), emoji: String(row.avatar_emoji || '?') },
+    createdAt: String(row.created_at || ''),
+  };
+}
+
+export function fileMeta(row: any) {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    path: String(row.path),
+    parentId: String(row.parent_id || ''),
+    type: String(row.type),
+    app: String(row.app || ''),
+    rev: Number(row.rev),
+    size: Number(row.size),
+    updatedAt: String(row.updated_at || ''),
+    createdAt: String(row.created_at || ''),
+    access: String(row.access || 'owner'),
+    owner: row.owner_username === undefined ? undefined : publicUser({
+      id: row.owner_id, username: row.owner_username, display_name: row.owner_name,
+      avatar_color: row.owner_color, avatar_emoji: row.owner_emoji, created_at: row.owner_created,
+    }),
+  };
+}
+
+export function makeStore(db: Db) {
+  const one = async <T>(text: string, params?: unknown[]): Promise<T | null> => {
+    const rows = await db.query<T>(text, params);
+    return rows.length ? rows[0] : null;
+  };
+
+  return {
+    /* ---------------------------------------------------------------- users */
+    userByUsername: (username: string) =>
+      one<UserRow>('select * from users where username = $1', [username]),
+    userById: (id: string) =>
+      one<UserRow>('select * from users where id = $1', [id]),
+
+    async createUser(row: {
+      id: string; username: string; displayName: string; salt: string; hash: string;
+      color: string; emoji: string; createdAt?: string;
+    }) {
+      await db.query(
+        `insert into users (id, username, display_name, salt, hash, avatar_color, avatar_emoji, created_at, seen_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+         on conflict (id) do nothing`,
+        [row.id, row.username, row.displayName, row.salt, row.hash, row.color, row.emoji, row.createdAt || nowIso()],
+      );
+    },
+
+    async updateUser(id: string, patch: Record<string, unknown>) {
+      const keys = Object.keys(patch);
+      if (!keys.length) return;
+      const sets = keys.map((key, i) => `${key} = $${i + 2}`).join(', ');
+      await db.query(`update users set ${sets} where id = $1`, [id, ...keys.map(key => patch[key])]);
+    },
+
+    async deleteUser(id: string) {
+      await db.query('delete from users where id = $1', [id]);
+    },
+
+    async touchUser(id: string) {
+      await db.query('update users set seen_at = now() where id = $1', [id]);
+    },
+
+    async idleUsers(days: number, limit: number) {
+      const rows = await db.query<UserRow>(
+        `select * from users
+          where coalesce((select max(seen_at) from sessions s where s.user_id = users.id), seen_at)
+                < now() - ($1 || ' days')::interval
+          order by seen_at asc limit $2`,
+        [String(days), limit],
+      );
+      return rows;
+    },
+
+    /* ------------------------------------------------------------- sessions */
+    async createSession(userId: string, device: string) {
+      const token = newToken();
+      await db.query(
+        'insert into sessions (id, user_id, device) values ($1, $2, $3)',
+        [await sha256Hex(token), userId, device],
+      );
+      await db.query('update users set seen_at = now() where id = $1', [userId]);
+      return token;
+    },
+
+    async sessionUser(token: string) {
+      const id = await sha256Hex(token);
+      return one<{ session_id: string; device: string; user_id: string }>(
+        'select id as session_id, device, user_id from sessions where id = $1', [id],
+      );
+    },
+
+    async touchSession(sessionId: string) {
+      await db.query('update sessions set seen_at = now() where id = $1', [sessionId]);
+    },
+
+    async deleteSession(token: string) {
+      await db.query('delete from sessions where id = $1', [await sha256Hex(token)]);
+    },
+
+    async deleteOtherSessions(userId: string, keepToken: string) {
+      await db.query('delete from sessions where user_id = $1 and id <> $2', [userId, await sha256Hex(keepToken)]);
+    },
+
+    /* -------------------------------------------------------------- settings */
+    async getSettings(userId: string) {
+      const row = await one<{ settings: Record<string, unknown> }>('select settings from users where id = $1', [userId]);
+      return (row && row.settings) || {};
+    },
+
+    async setSettings(userId: string, settings: Record<string, unknown>) {
+      await db.query('update users set settings = $2::jsonb where id = $1', [userId, JSON.stringify(settings)]);
+      return settings;
+    },
+
+    /* ----------------------------------------------------------------- files */
+    async listFiles(userId: string) {
+      return db.query<any>(
+        `${GRANTED}
+         select f.id, f.owner_id, f.parent_id, f.name, f.path, f.type, f.app, f.rev, f.size,
+                f.updated_at, f.created_at,
+                coalesce(g.mode, case when f.owner_id = $1 then 'owner' end) as access,
+                u.username as owner_username, u.display_name as owner_name,
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.created_at as owner_created
+           from files f
+           join users u on u.id = f.owner_id
+           left join granted g on g.id = f.id
+          where f.owner_id = $1 or g.id is not null
+          order by f.path`,
+        [userId],
+      );
+    },
+
+    async listContents(userId: string) {
+      return db.query<{ id: string; content: string }>(
+        `${GRANTED}
+         select f.id, f.content from files f
+           left join granted g on g.id = f.id
+          where (f.owner_id = $1 or g.id is not null) and f.type <> 'folder'`,
+        [userId],
+      );
+    },
+
+    async fileFor(userId: string, id: string) {
+      return one<any>(
+        `${GRANTED}
+         select f.*, coalesce(g.mode, case when f.owner_id = $1 then 'owner' end) as access
+           from files f left join granted g on g.id = f.id
+          where f.id = $2 and (f.owner_id = $1 or g.id is not null)`,
+        [userId, id],
+      );
+    },
+
+    async fileAt(userId: string, ownerId: string, path: string) {
+      return one<FileRow>('select * from files where owner_id = $1 and path = $2', [ownerId, path]);
+    },
+
+    async pathOf(parentId: string | null): Promise<string> {
+      if (!parentId) return '/';
+      const rows = await db.query<{ name: string; depth: number }>(
+        `with recursive chain as (
+           select id, parent_id, name, 0 as depth from files where id = $1
+           union all
+           select f.id, f.parent_id, f.name, c.depth + 1 from files f join chain c on f.id = c.parent_id
+         )
+         select name from chain order by depth desc`,
+        [parentId],
+      );
+      if (!rows.length) return '/';
+      return '/' + rows.map(row => row.name).join('/');
+    },
+
+    async accountBytes(userId: string, exceptId?: string) {
+      const row = await one<{ total: string }>(
+        `select coalesce(sum(size), 0) as total from files
+          where owner_id = $1 and type = 'file' and ($2 = '' or id <> $2)`,
+        [userId, exceptId || ''],
+      );
+      return Number(row ? row.total : 0);
+    },
+
+    async insertFile(row: FileRow) {
+      await db.query(
+        `insert into files (id, owner_id, parent_id, name, path, type, app, content, size, rev, created_at, updated_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
+        [row.id, row.owner_id, row.parent_id, row.name, row.path, row.type, row.app,
+          row.content || '', row.size, row.rev, row.created_at],
+      );
+    },
+
+    async updateContent(id: string, content: string, size: number, rev: number) {
+      await db.query(
+        'update files set content = $2, size = $3, rev = $4, updated_at = now() where id = $1',
+        [id, content, size, rev],
+      );
+    },
+
+    /* Moving a folder moves its whole subtree: one prefix rewrite does it. */
+    async repath(ownerId: string, from: string, to: string, name?: string) {
+      await db.query(
+        `update files
+            set path = $3 || substring(path from length($2) + 1),
+                updated_at = now()
+          where owner_id = $1 and (path = $2 or path like $2 || '/%')`,
+        [ownerId, from, to],
+      );
+      if (name !== undefined) {
+        await db.query('update files set name = $3, updated_at = now() where owner_id = $1 and path = $2', [ownerId, to, name]);
+      }
+    },
+
+    async setParent(id: string, parentId: string | null) {
+      await db.query('update files set parent_id = $2, updated_at = now() where id = $1', [id, parentId]);
+    },
+
+    async deleteFiles(userId: string, ids: string[]) {
+      if (!ids.length) return;
+      const rows = await db.query<{ id: string; path: string }>(
+        'select id, path from files where owner_id = $1 and id = any($2::text[])', [userId, ids],
+      );
+      if (!rows.length) return;
+      const paths = rows.map(row => row.path);
+      await db.query(
+        `delete from files where owner_id = $1 and (id = any($2::text[])
+           or exists (select 1 from unnest($3::text[]) as p where files.path like p || '/%'))`,
+        [userId, ids, paths],
+      );
+    },
+
+    /* ---------------------------------------------------------------- shares */
+    async sharesFor(fileId: string) {
+      return db.query<any>(
+        `select s.*, u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.created_at
+           from shares s left join users u on u.id = s.target_user_id
+          where s.file_id = $1 and not s.revoked
+          order by s.created_at`,
+        [fileId],
+      );
+    },
+
+    async shareByToken(token: string) {
+      return one<any>(
+        `select s.*, f.name as file_name, f.type as file_type, f.path as file_path,
+                u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.created_at
+           from shares s
+           join files f on f.id = s.file_id
+           join users u on u.id = s.owner_id
+          where s.token = $1 and not s.revoked`,
+        [token],
+      );
+    },
+
+    async shareById(id: string) {
+      return one<any>('select * from shares where id = $1', [id]);
+    },
+
+    async upsertPersonShare(fileId: string, ownerId: string, targetUserId: string, mode: string) {
+      const existing = await one<any>(
+        'select * from shares where file_id = $1 and target_user_id = $2', [fileId, targetUserId],
+      );
+      if (existing) {
+        await db.query('update shares set mode = $2, revoked = false where id = $1', [existing.id, mode]);
+        return existing.id;
+      }
+      const id = newId('s');
+      await db.query(
+        `insert into shares (id, file_id, owner_id, target_user_id, mode) values ($1, $2, $3, $4, $5)`,
+        [id, fileId, ownerId, targetUserId, mode],
+      );
+      return id;
+    },
+
+    async upsertLinkShare(fileId: string, ownerId: string, mode: string) {
+      const existing = await one<any>(
+        'select * from shares where file_id = $1 and target_user_id is null', [fileId],
+      );
+      if (existing) {
+        await db.query('update shares set mode = $2, revoked = false where id = $1', [existing.id, mode]);
+        return { id: existing.id, token: existing.token || newToken() };
+      }
+      const id = newId('s');
+      const token = newToken();
+      await db.query(
+        `insert into shares (id, file_id, owner_id, mode, token) values ($1, $2, $3, $4, $5)`,
+        [id, fileId, ownerId, mode, token],
+      );
+      return { id, token };
+    },
+
+    async revokeShare(id: string, ownerId: string) {
+      await db.query('update shares set revoked = true where id = $1 and owner_id = $2', [id, ownerId]);
+    },
+
+    async leaveShare(fileId: string, userId: string) {
+      await db.query('delete from shares where file_id = $1 and target_user_id = $2', [fileId, userId]);
+    },
+
+    /* -------------------------------------------------------------- archiving */
+    async metaGet(key: string) {
+      const row = await one<{ value: unknown }>('select value from meta where key = $1', [key]);
+      return row ? row.value : null;
+    },
+
+    async metaSet(key: string, value: unknown) {
+      await db.query(
+        `insert into meta (key, value, at) values ($1, $2::jsonb, now())
+         on conflict (key) do update set value = excluded.value, at = now()`,
+        [key, JSON.stringify(value)],
+      );
+    },
+  };
+}
+
+export type Store = ReturnType<typeof makeStore>;
+
+export function requireWrite(access: string | undefined) {
+  if (!canWrite(access)) throw new ApiError(403, 'This file is read only.');
+}
+
+export { baseName, byteLength, joinPath };

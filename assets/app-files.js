@@ -62,16 +62,17 @@
   function renderTable() {
     const list = rows();
     if (!list.length) {
-      table.innerHTML = `<div class="file-head">Name</div><div class="empty" style="border:0">${query ? 'No matches.' : 'Nothing here. Drop a file to add one.'}</div>`;
+      table.innerHTML = `<div class="file-head"><span>Name</span><span class="sz">Size</span><span class="dt">Modified</span></div>`
+        + `<div class="empty" style="border:0">${query ? 'No matches.' : 'Nothing here. Drop a file to add one.'}</div>`;
       return;
     }
-    table.innerHTML = `<div class="file-head">Name</div>` + list.map(entry => `
+    table.innerHTML = `<div class="file-head"><span>Name</span><span class="sz">Size</span><span class="dt">Modified</span></div>` + list.map(entry => `
       <div class="file-row${selected === entry.path ? ' on' : ''}${lockedOf(entry) ? ' locked' : ''}" data-path="${UI.esc(entry.path)}" data-dir="${entry.dir ? 1 : 0}" draggable="${lockedOf(entry) ? 'false' : 'true'}">
         <div class="nm">${UI.icon(entry.dir ? 'folder' : iconFor(entry.name))}<span>${UI.esc(entry.name)}</span>
           ${query && !entry.dir ? `<span class="badge">${UI.esc(entry.path.slice(0, entry.path.lastIndexOf('/')) || '/')}</span>` : ''}</div>
         <div class="sz">${entry.dir ? '—' : UI.fmtBytes(entry.size)}</div>
         <div class="dt">${entry.dir && !SYSTEM_DIRS.includes(entry.path)
-          ? `<button class="btn icon sm" data-drop-dir="${UI.esc(entry.path)}" title="Delete folder">${UI.icon('trash')}</button>`
+          ? `<button class="btn sm danger-soft folder-del" data-drop-dir="${UI.esc(entry.path)}" title="Delete this folder">${UI.icon('trash', 15)}<span>Delete</span></button>`
           : UI.fmtDate(entry.mtime)}</div>
       </div>`).join('');
 
@@ -79,6 +80,7 @@
       const path = row.dataset.path;
       row.addEventListener('click', () => {
         if (row.dataset.dir === '1') { dir = path; selected = null; query = ''; searchInput.value = ''; render(); return; }
+        if (selected === path) return;
         selected = path;
         renderTable();
         renderPreview();
@@ -91,7 +93,7 @@
           const ok = await UI.confirm({
             title: 'Delete folder?',
             body: UI.esc(path) + ' and everything inside it will be deleted. This cannot be undone.',
-            confirm: 'Delete',
+            confirm: 'Delete folder',
             danger: true,
           });
           if (!ok) return;
@@ -167,59 +169,92 @@
     UI.toast('No app opens this file.');
   }
 
-  function renderPreview() {
-    if (!selected) {
-      preview.innerHTML = `<div class="pv-empty">${UI.icon('file', 22)}<div style="margin-top:10px">Select a file.</div></div>`;
-      return;
-    }
-    const name = base(selected);
-    const body = VFS.read(selected) || '';
-    const record = VFS.meta(selected);
-    const owned = !record || record.access === 'owner';
-    const paint = /\.yophpaint$/i.test(selected);
-    const actions = `
-      <div class="pv-head">
-        <span class="grow truncate" style="font-weight:550">${UI.esc(name)}</span>
-        ${record && record.owner && record.access !== 'owner'
-          ? `<span class="pv-owner">${Cloud.avatar(record.owner, 20)}<span>${UI.esc(Cloud.nameOf(record.owner))}</span></span>` : ''}
-        <button class="btn icon" data-act="open" title="Open">${UI.icon('open')}</button>
-        <button class="btn icon" data-act="share" title="Share">${UI.icon('link')}</button>
-        ${owned ? `<button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>` : ''}
-        ${paint ? `<button class="btn icon" data-act="png" title="Export PNG">${UI.icon('image')}</button>` : ''}
-        <button class="btn icon" data-act="download" title="Download">${UI.icon('download')}</button>
-        ${owned ? `<button class="btn icon danger-soft" data-act="delete" title="Delete">${UI.icon('trash')}</button>` : ''}
-      </div>`;
+  /* The actions appear the moment a row is picked; the picture is built after
+     a beat, so clicking through a list does not draw a preview per click. */
+  let previewToken = 0;
 
-    let bodyHTML = '';
-    if (paint) {
-      const doc = VFS.readJSON(selected, null);
-      bodyHTML = `<div class="pv-body" style="padding:12px"><canvas id="thumb" width="340" height="230" style="width:100%;background:#fff"></canvas></div>`;
+  function chatPreview(body) {
+    let doc;
+    try { doc = JSON.parse(body); } catch (_) { return ''; }
+    const messages = Array.isArray(doc.messages) ? doc.messages : [];
+    if (!messages.length) return `<div class="pv-empty">This chat is empty.</div>`;
+    return '<div class="pv-chat">' + messages.map(message => {
+      if (message.role === 'tool') {
+        return `<div class="pv-chat-tool">${UI.icon('check', 12)}<span>${UI.esc(message.name || 'tool')}</span></div>`;
+      }
+      const who = message.role === 'user' ? 'you' : message.role === 'error' ? 'error' : 'ai';
+      return `<div class="pv-chat-row ${who}"><div class="pv-chat-bubble">${UI.esc(String(message.text || ''))}</div></div>`;
+    }).join('') + '</div>';
+  }
+
+  function previewBody(path) {
+    const body = VFS.read(path) || '';
+    if (/\.yophpaint$/i.test(path)) {
+      const doc = VFS.readJSON(path, null);
       setTimeout(() => {
         const c = document.getElementById('thumb');
         if (c && doc) { try { PaintRender.thumbnail(c, doc, 340, 230); } catch (_) {} }
       }, 0);
-    } else if (/\.(html|yophdoc)$/i.test(selected)) {
-      bodyHTML = `<div class="pv-body"><iframe id="pv-frame" sandbox="allow-same-origin" title="preview"></iframe></div>`;
-      setTimeout(() => { const frame = document.getElementById('pv-frame'); if (frame) frame.srcdoc = body; }, 0);
-    } else if (TEXT.test(selected)) {
-      bodyHTML = `<div class="pv-body"><pre>${UI.esc(body.slice(0, 20000))}</pre></div>`;
-    } else {
-      bodyHTML = `<div class="pv-empty">No preview for this file.</div>`;
+      return '<div class="pv-body" style="padding:12px"><canvas id="thumb" width="340" height="230" style="width:100%;background:#fff"></canvas></div>';
     }
+    if (/\.yophchat$/i.test(path)) return '<div class="pv-body">' + chatPreview(body) + '</div>';
+    if (/\.(html|yophdoc)$/i.test(path)) {
+      setTimeout(() => { const frame = document.getElementById('pv-frame'); if (frame) frame.srcdoc = body; }, 0);
+      return '<div class="pv-body"><iframe id="pv-frame" sandbox="allow-same-origin" title="preview"></iframe></div>';
+    }
+    if (TEXT.test(path)) return `<div class="pv-body"><pre>${UI.esc(body.slice(0, 20000))}</pre></div>`;
+    return '<div class="pv-empty">No preview for this file.</div>';
+  }
 
-    preview.innerHTML = actions + bodyHTML;
+  function renderPreview() {
+    const token = ++previewToken;
+    if (!selected) {
+      preview.innerHTML = `<div class="pv-empty">${UI.icon('file', 22)}<div style="margin-top:10px">Select a file.</div></div>`;
+      return;
+    }
+    const path = selected;
+    const record = VFS.meta(path);
+    const owned = !record || record.access === 'owner';
+    const paint = /\.yophpaint$/i.test(path);
+    const actions = `
+      <div class="pv-head">
+        ${record && record.owner && record.access !== 'owner'
+          ? `<span class="pv-owner">${Cloud.avatar(record.owner, 20)}<span>${UI.esc(Cloud.nameOf(record.owner))}</span></span>` : ''}
+        <span class="grow"></span>
+        <button class="btn icon" data-act="open" title="Open">${UI.icon('open')}</button>
+        <button class="btn icon" data-act="share" title="Share">${UI.icon('share')}</button>
+        ${owned ? `<button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>` : ''}
+        ${paint ? `<button class="btn icon" data-act="png" title="Export PNG">${UI.icon('image')}</button>` : ''}
+        <button class="btn icon" data-act="download" title="Download">${UI.icon('download')}</button>
+        <button class="btn icon" data-act="delete" title="${owned ? 'Delete' : 'Remove from my files'}">${UI.icon('trash')}</button>
+      </div>`;
+
+    preview.innerHTML = actions + '<div class="pv-body"><div class="pv-loading">Loading preview…</div></div>';
+    setTimeout(() => {
+      if (token !== previewToken || selected !== path) return;
+      const holder = preview.querySelector('.pv-body');
+      if (!holder) return;
+      holder.outerHTML = previewBody(path);
+    }, 90);
+
     preview.querySelectorAll('[data-act]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const act = btn.dataset.act;
-        if (act === 'open') openInTool(selected);
-        if (act === 'download') download(selected);
-        if (act === 'png') exportPng(selected);
-        if (act === 'rename') rename(selected);
-        if (act === 'share') { Share.open(selected); return; }
+        if (act === 'open') openInTool(path);
+        if (act === 'download') download(path);
+        if (act === 'png') exportPng(path);
+        if (act === 'rename') rename(path);
+        if (act === 'share') { Share.open(path); return; }
         if (act === 'delete') {
-          const ok = await UI.confirm({ title: 'Delete file?', body: UI.esc(name) + ' will be deleted. This cannot be undone.', confirm: 'Delete', danger: true });
+          const ok = await UI.confirm({
+            title: owned ? 'Delete file?' : 'Remove from my files?',
+            body: owned ? UI.esc(base(path)) + ' will be deleted. This cannot be undone.'
+              : UI.esc(base(path)) + ' will be removed from your list. The owner keeps their copy.',
+            confirm: owned ? 'Delete' : 'Remove',
+            danger: true,
+          });
           if (!ok) return;
-          await VFS.remove(selected);
+          await VFS.remove(path);
           selected = null;
           render();
         }

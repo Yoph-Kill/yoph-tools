@@ -1,6 +1,8 @@
 /* The Account section of Settings: who you are, and the two popups that keep
  * the page itself text only. */
 const AccountSection = (() => {
+  let nameDirty = false;
+
   const COLORS = ['#dd7e6b', '#f2b880', '#7fa99b', '#6b8afd', '#b39ddb', '#e57373', '#4db6ac',
     '#ffb74d', '#9575cd', '#4fc3f7', '#aed581', '#f06292'];
 
@@ -158,7 +160,13 @@ const AccountSection = (() => {
   }
 
   function wire() {
-    if (!document.getElementById('acc-name')) return;
+    const name = document.getElementById('acc-name');
+    if (!name) return;
+    name.addEventListener('input', () => {
+      const next = name.value.trim();
+      nameDirty = Boolean(next) && next !== ((Cloud.user && Cloud.user.displayName) || '');
+      document.dispatchEvent(new CustomEvent('prefs-change', { detail: { key: 'displayName' } }));
+    });
     document.getElementById('acc-icon').addEventListener('click', iconPopup);
     document.getElementById('acc-security').addEventListener('click', securityPopup);
     document.getElementById('acc-signout').addEventListener('click', () => Cloud.signOut());
@@ -172,7 +180,12 @@ const AccountSection = (() => {
     if (name && name !== (Cloud.user.displayName || '')) {
       await Cloud.updateAccount({ displayName: name });
     }
+    nameDirty = false;
+    document.dispatchEvent(new CustomEvent('prefs-change', { detail: { key: 'displayName' } }));
   }
 
-  return { html, wire, save };
+  /** Unsaved changes this section is holding. */
+  function pending() { return nameDirty ? 1 : 0; }
+
+  return { html, wire, save, pending };
 })();

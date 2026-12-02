@@ -1,0 +1,20 @@
+# Yoph Suite — Supabase project settings.
+# The site is static (GitHub Pages); this project is the live store and the
+# edge function `api` is the only thing the browser talks to.
+project_id = "yoph-tools"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 16
+
+[functions.api]
+# The suite has its own session tokens (users.sign_in), so the function
+# authenticates every call itself and does not need a Supabase JWT.
+verify_jwt = false

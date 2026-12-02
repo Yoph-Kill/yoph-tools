@@ -10,38 +10,50 @@
 
   const save = () => CAL.save();
 
-  /* The span on screen, so a dragged pin can be turned back into a date. */
+  /* The span on screen, so a dragged pin can be turned back into a date.
+     `zoom` is 1 at fit-all and grows as the reader zooms in. */
   let span = { min: 0, max: 0, width: 0 };
-  const drag = { id: '', pin: null, x: 0, from: '', active: false, pointer: 0 };
-  let swallowClick = false;
+  let zoom = 1;
+  /* The point the reader is looking at, kept in place while zooming. */
+  let anchor = null;   // { time, at }
 
-  function dateAt(x) {
-    const rect = track.getBoundingClientRect();
-    if (!rect.width || !span.width) return '';
-    const at = Math.min(Math.max((x - rect.left) / rect.width, 0), 1);
-    const time = span.min + at * (span.max - span.min);
-    return CAL.day(new Date(time));
+  function setZoom(next) {
+    zoom = Math.min(Math.max(next, 1), 40);
+    anchor = null;
+    render();
   }
 
-  function stopDrag() {
-    const wasDrag = drag.active;
-    const id = drag.id;
-    const from = drag.from;
-    const pin = drag.pin;
-    drag.id = '';
-    drag.pin = null;
-    drag.active = false;
-    document.body.classList.remove('cal-dragging');
-    if (pin) pin.classList.remove('is-dragging');
-    return { wasDrag, id, from };
+  /* Zoom around the pointer, so the day under the cursor stays put. */
+  function zoomBy(factor, event) {
+    if (event && span.width) {
+      const rect = track.getBoundingClientRect();
+      const at = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
+      anchor = { time: span.min + at * (span.max - span.min), at: at };
+    } else {
+      anchor = null;
+    }
+    zoom = Math.min(Math.max(zoom * factor, 1), 40);
+    if (zoom === 1) anchor = null;
+    render();
   }
 
-  function clampPins() {
-    const width = track.clientWidth;
-    track.querySelectorAll('.ev-pin').forEach(pin => {
-      const half = pin.offsetWidth / 2;
-      const x = (Number(pin.dataset.p) / 100) * width;
-      pin.style.left = Math.min(Math.max(x, half + 6), width - half - 6) + 'px';
+  function wireZoom() {
+    const inBtn = document.getElementById('zoom-in');
+    const outBtn = document.getElementById('zoom-out');
+    const fitBtn = document.getElementById('zoom-fit');
+    if (inBtn) { inBtn.innerHTML = UI.icon('plus', 16); inBtn.onclick = () => zoomBy(1.6); }
+    if (outBtn) { outBtn.innerHTML = UI.icon('minus', 16); outBtn.onclick = () => zoomBy(1 / 1.6); }
+    if (fitBtn) fitBtn.onclick = () => setZoom(1);
+    track.addEventListener('wheel', event => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      zoomBy(event.deltaY < 0 ? 1.2 : 1 / 1.2, event);
+    }, { passive: false });
+    document.addEventListener('keydown', event => {
+      if (event.target.closest('input, textarea, select')) return;
+      if (event.key === '+' || event.key === '=') zoomBy(1.6);
+      if (event.key === '-' || event.key === '_') zoomBy(1 / 1.6);
+      if (event.key === '0') setZoom(1);
     });
   }
 
@@ -80,6 +92,13 @@
     const pad = (max - min) * 0.1;
     min -= pad;
     max += pad;
+    if (zoom > 1) {
+      const width = (max - min) / zoom;
+      const at = anchor ? anchor.at : 0.5;
+      const time = anchor ? anchor.time : (min + max) / 2;
+      min = time - at * width;
+      max = min + width;
+    }
     const pos = t => ((t - min) / (max - min)) * 100;
 
     const firstYear = new Date(min).getFullYear();
@@ -176,6 +195,7 @@
 
   Promise.all([UI.boot(), CAL.ensure()]).then(() => {
     dateInput.value = new Date().toISOString().slice(0, 10);
+    wireZoom();
 
     form.addEventListener('submit', e => {
       e.preventDefault();

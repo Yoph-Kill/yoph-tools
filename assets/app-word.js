@@ -10,6 +10,7 @@
 
   let path = null;
   let dirty = false;
+  let readOnly = false;
 
   const ext = () => (path ? path.slice(path.lastIndexOf('.')).toLowerCase() : '.yophdoc');
   const baseName = () => (path ? path.split('/').pop().replace(/\.(yophdoc|md)$/i, '') : 'Untitled document');
@@ -123,6 +124,13 @@
     statWords.textContent = words + (words === 1 ? ' word' : ' words');
     statChars.textContent = text.length + ' characters';
     statFile.textContent = path || '';
+    if (readOnly) {
+      statSaved.textContent = 'Read only';
+      statSaved.classList.remove('saving');
+      statSaved.classList.add('readonly-chip');
+      return;
+    }
+    statSaved.classList.remove('readonly-chip');
     if (saving) { statSaved.textContent = 'Saving…'; statSaved.classList.add('saving'); }
     else if (dirty) { statSaved.textContent = 'Unsaved changes'; statSaved.classList.add('saving'); }
     else { statSaved.textContent = savedAt ? 'Saved ' + UI.fmtDate(savedAt) : 'Saved'; statSaved.classList.remove('saving'); }
@@ -133,7 +141,7 @@
   let saving = false;
 
   async function save() {
-    if (!path) return;
+    if (!path || readOnly) return;
     saving = true;
     refreshStats();
     const body = ext() === '.md' ? htmlToMd(paper) : paper.innerHTML;
@@ -199,10 +207,35 @@
       markDirty();
     });
 
-    paper.spellcheck = UI.prefs.get('spellcheck') === 'on';
+    paper.spellcheck = UI.prefs.get('spellcheck') === 'on' && !readOnly;
+
+    /* A view-only share: the page says so and refuses to pretend otherwise. */
+    let told = 0;
+    const refuse = e => {
+      e.preventDefault();
+      if (Date.now() - told < 1500) return;
+      told = Date.now();
+      UI.toast('This file is read only. Ask the owner for edit access.');
+    };
+    const refused = e => { if (readOnly) refuse(e); };
+    ['keydown', 'paste', 'cut', 'drop', 'beforeinput'].forEach(type => paper.addEventListener(type, refused));
+    titleInput.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== 'Tab') refused(e); });
+
+    /* The tree can arrive after the page opened: a shared file is not in the
+       cache, so the first pull is what says whether this sheet is read only. */
+    const syncReadOnly = () => {
+      const nowReadOnly = !VFS.canWrite(path);
+      if (nowReadOnly === readOnly) return;
+      readOnly = nowReadOnly;
+      showReadOnly(readOnly);
+      paper.spellcheck = UI.prefs.get('spellcheck') === 'on' && !readOnly;
+    };
+    document.addEventListener('cloud-changed', syncReadOnly);
+    if (typeof Cloud !== 'undefined' && Cloud.whenSynced) Cloud.whenSynced().then(syncReadOnly, () => {});
 
     let autosave = 0;
     paper.addEventListener('input', () => {
+      if (readOnly) return;
       markDirty();
       if (UI.prefs.get('autosave') !== 'on') return;
       clearTimeout(autosave);
@@ -224,9 +257,28 @@
   }
 
   /* start ---------------------------------------------------------------- */
+  function showReadOnly(on) {
+    paper.contentEditable = on ? 'false' : 'true';
+    titleInput.readOnly = on;
+    document.body.classList.toggle('doc-readonly', on);
+    document.querySelectorAll('[data-cmd], [data-block], #link, #table').forEach(btn => {
+      btn.disabled = on;
+      btn.setAttribute('aria-disabled', on ? 'true' : 'false');
+    });
+    if (on) {
+      statSaved.textContent = 'Read only';
+      statSaved.classList.remove('saving');
+      statSaved.classList.add('readonly-chip');
+    } else {
+      statSaved.classList.remove('readonly-chip');
+    }
+  }
+
   async function start() {
     const params = new URLSearchParams(location.search);
     let requested = params.get('doc');
+    /* A shared or new-to-this-browser file arrives with the first pull. */
+    if (requested && !VFS.stat(requested) && Cloud.waitForPath) await Cloud.waitForPath(requested, 20000);
     if (requested && !VFS.stat(requested)) {
       UI.toast('Document not found. Started a new one.');
       requested = null;
@@ -241,15 +293,17 @@
       history.replaceState(null, '', '?doc=' + encodeURIComponent(requested));
     }
     path = requested;
+    readOnly = !VFS.canWrite(path);
     const raw = VFS.read(path) || '';
     paper.innerHTML = ext() === '.md' ? mdToHtml(raw) : raw;
     titleInput.value = baseName();
+    showReadOnly(readOnly);
     document.title = baseName() + ' — Yoph Suite';
     wire();
     dirty = false;
     savedAt = Date.now();
     refreshStats();
-    paper.focus();
+    if (!readOnly) paper.focus();
   }
 
   UI.boot().then(() => {
