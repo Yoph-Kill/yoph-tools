@@ -82,8 +82,10 @@
   tree is built from the local copy before the account answers and the calendar paints nothing.
 - The AI chat is a drawer under 980px: `.chat-top` bar + `.chat-scrim`, `body.chat-body` stops the
   page scroll, the thread is the only scroller.
-- Push with the user's classic PAT via `git -c credential.helper= push https://x-access-token:$TOKEN@github.com/...`;
-  the sandbox GITHUB_TOKEN is fine-grained without contents:write.
+- Push needs the owner's classic PAT (`repo` scope) *and* an override of the URL-scoped helper:
+  `GIT_PUSH_TOKEN=<pat> git -c credential.https://github.com.helper= -c credential.https://github.com.helper='!f() { echo username=x-access-token; echo "password=$GIT_PUSH_TOKEN"; }; f' push origin main`.
+  `-c credential.helper=` alone is not enough - `~/.gitconfig` sets `credential.https://github.com.helper`
+  and URL-scoped config wins, so the App token answers first and the push 403s.
 
 - Push credentials: `GITHUB_TOKEN` in this environment is read-only (GitHub App token; git push and write APIs return 403 "Resource not accessible by integration"). Ask the user to grant contents:write before promising a push. Cloud backend cold start can exceed the 8 s boot caps, so guard every store against saving a blank state before `Cloud.synced`.
 
