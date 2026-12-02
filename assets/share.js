@@ -55,15 +55,22 @@ const Share = (() => {
   }
 
   async function manage(path, meta, data) {
-    const holder = sheet('');
+    const holder = sheet('<p class="section-desc">Making a link…</p>');
     const body = holder.root.querySelector('.body');
+
+    /* The link is the reason the sheet was opened, so it exists before the
+       first paint. A mode click then only changes what the link allows. */
+    if (!data.link) {
+      try { data = { ...data, link: (await Cloud.createShare(meta.id, 'view')).link }; }
+      catch (err) { UI.toast(err.message); }
+    }
 
     function render(info) {
       const mode = info.link ? info.link.mode : 'view';
       body.innerHTML =
         '<div class="share-mode">'
-        + '<button class="btn sm ' + (mode === 'view' ? 'primary' : 'ghost') + '" data-mode="view">Anyone with the link can view</button>'
-        + '<button class="btn sm ' + (mode === 'edit' ? 'primary' : 'ghost') + '" data-mode="edit">…can edit</button>'
+        + '<button class="btn sm ' + (mode === 'view' ? 'primary' : 'ghost') + '" data-mode="view">Can view</button>'
+        + '<button class="btn sm ' + (mode === 'edit' ? 'primary' : 'ghost') + '" data-mode="edit">Can edit</button>'
         + '</div>'
         + (info.link
           ? '<div class="share-link"><input class="input" readonly value="' + UI.esc(linkFor(info.link.token)) + '"><button class="btn sm" data-copy="1">Copy</button></div>'
@@ -71,10 +78,10 @@ const Share = (() => {
         + '<h3 style="margin:14px 0 4px;font-size:13px">People</h3>'
         + (info.people.length
           ? info.people.map(person => '<div class="share-row"><span class="who">' + Cloud.avatar(person.user, 24)
-            + '<span><b>' + UI.esc(Cloud.nameOf(person.user)) + '</b><small>@' + UI.esc(person.user.username) + ' · ' + person.mode + '</small></span></span>'
+            + '<span><b>' + UI.esc(Cloud.nameOf(person.user)) + '</b><small>@' + UI.esc(person.user.username) + ' · can ' + person.mode + '</small></span></span>'
             + '<button class="btn sm ghost" data-drop="' + person.id + '">Remove</button></div>').join('')
           : '<p class="section-desc">Only you.</p>')
-        + '<div class="share-link"><input class="input" data-user placeholder="Username"><select class="input" data-add-mode style="max-width:110px"><option value="view">can view</option><option value="edit">can edit</option></select><button class="btn sm" data-add="1">Add</button></div>';
+        + '<div class="share-link"><input class="input" data-user placeholder="Username"><select class="input" data-add-mode style="max-width:110px"><option value="view">Can view</option><option value="edit">Can edit</option></select><button class="btn sm" data-add="1">Add</button></div>';
 
       body.querySelectorAll('[data-mode]').forEach(btn => {
         btn.addEventListener('click', async () => {
