@@ -612,6 +612,8 @@ How to work:
         return await Cloud.call('ai.generate', { model, body });
       } catch (err) {
         err.status = err.status || err.code;
+        /* An older deployment does not know the action yet. */
+        if (err.code === 404) throw new Error('The assistant is not deployed yet. Try again in a little while.');
         throw err;
       }
     }
