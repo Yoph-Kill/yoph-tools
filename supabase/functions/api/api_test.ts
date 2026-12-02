@@ -1,0 +1,286 @@
+/* End-to-end tests for the API, run against a real Postgres compiled to
+ * WebAssembly (PGlite) so the SQL is exercised, not mocked.
+ *
+ *   deno test --allow-net --allow-env --allow-read
+ */
+
+import { PGlite } from 'npm:@electric-sql/pglite@0.2.17';
+import { createApi } from './api.ts';
+import { ApiError, type Db, type Env } from './lib.ts';
+
+const MIGRATION = new URL('../../migrations/20261201000000_yoph_cloud.sql', import.meta.url);
+
+type Caller = { call: (action: string, body?: Record<string, unknown>) => Promise<any> };
+
+async function makeWorld(env: Partial<Env> = {}) {
+  const pg = new PGlite();
+  await pg.exec(await Deno.readTextFile(MIGRATION));
+  const db: Db = {
+    async query<T>(text: string, params: unknown[] = []): Promise<T[]> {
+      const result = await pg.query(text, params as never[]);
+      return result.rows as T[];
+    },
+  };
+  const settings: Env = {
+    archiveUrl: '', archiveKey: '', archiveAfterDays: 30, ...env,
+  };
+  const api = createApi(db, settings);
+  const caller = (token = ''): Caller => ({
+    call: async (action, body = {}) => {
+      try {
+        return await api.handle(action, body, token);
+      } catch (err) {
+        if (err instanceof ApiError) return { error: { code: err.code, message: err.message } };
+        throw err;
+      }
+    },
+  });
+  return { pg, db, api, settings, caller };
+}
+
+function assert(cond: unknown, message: string): asserts cond {
+  if (!cond) throw new Error('Assertion failed: ' + message);
+}
+
+function equal<T>(actual: T, expected: T, message: string) {
+  const a = JSON.stringify(actual);
+  const b = JSON.stringify(expected);
+  if (a !== b) throw new Error(`${message}\n  got:      ${a}\n  expected: ${b}`);
+}
+
+async function newUser(world: Awaited<ReturnType<typeof makeWorld>>, username: string) {
+  const out = await world.caller().call('auth.register', {
+    username, password: 'testing1234', displayName: username[0].toUpperCase() + username.slice(1),
+  });
+  assert(!out.error, 'register ' + username + ': ' + JSON.stringify(out));
+  return { token: out.token as string, user: out.user, call: world.caller(out.token).call };
+}
+
+Deno.test('an account gets an icon from its name, not a picker', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'ada');
+  equal(person.user.avatar.emoji, 'A', 'the icon letter is the first letter of the name');
+  assert(/^#[0-9a-f]{6}$/.test(person.user.avatar.color), 'the icon has a colour');
+  equal(person.user.displayName, 'Ada', 'display name is kept');
+});
+
+Deno.test('sign up, sign in, session and duplicate names', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'grace');
+  const again = await world.caller().call('auth.register', { username: 'grace', password: 'testing1234' });
+  equal(again.error.code, 409, 'a taken username is refused');
+
+  const wrong = await world.caller().call('auth.login', { username: 'grace', password: 'nope-nope' });
+  equal(wrong.error.code, 401, 'a wrong password is refused');
+
+  const login = await world.caller().call('auth.login', { username: 'grace', password: 'testing1234' });
+  assert(login.token, 'login returns a token');
+
+  const session = await world.caller(login.token).call('auth.session');
+  equal(session.user.username, 'grace', 'the session knows the user');
+  assert(session.user.hash === undefined, 'the hash never leaves the server');
+
+  const anonymous = await world.caller().call('files.list');
+  equal(anonymous.error.code, 401, 'a call without a token is refused');
+  assert(person.token, 'the first token exists');
+});
+
+Deno.test('files: create, read, conflict and quota', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'linus');
+  const docs = await person.call('files.mkdir', { name: 'documents', parentId: '' });
+  const folderId = docs.file.id;
+  equal(docs.file.path, '/documents', 'the folder path is built from its parent');
+
+  const made = await person.call('files.put', {
+    files: [{ name: 'note.yophdoc', parentId: folderId, app: 'word', content: '<h1>One</h1>' }],
+  });
+  const file = made.files[0];
+  assert(!file.error, 'the file was written: ' + JSON.stringify(file));
+  equal(file.path, '/documents/note.yophdoc', 'the file path is built from its parent');
+
+  const listed = await person.call('files.list', { content: true });
+  equal(listed.files.length, 2, 'folder and file are listed');
+  const found = listed.files.find((row: any) => row.id === file.id);
+  equal(found.content, '<h1>One</h1>', 'the text comes back with the list');
+  equal(found.access, 'owner', 'the owner owns it');
+
+  /* A client that still holds the old revision must be told, not overwritten. */
+  const stale = await person.call('files.put', {
+    files: [{ id: file.id, baseRev: 99, content: 'stale' }],
+  });
+  equal(stale.files[0].conflict.rev, 1, 'a stale write is reported as a conflict');
+
+  const fresh = await person.call('files.put', {
+    files: [{ id: file.id, baseRev: 1, content: '<h1>Two</h1>' }],
+  });
+  equal(fresh.files[0].rev, 2, 'a current write bumps the revision');
+
+  /* The 1 MB cap is per account, across every file. */
+  const big = 'x'.repeat(900 * 1024);
+  const first = await person.call('files.put', { files: [{ name: 'big.txt', parentId: '', content: big }] });
+  assert(!first.files[0].error, 'the first big file fits');
+  const second = await person.call('files.put', { files: [{ name: 'big2.txt', parentId: '', content: big }] });
+  assert(/full/.test(second.files[0].error || ''), 'the account is full at 1 MB: ' + JSON.stringify(second.files[0]));
+});
+
+Deno.test('deleting a folder deletes what is inside it', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'margaret');
+  const folder = await person.call('files.mkdir', { name: 'drawings', parentId: '' });
+  await person.call('files.put', { files: [{ name: 'a.yophpaint', parentId: folder.file.id, content: '{}' }] });
+  await person.call('files.put', { files: [{ name: 'b.yophpaint', parentId: folder.file.id, content: '{}' }] });
+
+  const before = await person.call('files.list');
+  equal(before.files.length, 3, 'two drawings in a folder');
+
+  const gone = await person.call('files.delete', { ids: [folder.file.id] });
+  equal(gone.deleted, 1, 'one call deleted the folder');
+  const after = await person.call('files.list');
+  equal(after.files.length, 0, 'the folder took its children with it');
+});
+
+Deno.test('sharing: link, accept, read-only, then leave', async () => {
+  const world = await makeWorld();
+  const owner = await newUser(world, 'owner');
+  const guest = await newUser(world, 'guest');
+
+  const folder = await owner.call('files.mkdir', { name: 'documents', parentId: '' });
+  const made = await owner.call('files.put', {
+    files: [{ name: 'plan.yophdoc', parentId: folder.file.id, content: 'hello' }],
+  });
+  const fileId = made.files[0].id;
+
+  const link = await owner.call('shares.create', { fileId, mode: 'view' });
+  assert(link.link.token, 'a link token comes back');
+
+  const peek = await world.caller().call('shares.peek', { token: link.link.token });
+  equal(peek.file.name, 'plan.yophdoc', 'the link knows the file name');
+  equal(peek.mode, 'view', 'the link knows the mode');
+  equal(peek.owner.username, 'owner', 'the link knows the owner');
+
+  const accepted = await guest.call('shares.accept', { token: link.link.token });
+  equal(accepted.fileId, fileId, 'accepting returns the file');
+  const guestList = await guest.call('files.list', { content: true });
+  const shared = guestList.files.find((row: any) => row.id === fileId);
+  assert(shared, 'the shared file is in the guest list');
+  equal(shared.access, 'view', 'the guest sees it as view only');
+  equal(shared.owner.username, 'owner', 'the guest sees the owner');
+  equal(shared.content, 'hello', 'the guest can read it');
+
+  const refused = await guest.call('files.put', { files: [{ id: fileId, content: 'edit!' }] });
+  assert(/read only/i.test(refused.files[0].error || ''), 'a view share cannot be written: ' + JSON.stringify(refused.files[0]));
+
+  /* The owner makes the link editable and the guest opens it again: the grant
+     they already hold is upgraded to edit and the write is allowed. */
+  await owner.call('shares.create', { fileId, mode: 'edit' });
+  await guest.call('shares.accept', { token: link.link.token });
+  const shares = await owner.call('shares.list', { fileId });
+  equal(shares.people.length, 1, 'the guest is listed as a person');
+  equal(shares.people[0].mode, 'edit', 'with the new mode');
+  const allowed = await guest.call('files.put', { files: [{ id: fileId, content: 'edited' }] });
+  assert(!allowed.files[0].error, 'an edit share can be written: ' + JSON.stringify(allowed.files[0]));
+
+  /* Deleting it from the guest list drops the share, not the file. */
+  await guest.call('files.delete', { ids: [fileId] });
+  const ownerList = await owner.call('files.list', { content: true });
+  const still = ownerList.files.find((row: any) => row.id === fileId);
+  assert(still, 'the owner still has the file');
+  equal(still.content, 'edited', 'with the guest edit in it');
+  const guestAgain = await guest.call('files.list');
+  equal(guestAgain.files.filter((row: any) => row.id === fileId).length, 0, 'the guest lost access');
+});
+
+Deno.test('sharing a folder shares what is inside it', async () => {
+  const world = await makeWorld();
+  const owner = await newUser(world, 'keeper');
+  const guest = await newUser(world, 'reader');
+  const folder = await owner.call('files.mkdir', { name: 'drawings', parentId: '' });
+  await owner.call('files.put', { files: [{ name: 'sketch.yophpaint', parentId: folder.file.id, content: '{"a":1}' }] });
+  const link = await owner.call('shares.create', { fileId: folder.file.id, mode: 'view' });
+  await guest.call('shares.accept', { token: link.link.token });
+  const list = await guest.call('files.list', { content: true });
+  const child = list.files.find((row: any) => row.path === '/drawings/sketch.yophpaint');
+  assert(child, 'the file inside the shared folder is visible');
+  equal(child.access, 'view', 'it inherits the folder mode');
+});
+
+Deno.test('renaming and moving a folder takes its children along', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'mover');
+  const folder = await person.call('files.mkdir', { name: 'old', parentId: '' });
+  await person.call('files.put', { files: [{ name: 'inside.txt', parentId: folder.file.id, content: 'x' }] });
+  await person.call('files.rename', { id: folder.file.id, name: 'new' });
+  let list = await person.call('files.list');
+  assert(list.files.some((row: any) => row.path === '/new/inside.txt'), 'the child moved with the folder');
+
+  const other = await person.call('files.mkdir', { name: 'other', parentId: '' });
+  await person.call('files.move', { id: folder.file.id, parentId: other.file.id });
+  list = await person.call('files.list');
+  assert(list.files.some((row: any) => row.path === '/other/new/inside.txt'), 'the subtree moved');
+});
+
+Deno.test('settings live on the account', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'setter');
+  await person.call('settings.set', { settings: { prefs: { theme: 'dark', time24: 'on' } } });
+  const got = await person.call('settings.get');
+  equal(got.settings.prefs.theme, 'dark', 'the theme is stored');
+  await person.call('settings.set', { settings: { ai: { access: 'read' } } });
+  const both = await person.call('settings.get');
+  equal(both.settings.prefs.time24, 'on', 'a second save keeps the first');
+  equal(both.settings.ai.access, 'read', 'and adds the new key');
+});
+
+Deno.test('an idle account is archived to the sheet and comes back on sign in', async () => {
+  /* A tiny stand-in for the Apps Script archive, so the real fetch path runs. */
+  const stored = new Map<string, unknown>();
+  const server = Deno.serve({ port: 0, onListen() {} }, async req => {
+    const body = await req.json();
+    if (body.key !== 'test-key') return Response.json({ error: { code: 403, message: 'no' } });
+    if (body.action === 'archive.put') {
+      stored.set(body.username, body.blob);
+      return Response.json({ ok: true, bytes: JSON.stringify(body.blob).length });
+    }
+    if (body.action === 'archive.get') {
+      return Response.json({ blob: stored.get(body.username) || null });
+    }
+    if (body.action === 'archive.delete') {
+      stored.delete(body.username);
+      return Response.json({ ok: true });
+    }
+    return Response.json({ error: { code: 404, message: 'unknown' } });
+  });
+  const url = 'http://localhost:' + (server.addr as Deno.NetAddr).port + '/';
+
+  try {
+    const world = await makeWorld({ archiveUrl: url, archiveKey: 'test-key', archiveAfterDays: 0 });
+    const person = await newUser(world, 'sleepy');
+    await person.call('files.put', { files: [{ name: 'note.txt', parentId: '', content: 'keep me' }] });
+
+    /* Nothing signed in for a while: the sweep moves the account out. */
+    await world.pg.query("update sessions set seen_at = now() - interval '400 days'");
+    await world.pg.query("update users set seen_at = now() - interval '400 days'");
+    await world.pg.query("delete from meta where key = 'archiveSweep'");
+    const health = await world.caller().call('health');
+    equal(health.archived, 1, 'the idle account was archived');
+    assert(stored.has('sleepy'), 'the sheet holds a copy');
+    const live = await world.caller().call('files.list');
+    equal(live.error.code, 401, 'the live tables are empty of that account');
+
+    /* Signing in brings it back, files and all. */
+    const back = await world.caller().call('auth.login', { username: 'sleepy', password: 'testing1234' });
+    assert(back.token, 'the account came back: ' + JSON.stringify(back));
+    const list = await world.caller(back.token).call('files.list', { content: true });
+    const note = list.files.find((row: any) => row.path === '/note.txt');
+    assert(note, 'the file came back with it');
+    equal(note.content, 'keep me', 'with its text');
+
+    /* A deleted account must not come back from the archive. */
+    const removed = await world.caller(back.token).call('account.delete', { password: 'testing1234' });
+    assert(!removed.error, 'the account was deleted');
+    equal(stored.has('sleepy'), false, 'the archived copy went too');
+  } finally {
+    await server.shutdown();
+  }
+});

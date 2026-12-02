@@ -43,8 +43,8 @@ const HELP = {
 <ul>
   <li><strong>You start empty.</strong> New folders, no sample documents, no example tasks. The first thing you make is the first thing in the suite.</li>
   <li><strong>Files are shared.</strong> Word, Paint and Files all read the same store, so a document you write is a file you can download, rename or delete in Files.</li>
-  <li><strong>Nothing is uploaded.</strong> Your work stays in this browser on this device. Clearing site data deletes it, and another browser starts empty. <a href="help-backups.html">Take a backup</a> before you clear anything.</li>
-  <li><strong>The assistant can edit your files.</strong> Yoph AI reads and writes the same store. What it may do is set in <a href="help-settings.html">Settings</a>.</li>
+  <li><strong>Nothing is uploaded.</strong> Your work stays in this browser on this device. Clearing site data deletes it, and another browser starts empty. <a href="help.html#/backups">Take a backup</a> before you clear anything.</li>
+  <li><strong>The assistant can edit your files.</strong> Yoph AI reads and writes the same store. What it may do is set in <a href="help.html#/settings">Settings</a>.</li>
   <li><strong>Shortcuts are everywhere.</strong> Press <kbd>?</kbd> for the full list, or <kbd>g</kbd> then a letter to jump between tools.</li>
 </ul>
 
@@ -210,7 +210,7 @@ const HELP = {
   <li><strong>Link</strong> asks for an address and applies it to the selection.</li>
   <li><strong>Table</strong> drops in a three by three table you can type into.</li>
 </ul>
-<p>Everything the toolbar does also works from the keyboard. See <a href="help-shortcuts.html">shortcuts</a>.</p>
+<p>Everything the toolbar does also works from the keyboard. See <a href="help.html#/shortcuts">shortcuts</a>.</p>
 
 <h2>The status bar</h2>
 <p>Under the paper: the word count, the character count, the path of the file, and whether it is saved. <em>Unsaved changes</em> means the editor is holding something that has not been written yet. With autosave on, that state lasts about a second.</p>
@@ -379,7 +379,7 @@ const HELP = {
 </ul>
 
 <h2>What it may do</h2>
-<p>Controlled by <strong>File access</strong> in <a href="help-settings.html">Settings</a>:</p>
+<p>Controlled by <strong>File access</strong> in <a href="help.html#/settings">Settings</a>:</p>
 <table>
   <tr><th>Level</th><th>Behaviour</th></tr>
   <tr><td>Off</td><td>Chat only. It cannot see or change a file.</td></tr>
@@ -497,7 +497,7 @@ const HELP = {
 <h2>On a shared computer</h2>
 <p>Anyone who opens this browser profile can read your files. Use a private window, and export before you close it.</p>
 
-<div class="help-callout">Take a <a href="help-backups.html">backup</a> before clearing anything, and keep it somewhere you would keep a document.</div>
+<div class="help-callout">Take a <a href="help.html#/backups">backup</a> before clearing anything, and keep it somewhere you would keep a document.</div>
 `,
         },
         {

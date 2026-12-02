@@ -16,19 +16,33 @@ const UI = (() => {
   }
 
   /* theme ---------------------------------------------------------------- */
+  /* The theme is an account setting (prefs.theme). The copy in localStorage is
+     only there for the inline head script, which has to pick a colour before
+     this file runs. Signed out, the system decides. */
   const THEME_KEY = 'yoph.theme';
+  let prefsReady = false;   // the theme lives in prefs, which is defined below
   const theme = {
-    get() { try { return localStorage.getItem(THEME_KEY) || 'system'; } catch (_) { return 'system'; } },
+    get() {
+      if (typeof Cloud !== 'undefined' && !Cloud.signedIn) return 'system';
+      if (!prefsReady) return 'system';
+      return prefs.get('theme') || 'system';
+    },
     apply(mode) {
       const dark = mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      try { localStorage.setItem(THEME_KEY, mode === 'dark' || mode === 'light' ? mode : (dark ? 'dark' : 'light')); } catch (_) {}
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.content = dark ? '#131314' : '#ffffff';
     },
+    /* Staged like every other setting: it shows at once and is saved by the
+       page's Save changes button. */
     set(mode) {
-      try { localStorage.setItem(THEME_KEY, mode); } catch (_) {}
-      theme.apply(mode);
+      if (typeof prefs !== 'undefined' && prefs.stage) prefs.stage('theme', mode);
+      else theme.apply(mode);
       document.dispatchEvent(new CustomEvent('theme-change', { detail: mode }));
+    },
+    remember(mode) {
+      try { localStorage.setItem(THEME_KEY, mode); } catch (_) {}
     },
   };
   theme.apply(theme.get());
@@ -71,6 +85,12 @@ const UI = (() => {
     weekStart: 'mon',        // mon | sun
     confirmDelete: 'on',     // on | off
     hideDone: 'off',         // on | off - planner hides completed tasks
+    time24: 'off',           // off = 9:05 AM, on = 09:05
+    theme: 'system',         // light | dark | system
+    aiProvider: 'builtin',   // builtin | openai | ... (see AI_PROVIDERS)
+    aiModel: '',
+    aiBase: '',
+    aiAccess: 'write',       // off | read | write
   };
   let staged = {};
 
@@ -96,6 +116,7 @@ const UI = (() => {
     root.dataset.text = p.text;
     root.dataset.density = p.density;
     root.dataset.docfont = p.docFont;
+    theme.apply(p.theme || 'system');
   }
   const prefs = {
     all: prefsAll,
@@ -122,6 +143,7 @@ const UI = (() => {
       staged = {};
       try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch (_) {}
       prefsApply();
+      theme.remember(next.theme || 'system');
       document.dispatchEvent(new CustomEvent('prefs-change', { detail: {} }));
       if (typeof Cloud !== 'undefined' && Cloud.signedIn) {
         try {
@@ -151,10 +173,12 @@ const UI = (() => {
     },
     defaults: () => Object.assign({}, PREFS_DEFAULTS),
   };
+  prefsReady = true;
   prefsApply();
 
   /* ai config ------------------------------------------------------------ */
-  const AI_KEY = 'yoph.ai';
+  const AI_KEY = 'yoph.ai.key';      // the key is a secret and stays on this device
+  const AI_OLD_KEY = 'yoph.ai';      // the pre-account format, read once to migrate
   /* Optional shipped key, so the assistant works on first visit. Leave it empty
    * for a key in Settings: Google disables any key it finds in a public repo. */
   const AI_BUILTIN_KEY = '';
@@ -176,27 +200,60 @@ const UI = (() => {
     together: { label: 'Together', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', shape: 'openai', base: 'https://api.together.xyz/v1', needsKey: true },
     custom: { label: 'Custom endpoint', model: '', shape: 'openai', base: '', needsKey: true },
   };
-  const AI_DEFAULTS = { key: '', model: '', access: 'write', provider: 'builtin', base: '' };
+  /* Provider, model, endpoint and file access are account settings (prefs), so
+   * they follow you to every device. The API key is not: it is a secret and it
+   * stays in this browser. */
   function aiConfig() {
-    let cfg;
-    try { cfg = Object.assign({}, AI_DEFAULTS, JSON.parse(localStorage.getItem(AI_KEY) || '{}')); }
-    catch (_) { cfg = Object.assign({}, AI_DEFAULTS); }
-    if (!['off', 'read', 'write'].includes(cfg.access)) cfg.access = AI_DEFAULTS.access;
-    if (!cfg.provider) cfg.provider = AI_DEFAULTS.provider;
+    const p = prefs.all();
+    const cfg = {
+      key: '',
+      provider: p.aiProvider || 'builtin',
+      model: p.aiModel || '',
+      base: p.aiBase || '',
+      access: ['off', 'read', 'write'].includes(p.aiAccess) ? p.aiAccess : 'write',
+    };
+    try { cfg.key = localStorage.getItem(AI_KEY) || ''; } catch (_) { cfg.key = ''; }
+    if (!AI_PROVIDERS[cfg.provider]) cfg.provider = 'builtin';
     if (!cfg.key) cfg.key = AI_BUILTIN_KEY;
-    if (!cfg.model) cfg.model = (typeof AI_PROVIDERS !== 'undefined' && AI_PROVIDERS[cfg.provider]
-      ? AI_PROVIDERS[cfg.provider].model : '');
     cfg.proxy = AI_PROXY;
     cfg.providerInfo = AI_PROVIDERS[cfg.provider] || AI_PROVIDERS.builtin;
     if (!cfg.model) cfg.model = cfg.providerInfo.model;
     return cfg;
   }
+
+  /* Everything except the key is staged, so the page's Save changes button is
+   * what makes an assistant change stick. */
   function saveAIConfig(patch) {
-    const next = Object.assign(aiConfig(), patch || {});
-    try { localStorage.setItem(AI_KEY, JSON.stringify(next)); } catch (_) {}
+    const next = patch || {};
+    if ('key' in next) {
+      try { localStorage.setItem(AI_KEY, next.key || ''); } catch (_) {}
+    }
+    const staged = {
+      aiProvider: next.provider, aiModel: next.model, aiBase: next.base, aiAccess: next.access,
+    };
+    Object.keys(staged).forEach(key => {
+      if (staged[key] !== undefined) prefs.stage(key, staged[key]);
+    });
     document.dispatchEvent(new CustomEvent('ai-config'));
-    return next;
+    return aiConfig();
   }
+
+  /* One-time move of the old device settings into prefs. */
+  (function migrateAI() {
+    let old;
+    try { old = JSON.parse(localStorage.getItem(AI_OLD_KEY) || 'null'); } catch (_) { old = null; }
+    if (!old) return;
+    try {
+      if (old.key) localStorage.setItem(AI_KEY, old.key);
+      localStorage.removeItem(AI_OLD_KEY);
+    } catch (_) {}
+    const move = { provider: 'aiProvider', model: 'aiModel', base: 'aiBase', access: 'aiAccess' };
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {};
+    Object.entries(move).forEach(([from, to]) => {
+      if (old[from] && !saved[to]) saved[to] = old[from];
+    });
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(saved)); } catch (_) {}
+  })();
 
   /* navigation ----------------------------------------------------------- */
   /* core: shown in the phone rail. The rest stay in the rail on desktop and
@@ -365,7 +422,7 @@ const UI = (() => {
   /* shortcuts ------------------------------------------------------------ */
   const GO = {
     h: 'index.html', w: 'word.html', p: 'planner.html', c: 'calendar.html', t: 'timeline.html',
-    d: 'paint.html', a: 'ai.html', f: 'files.html', s: 'settings.html', '?': 'help-shortcuts.html',
+    d: 'paint.html', a: 'ai.html', f: 'files.html', s: 'settings.html', '?': 'help.html#/shortcuts',
   };
   let goArmed = 0;
   function onShortcut(e) {
@@ -373,7 +430,7 @@ const UI = (() => {
     const tag = el ? el.tagName : '';
     if (/^(input|textarea|select)$/i.test(tag) || (el && el.isContentEditable)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === '?') { location.href = 'help-shortcuts.html'; return; }
+    if (e.key === '?') { location.href = 'help.html#/shortcuts'; return; }
     if (goArmed && Date.now() < goArmed) {
       const target = GO[e.key.toLowerCase()];
       goArmed = 0;
@@ -530,12 +587,21 @@ const UI = (() => {
     return (n / 1048576).toFixed(1) + ' MB';
   }
 
+  /* One clock for the whole suite: the Appearance setting decides between
+   * 9:05 AM and 09:05, and every time the suite shows goes through here. */
+  function fmtTime(ts) {
+    const d = ts instanceof Date ? ts : new Date(ts);
+    if (Number.isNaN(d.getTime())) return '';
+    const h24 = prefs.get('time24') === 'on';
+    return d.toLocaleTimeString(undefined, { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hour12: !h24 });
+  }
+
   function fmtDate(ts) {
     if (!ts) return '';
     const d = new Date(ts);
     const now = new Date();
     const sameDay = d.toDateString() === now.toDateString();
-    if (sameDay) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    if (sameDay) return fmtTime(d);
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
   }
 
@@ -548,7 +614,7 @@ const UI = (() => {
   return {
     version: VERSION,
     icon, boot, toast, dialog, prompt, choose, confirm, openSettings, prefs, dirty,
-    theme, aiConfig, aiBuiltinKey: () => AI_BUILTIN_KEY, saveAIConfig, fmtBytes, fmtDate, esc, currentFile,
+    theme, aiConfig, aiBuiltinKey: () => AI_BUILTIN_KEY, saveAIConfig, fmtBytes, fmtDate, fmtTime, esc, currentFile,
     providers: () => AI_PROVIDERS, activeKey,
     nav: () => NAV.concat(NAV_BOTTOM).map(([href, label, ic, core]) => ({ href, label, ic, core })),
   };

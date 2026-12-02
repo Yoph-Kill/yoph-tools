@@ -24,6 +24,7 @@
   let drawing = null;
   let path = null;
   let dirty = false;
+  let readOnly = false;
   let undoStack = [];
   let redoStack = [];
   let cache = { key: '', below: null, above: null };
@@ -132,7 +133,43 @@
     mark();
   }
 
+  /* A ring the size of the brush follows the pointer, so the mark lands where
+     the size says it will. The text tool shows a bar the height of a line. */
+  const cursorRing = document.createElement('div');
+  cursorRing.className = 'brush-ring';
+  cursorRing.setAttribute('aria-hidden', 'true');
+  canvas.parentElement.appendChild(cursorRing);
+
+  function showRing(e) {
+    if (e.pointerType === 'touch') return;
+    const r = canvas.getBoundingClientRect();
+    const scale = r.width / canvas.width;
+    const size = Math.max(1, Number(sizeInput.value) || 1) * scale;
+    cursorRing.classList.toggle('beam', tool === 'text');
+    if (tool === 'text') {
+      cursorRing.style.width = '2px';
+      cursorRing.style.height = Math.round(size * 1.35) + 'px';
+    } else {
+      cursorRing.style.width = Math.round(size) + 'px';
+      cursorRing.style.height = Math.round(size) + 'px';
+    }
+    cursorRing.style.left = (e.clientX - r.left + canvas.offsetLeft) + 'px';
+    cursorRing.style.top = (e.clientY - r.top + canvas.offsetTop) + 'px';
+    cursorRing.classList.add('on');
+  }
+
+  canvas.addEventListener('pointermove', showRing);
+  canvas.addEventListener('pointerenter', showRing);
+  canvas.addEventListener('pointerleave', () => cursorRing.classList.remove('on'));
+  canvas.addEventListener('pointerdown', e => cursorRing.classList.add('pressed'));
+  window.addEventListener('pointerup', () => cursorRing.classList.remove('pressed'));
+
   canvas.addEventListener('pointerdown', e => {
+    if (readOnly) {
+      e.preventDefault();
+      UI.toast('This drawing is read only. Ask the owner for edit access.');
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);
     const p = point(e);
     const size = Number(sizeInput.value);
@@ -348,7 +385,7 @@
 
   /* save ----------------------------------------------------------------- */
   async function save() {
-    if (!path) return;
+    if (!path || readOnly) return;
     await VFS.write(path, JSON.stringify({
       app: 'yoph-paint', version: 2,
       width: canvas.width, height: canvas.height,
@@ -406,6 +443,7 @@
 
     const params = new URLSearchParams(location.search);
     let requested = params.get('doc');
+    if (requested && !VFS.stat(requested) && Cloud.waitForPath) await Cloud.waitForPath(requested, 20000);
     if (!requested || !VFS.stat(requested)) {
       let name = 'Untitled drawing';
       let n = 2;
@@ -420,7 +458,15 @@
     }
 
     path = requested;
+    readOnly = !VFS.canWrite(path);
     load(VFS.readJSON(path, null));
+    if (readOnly) {
+      stateChip.textContent = 'Read only';
+      stateChip.classList.add('accent');
+      document.body.classList.add('doc-readonly');
+      ['#save', '#resize'].forEach(sel => { const el = document.querySelector(sel); if (el) el.disabled = true; });
+      nameInput.readOnly = true;
+    }
     nameInput.value = path.split('/').pop().replace(/\.yophpaint$/, '');
     document.title = nameInput.value + ' — Yoph Suite';
     renderLayers();

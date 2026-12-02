@@ -152,8 +152,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   top: 0;
   z-index: 25;
   background: var(--bg);
-  padding: 0 0 12px;
-  margin: 0 0 8px;
+  /* The gap above belongs to the head, not to main's padding: padding above a
+     sticky child scrolls away and makes the head jump when it sticks. */
+  padding: 22px 0 12px;
+  margin: -22px 0 8px;
 }
 .page-head {
   display: flex;
@@ -938,14 +940,16 @@ body.cal-dragging { cursor: grabbing; user-select: none; }
 .file-row.locked { cursor: default; }
 .file-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px 150px;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 96px 168px;
+  gap: 0;
   align-items: center;
-  padding: 10px 16px;
+  padding: 8px 16px;
   font-size: 13px;
   border-top: 1px solid var(--line);
   cursor: pointer;
 }
+.file-row > .sz, .file-head > .sz,
+.file-row > .dt, .file-head > .dt { padding-left: 14px; border-left: 1px solid var(--line); }
 .file-row:first-child { border-top: 0; }
 .file-row:hover { background: var(--surface-2); }
 .file-row.on { background: var(--accent-soft); }
@@ -953,7 +957,17 @@ body.cal-dragging { cursor: grabbing; user-select: none; }
 .file-row .nm svg { width: 16px; height: 16px; color: var(--dim); flex: 0 0 16px; }
 .file-row .nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-row .sz, .file-row .dt { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
-.file-head { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); padding: 10px 16px; background: var(--surface-2); }
+.file-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 168px;
+  align-items: center;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--dim);
+  padding: 10px 16px;
+  background: var(--surface-2);
+}
 
 .preview {
   background: var(--surface);
@@ -1380,12 +1394,13 @@ html[data-density="compact"] .setting { padding: 12px 0; }
 .account-chip {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: var(--r-sm);
-  color: var(--dim);
-  font-size: 13px;
+  gap: 11px;
+  padding: 9px 12px;
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font-size: 13.5px;
   text-decoration: none;
+  min-height: 38px;
 }
 .account-chip:hover { background: var(--surface-2); color: var(--text); }
 .account-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1781,4 +1796,82 @@ html[data-motion="reduced"] .account-chip .face-spin { animation-duration: 2s; }
   /* 16px keeps iOS from zooming the page when the field is focused. */
   .composer textarea { font-size: 16px; }
   .cookie-notice { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* refinements ------------------------------------------------------------ */
+
+/* the brush ring in Paint */
+.paint-stage { position: relative; }
+.brush-ring {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid rgba(17, 24, 39, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75) inset;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  z-index: 5;
+  transition: opacity 90ms ease;
+}
+.brush-ring.on { opacity: 1; }
+.brush-ring.beam { border-radius: 1px; box-shadow: none; }
+.brush-ring.pressed { border-color: var(--accent); }
+html[data-theme="dark"] .brush-ring { border-color: rgba(240, 240, 240, 0.8); }
+
+/* files: folder delete reads as the dangerous action it is */
+.file-row .dt .folder-del {
+  height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.file-row:hover .folder-del, .file-row.on .folder-del, .folder-del:focus-visible { opacity: 1; }
+@media (hover: none) { .file-row .dt .folder-del { opacity: 1; } }
+.folder-del span { line-height: 1; }
+
+/* files: previews */
+.preview .pv-head .grow { flex: 1; }
+.pv-loading { padding: 34px 16px; text-align: center; color: var(--dim); font-size: 13px; }
+.pv-chat { display: flex; flex-direction: column; gap: 8px; padding: 14px; }
+.pv-chat-row { display: flex; }
+.pv-chat-row.you { justify-content: flex-end; }
+.pv-chat-bubble {
+  max-width: 86%;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pv-chat-row.you .pv-chat-bubble { background: var(--accent-soft); color: var(--text); }
+.pv-chat-row.error .pv-chat-bubble { background: color-mix(in srgb, #b23b3b 12%, transparent); color: #b23b3b; }
+.pv-chat-tool { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 11.5px; padding-left: 2px; }
+
+/* ai: the face beside a shared chat's messages */
+.bubble-row { display: flex; align-items: flex-end; gap: 8px; }
+.bubble-row.user { justify-content: flex-end; }
+.bubble-row.user .bubble { max-width: min(78%, 560px); }
+.bubble-face { flex: 0 0 auto; display: grid; place-items: center; }
+.composer .send.is-readonly { opacity: 0.4; }
+.readonly-chip { color: var(--accent) !important; }
+/* A disabled command in the editor bar must look disabled, not merely be one. */
+.editor-bar button:disabled { opacity: 0.38; pointer-events: none; }
+.doc-readonly [contenteditable="false"] { cursor: default; }
+button[disabled] { cursor: not-allowed; }
+
+/* timeline zoom */
+.zoom-group { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-pill); }
+.zoom-group .btn { height: 26px; }
+
+/* help: one page, topics on the left */
+.help-single { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 34px; align-items: start; }
+.help-single .help-nav { position: sticky; top: 0; max-height: calc(100dvh - 24px); overflow: auto; padding-right: 4px; }
+@media (max-width: 860px) {
+  .help-single { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .help-single .help-nav { position: static; max-height: none; }
 }

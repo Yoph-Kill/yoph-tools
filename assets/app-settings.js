@@ -47,6 +47,12 @@
         control: seg('theme', UI.theme.get(), [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]),
       }) +
       row({
+        keys: 'time clock 24 hour am pm appearance',
+        label: 'Clock',
+        desc: 'How times are written across the suite.',
+        control: seg('time24', p.time24, [['off', '9:05 AM'], ['on', '09:05']]),
+      }) +
+      row({
         keys: 'text size larger zoom readability appearance',
         label: 'Text size',
         desc: 'Scales the interface.',
@@ -210,7 +216,7 @@
         keys: 'privacy storage about',
         label: 'Storage',
         desc: 'In this browser, on this device.',
-        control: `<a class="btn ghost sm" href="help-privacy.html">Read more</a>`,
+        control: `<a class="btn ghost sm" href="help.html#/privacy">Read more</a>`,
       }) +
       row({
         keys: 'help docs about',
@@ -260,7 +266,7 @@
     const hint = document.getElementById('save-hint');
     if (!button) return;
     const paint = () => {
-      const count = prefs.pending();
+      const count = prefs.pending() + (typeof AccountSection !== 'undefined' && AccountSection.pending ? AccountSection.pending() : 0);
       hint.textContent = count ? `${count} change${count === 1 ? '' : 's'} not saved yet.` : 'Everything is saved.';
       button.disabled = count === 0;
     };

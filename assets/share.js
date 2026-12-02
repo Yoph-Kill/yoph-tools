@@ -9,15 +9,25 @@ const Share = (() => {
     return base() + 'share.html?t=' + token;
   }
 
+  /* One sheet at a time: opening Share again while it is open returns the
+     sheet that is already there instead of stacking another. */
+  let openSheet = null;
+
   function sheet(html) {
+    if (openSheet) openSheet.close();
     const scrim = document.createElement('div');
     scrim.className = 'scrim';
     scrim.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><h2>Share</h2><div class="body">' + html + '</div>'
       + '<div class="actions"><button class="btn ghost" data-close="1">Done</button></div></div>';
     document.body.appendChild(scrim);
-    const close = () => scrim.remove();
+    const close = () => {
+      if (openSheet && openSheet.root === scrim) openSheet = null;
+      scrim.remove();
+    };
     scrim.addEventListener('click', e => { if (e.target === scrim || e.target.closest('[data-close]')) close(); });
-    return { root: scrim, close };
+    const holder = { root: scrim, close };
+    openSheet = holder;
+    return holder;
   }
 
   async function open(path) {

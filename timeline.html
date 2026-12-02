@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <title>Timeline — Yoph Suite</title>
-<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
+<script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=63">
+<link rel="stylesheet" href="assets/site.css?v=65">
 </head>
 <body>
 <div class="app">
@@ -19,6 +19,11 @@
     <div class="page-head">
       <h1>Timeline</h1>
       <div class="grow"></div>
+      <div class="zoom-group" role="group" aria-label="Zoom">
+        <button class="btn icon sm" id="zoom-out" title="Zoom out"></button>
+        <button class="btn ghost sm" id="zoom-fit" title="Fit all events">Fit</button>
+        <button class="btn icon sm" id="zoom-in" title="Zoom in"></button>
+      </div>
       <button class="btn ghost sm" data-share-cal title="Share">Share</button>
       <span class="chip" id="count"></span>
     </div>
@@ -39,13 +44,13 @@
   </main>
 </div>
 
-<script src="assets/vfs.js?v=63"></script>
-<script src="assets/cloud.js?v=63"></script>
-<script src="assets/share.js?v=63"></script>
-<script src="assets/icons.js?v=63"></script>
-<script src="assets/ui.js?v=63"></script>
-<script src="assets/cal-store.js?v=63"></script>
-<script src="assets/app-timeline.js?v=63"></script>
+<script src="assets/vfs.js?v=64"></script>
+<script src="assets/cloud.js?v=65"></script>
+<script src="assets/share.js?v=64"></script>
+<script src="assets/icons.js?v=64"></script>
+<script src="assets/ui.js?v=64"></script>
+<script src="assets/cal-store.js?v=64"></script>
+<script src="assets/app-timeline.js?v=64"></script>
 <script>
 document.querySelector('[data-share-cal]')?.addEventListener('click', () => {
   if (typeof Share === 'undefined') return;

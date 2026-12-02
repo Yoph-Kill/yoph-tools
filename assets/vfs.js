@@ -85,6 +85,22 @@ const VFS = (() => {
   /* options.quiet marks a write the page made for itself (a seeded default, a
      cleanup) rather than one a person made. The cloud layer uses it so a page
      that is still filling itself in never asks before it goes. */
+  /* A file shared with you as view-only cannot be written, renamed or
+     deleted: the server would refuse, so refuse here first and let the page
+     say so in its own words. */
+  function canWrite(path) {
+    if (!adapter || typeof adapter.meta !== 'function') return true;
+    const record = adapter.meta(normalise(path));
+    return !record || !record.access || record.access === 'owner' || record.access === 'edit';
+  }
+
+  function guardWrite(path) {
+    if (canWrite(path)) return;
+    const err = new Error('This file is read only.');
+    err.code = 'readonly';
+    throw err;
+  }
+
   async function flush(options) {
     if (adapter) { await adapter.flush(state, options); emit(); return; }
     const payload = await pack(JSON.stringify(state));
@@ -229,6 +245,7 @@ const VFS = (() => {
        from syncing over a click that moved nothing. */
     async write(path, content, options) {
       const p = normalise(path);
+      guardWrite(p);
       const text = String(content);
       const hit = state.files[p];
       if (hit && hit.c === text) return p;
@@ -265,6 +282,7 @@ const VFS = (() => {
     async rename(from, to, options) {
       const a = normalise(from), b = normalise(to);
       if (a === b) return;
+      guardWrite(a);
       const file = state.files[a];
       const dir = state.dirs.includes(a);
       if (!file && !dir) return;
@@ -273,6 +291,7 @@ const VFS = (() => {
       await flush(why(options, b));
     },
     async writeJSON(path, value, options) { return this.write(path, JSON.stringify(value, null, 2), options); },
+    canWrite,
     readJSON(path, fallback) {
       const raw = this.read(path);
       if (!raw) return fallback;
