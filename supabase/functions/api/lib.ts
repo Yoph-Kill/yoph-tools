@@ -8,6 +8,8 @@ export type Env = {
   archiveUrl: string;
   archiveKey: string;
   archiveAfterDays: number;
+  aiKey: string;
+  aiDaily: number;
 };
 
 export class ApiError extends Error {
@@ -26,6 +28,11 @@ export const LIMITS = {
   inlineBytes: 600 * 1024,       // text carried by one files.list reply
   inlineFile: 200 * 1024,
 };
+
+/* Models the backend may ask Gemini for. Anything else is refused, so a
+   signed-in visitor cannot spend the server key on something expensive. */
+export const AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.7-flash'];
+export const AI_MAX_BODY = 200000;   // characters of request JSON accepted for one turn
 
 export const AVATAR_COLORS = ['#dd7e6b', '#f2b880', '#7fa99b', '#6b8afd', '#b39ddb', '#e57373',
   '#4db6ac', '#ffb74d', '#9575cd', '#4fc3f7', '#aed581', '#f06292'];

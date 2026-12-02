@@ -182,9 +182,10 @@ const UI = (() => {
   /* Optional shipped key, so the assistant works on first visit. Leave it empty
    * for a key in Settings: Google disables any key it finds in a public repo. */
   const AI_BUILTIN_KEY = '';
-  /* Web app URL from proxy/gemini-proxy.gs. When set, the built-in assistant
-   * talks to it and visitors need no key at all. */
-  const AI_PROXY = 'https://script.google.com/macros/s/AKfycby20OlnKhkATpsnsPZu-p_74VtbquZUrG1f0Z8RtaizA0_-hwBCD-clMkbXuxC3OG5BTA/exec';
+  /* The built-in assistant asks our own backend (the `ai.generate` action),
+   * which holds the Gemini key as a Supabase secret. Visitors need no key, and
+   * no key can leak from this public repo. */
+  const AI_SERVER = true;
   /* One endpoint shape per provider. Anything OpenAI-compatible shares the
    * 'openai' shape; only Google and Anthropic need their own request body. */
   const AI_PROVIDERS = {
@@ -215,7 +216,8 @@ const UI = (() => {
     try { cfg.key = localStorage.getItem(AI_KEY) || ''; } catch (_) { cfg.key = ''; }
     if (!AI_PROVIDERS[cfg.provider]) cfg.provider = 'builtin';
     if (!cfg.key) cfg.key = AI_BUILTIN_KEY;
-    cfg.proxy = AI_PROXY;
+    cfg.server = AI_SERVER;
+    cfg.proxy = '';
     cfg.providerInfo = AI_PROVIDERS[cfg.provider] || AI_PROVIDERS.builtin;
     if (!cfg.model) cfg.model = cfg.providerInfo.model;
     return cfg;

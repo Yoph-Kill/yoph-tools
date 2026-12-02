@@ -8,6 +8,8 @@ const env: Env = {
   archiveUrl: Deno.env.get('ARCHIVE_URL') || '',
   archiveKey: Deno.env.get('ARCHIVE_KEY') || '',
   archiveAfterDays: Number(Deno.env.get('ARCHIVE_AFTER_DAYS') || 30),
+  aiKey: Deno.env.get('GEMINI_API_KEY') || '',
+  aiDaily: Number(Deno.env.get('AI_DAILY_CALLS') || 300),
 };
 
 const dbUrl = Deno.env.get('SUPABASE_DB_URL') || '';

@@ -3,8 +3,8 @@
 
 import type { Db, Env } from './lib.ts';
 import {
-  ApiError, LIMITS, USERNAME_RE, byteLength, hashPassword, joinPath, letterFor,
-  newId, nowIso, parentPath, pickColor, str, verifyPassword,
+  AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, USERNAME_RE, byteLength, hashPassword, joinPath,
+  letterFor, newId, nowIso, parentPath, pickColor, str, verifyPassword,
 } from './lib.ts';
 import { fileMeta, makeStore, publicUser, requireWrite, type UserRow } from './store.ts';
 import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
@@ -517,6 +517,38 @@ export function createApi(db: Db, env: Env) {
     async 'shares.leave'(payload, ctx) {
       await store.leaveShare(String(payload.fileId || ''), ctx.user.id);
       return { ok: true };
+    },
+
+    /* The built-in assistant. The page sends the Gemini body it would have sent
+     * to Google itself; the key stays here, so no visitor needs one. */
+    async 'ai.generate'(payload, ctx) {
+      if (!env.aiKey) throw new ApiError(501, 'The server has no AI key. Pick a provider in Settings.');
+      const model = String(payload.model || '');
+      if (!AI_MODELS.includes(model)) throw new ApiError(400, 'That model is not available here.');
+      const body = payload.body;
+      if (!body || typeof body !== 'object') throw new ApiError(400, 'Missing request body.');
+      const text = JSON.stringify(body);
+      if (text.length > AI_MAX_BODY) throw new ApiError(413, 'That conversation is too long for one turn.');
+      const day = nowIso().slice(0, 10);
+      const used = await store.bumpDaily(`ai:${ctx.user.id}:${day}`);
+      if (used > env.aiDaily) {
+        throw new ApiError(429, 'The assistant has done as much as it can today. Try again tomorrow.');
+      }
+      let res: Response;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.aiKey },
+          body: text,
+        });
+      } catch (_) {
+        throw new ApiError(502, 'The assistant could not be reached. Try again.');
+      }
+      const data = await res.json().catch(() => null);
+      if (!data) throw new ApiError(502, 'The assistant did not answer properly.');
+      /* Gemini's own error object already has { code, message }, which is the
+         shape the page reads, so it can pass through untouched. */
+      return data;
     },
   };
 
