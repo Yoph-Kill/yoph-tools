@@ -3,8 +3,7 @@
  *
  * The page posts {model, body} here and this script forwards it to the
  * Generative Language API, so the key stays on Google's side and no visitor
- * needs one. Deploy it as a web app — Execute as: me, Who has access: anyone —
- * then paste the /exec URL into AI_PROXY in assets/ui.js.
+ * needs one.
  */
 
 const API_KEY = '';
