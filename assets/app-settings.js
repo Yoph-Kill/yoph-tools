@@ -90,13 +90,13 @@
       row({
         keys: 'spellcheck spelling writing',
         label: 'Spellcheck',
-        desc: 'Browser spellcheck in the editor.',
+        desc: 'Enables Spellcheck',
         control: sw('spellcheck', 'Spellcheck', p.spellcheck === 'on'),
       }) +
       row({
         keys: 'delete confirm warning writing',
         label: 'Ask before deleting',
-        desc: 'Confirms deletes in every tool.',
+        desc: 'Enables a confermation box when deleting files.',
         control: sw('confirmDelete', 'Ask before deleting', p.confirmDelete === 'on'),
       }));
   }
@@ -113,19 +113,19 @@
       row({
         keys: 'ai access read write assistant permissions',
         label: 'File access',
-        desc: 'Off: chat only. Read: view files. Read and write: create, edit and delete.',
+        desc: 'Changes the level access Yoph AI has to your files',
         control: seg('access', cfg.access, [['off', 'Off'], ['read', 'Read'], ['write', 'Read and write']]),
       }) +
       row({
         keys: 'ai provider service assistant',
         label: 'Provider',
-        desc: 'The built-in assistant needs no key. Pick a provider to run on your own account.',
+        desc: 'Change the provider of the Yoph AI',
         control: `<select class="select" id="ai-provider" style="width:220px">${options}</select>`,
       }) +
       row({
         keys: 'ai key api assistant',
         label: 'API key',
-        desc: own ? 'Stored in this browser, never sent anywhere else.' : 'Not needed while the built-in assistant is selected.',
+        desc: own ? 'The API key of your own provider.' : 'API key for Yoph AI, not needed if using Yoph AI provider.',
         control: `<input class="input" id="ai-key" type="password" autocomplete="off" spellcheck="false"
             placeholder="${own ? 'Paste your key' : 'No key needed'}" ${own ? '' : 'disabled'}
             value="${cfg.key && own ? '••••••••••••' : ''}" style="width:220px">`,
@@ -133,7 +133,7 @@
       row({
         keys: 'ai endpoint base url custom assistant',
         label: 'Endpoint',
-        desc: cfg.provider === 'custom' ? 'Full base URL, for example https://example.com/v1.' : '',
+        desc: cfg.provider === 'custom' ? 'Base URL of your own provider' : '',
         control: `<input class="input" id="ai-base" spellcheck="false" style="width:220px"
             placeholder="https://" value="${UI.esc(cfg.base || (cfg.providerInfo && cfg.providerInfo.base) || '')}"
             ${cfg.provider === 'custom' ? '' : 'disabled'}>`,
@@ -141,7 +141,7 @@
       row({
         keys: 'ai model assistant',
         label: 'Model',
-        desc: own ? '' : 'The model is fixed while the built-in assistant is in use.',
+        desc: own ? 'The model we query from your provider' : 'The model is fixed while the built-in assistant is in use.',
         control: `<input class="input" id="ai-model" value="${UI.esc(cfg.model)}" spellcheck="false"
             style="width:220px" ${own ? '' : 'disabled'}>`,
       }) +
@@ -159,7 +159,7 @@
       row({
         keys: 'planner done completed hide tasks',
         label: 'Hide completed tasks',
-        desc: 'Completed tasks stay in the file and simply stop showing.',
+        desc: 'Hide tasks from your planner once complete.',
         control: sw('hideDone', 'Hide completed tasks', p.hideDone === 'on'),
       }));
   }
@@ -170,7 +170,7 @@
       row({
         keys: 'week start monday sunday calendar',
         label: 'Week starts on',
-        desc: 'First column of the month grid.',
+        desc: 'What day your calander starts on.',
         control: seg('weekStart', p.weekStart, [['mon', 'Monday'], ['sun', 'Sunday']]),
       }));
   }
@@ -180,19 +180,19 @@
       row({
         keys: 'storage usage space data account',
         label: 'Storage used',
-        desc: 'Everything in your account, measured on the server.',
+        desc: 'Account storage used.',
         control: `<div class="hint" id="usage-text">Measuring…</div>`,
       }) +
       row({
         keys: 'backup export download data',
         label: 'Export a backup',
-        desc: 'One JSON file: files, chats and settings.',
+        desc: 'Export all your data in Yoph.',
         control: `<button class="btn outline sm" id="export" type="button">${UI.icon('download')}Export</button>`,
       }) +
       row({
         keys: 'restore import backup data',
         label: 'Restore a backup',
-        desc: 'Replaces everything here.',
+        desc: 'Replaces all server data.',
         control: `<button class="btn outline sm" id="import" type="button">${UI.icon('upload')}Restore</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden>`,
       }) +
@@ -227,7 +227,7 @@
       row({
         keys: 'reset preferences defaults about',
         label: 'Reset preferences',
-        desc: 'Theme, text size, density and font.',
+        desc: 'Resets most of your preferences.',
         control: `<button class="btn outline sm" id="reset-prefs" type="button">Reset</button>`,
       }));
   }
