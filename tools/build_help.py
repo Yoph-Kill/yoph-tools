@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Write the help pages from assets/help-data.js.
+"""Write a redirect page for every help article.
 
-Each article in HELP becomes help-<slug>.html, and help.html is the hub. Run this
-after editing help-data.js so the pages, their titles and the asset versions
-stay in step:
+help.html is the help shell: it renders the hub and each article from
+assets/help-data.js at #/<slug>. The old help-<slug>.html addresses remain as
+small redirects, so existing links and bookmarks keep working. Run this after
+adding, renaming or removing an article:
 
     python3 tools/build_help.py
 """
@@ -13,43 +14,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / 'assets' / 'help-data.js'
 
-HEAD = """<!doctype html>
+STUB = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#ffffff">
-<title>{title}</title>
-<script>try{{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{{}}')||{{}};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}}catch(e){{}}</script>
-<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
-<link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v={version}">
+<title>{title} — Yoph Suite help</title>
+<link rel="canonical" href="help.html#/{slug}">
+<meta http-equiv="refresh" content="0; url=help.html#/{slug}">
+<script>location.replace('help.html#/' + '{slug}');</script>
 </head>
-<body{body_attr}>
-<div class="app">
-  <nav class="rail"></nav>
-  <main class="main">
-    <div id="help"></div>
-  </main>
-</div>
-
-<script src="assets/vfs.js?v={version}"></script>
-<script src="assets/icons.js?v={version}"></script>
-<script src="assets/ui.js?v={version}"></script>
-<script src="assets/help-data.js?v={version}"></script>
-<script src="assets/help.js?v={version}"></script>
-<script>UI.boot({{ active: 'help' }}).then(() => HELPUI.render());</script>
+<body>
+<p>This page is now part of <a href="help.html#/{slug}">Help</a>.</p>
 </body>
 </html>
 """
-
-
-def asset_version():
-    match = re.search(r'site\.css\?v=(\d+)', (ROOT / 'index.html').read_text())
-    if not match:
-        raise SystemExit('Could not find the asset version in index.html')
-    return match.group(1)
 
 
 def articles(source):
@@ -60,32 +39,27 @@ def articles(source):
     return found
 
 
-def write(path, text):
-    path.write_text(text)
-    print('wrote', path.relative_to(ROOT))
-
-
 def main():
-    version = asset_version()
-    source = DATA.read_text()
-    items = articles(source)
+    items = articles(DATA.read_text())
     if not items:
         raise SystemExit('No articles found in help-data.js')
 
-    write(ROOT / 'help.html', HEAD.format(
-        title='Help — Yoph Suite',
-        version=version,
-        body_attr='',
-    ))
-
+    slugs = set()
     for slug, title in items:
-        write(ROOT / f'help-{slug}.html', HEAD.format(
-            title=f'{title} — Yoph Suite help',
-            version=version,
-            body_attr=f' data-help="{slug}"',
-        ))
+        if not re.fullmatch(r'[a-z0-9-]+', slug):
+            raise SystemExit(f'Unsafe slug: {slug!r}')
+        slugs.add(slug)
+        path = ROOT / f'help-{slug}.html'
+        path.write_text(STUB.format(title=title, slug=slug))
+        print('wrote', path.relative_to(ROOT))
 
-    print(f'{len(items)} help pages at v{version}')
+    for path in ROOT.glob('help-*.html'):
+        slug = path.stem.removeprefix('help-')
+        if slug not in slugs:
+            path.unlink()
+            print('removed', path.relative_to(ROOT))
+
+    print(f'{len(items)} help redirects')
 
 
 if __name__ == '__main__':

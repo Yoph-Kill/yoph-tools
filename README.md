@@ -1,95 +1,114 @@
 # Yoph Suite
 
-A small set of tools that run entirely in the browser: documents, a planner, a calendar, a timeline, a drawing canvas, a file manager, and an assistant that can read and edit your files.
+A workspace in the browser: documents, a planner, a calendar, a timeline, a drawing board, a file manager and an assistant that can read and edit your files.
 
 Live: https://yoph-kill.github.io/yoph-tools/
 
-Accounts, storage, sharing and the server-side assistant live in
-`server/yoph-cloud.gs`, documented in [docs/cloud.md](docs/cloud.md).
+The front end is static and has no build step. Accounts, files and sharing live in Supabase, and the browser talks only to one edge function.
 
 ## What is in here
 
 ```
-index.html          home: tool grid + recent files
-word.html           documents list          word-editor.html   the editor
-paint.html          drawings list           paint-canvas.html  the canvas
+index.html          home: tools and recent files
+word.html           document list          word-editor.html   the editor
+paint.html          drawing list           paint-canvas.html  the canvas
 planner.html        board of lists
 calendar.html       month grid
-timeline.html       dates on a line
+timeline.html       dated events on one line
 ai.html             chat with the assistant
 files.html          file manager
 settings.html       every preference in one page
-help.html           help hub                  help-*.html        one page per topic
-STYLE.md            design rules
-Profile-Hero.png    source art for the favicon and app icons
-favicon.ico         browser tab icon
-assets/             site.css, ui.js (shell, theme, preferences), vfs.js (file store),
-                    ai.js (assistant + tools + chat store), paint-render.js (strokes and
-                    flood fill), plan-store.js and cal-store.js (planner and calendar
-                    data, shared by the board, the calendar and the timeline),
-                    app-*.js (one per page), help-data.js (help text), help.js
-                    (help renderer), icon-*.png, apple-touch-icon.png
-tools/build_seed.py rebuilds seed.json (the folders a visitor starts with; no files)
-tools/build_help.py writes help.html and every help-*.html from assets/help-data.js
+help.html           help library            help-*.html        redirects to #/slug
+signin.html         sign in                 signup.html        create an account
+share.html          landing page for a share link
+assets/             site.css, ui.js (shell, theme, preferences), vfs.js (tree),
+                    cloud.js (session, transport, VFS adapter, shares),
+                    ai.js (assistant loop, tools, chat store),
+                    paint-render.js, plan-store.js, cal-store.js,
+                    app-*.js (one per page), help-data.js, help.js, icons.js
+supabase/           the `api` edge function and its migration
+server/             optional Apps Script archive endpoint
+proxy/              legacy Gemini proxy, unused by the current client
+tools/              build_help.py, build_seed.py, build_icons.py
+seed.json           folders a new account starts with
 ```
 
-No build step, no dependencies, no backend.
+## Accounts, sync and sharing
+
+Every tool requires an account. `assets/cloud.js` signs in, stores the session token in `localStorage`, and swaps the VFS cookie store for the cloud adapter. Files and preferences then follow the account to every device; `yoph.cache` keeps a local copy so pages paint before the network answers.
+
+Sharing is per file. A link has a mode (`view` or `edit`), and people can be added by username. A grant on a folder covers everything inside it. Recipients can edit when the mode is `edit`, but only the owner can rename, move or delete. `assets/share.js` is the sheet used by Files, Calendar and Timeline; `share.html` is the link landing page.
+
+The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 1 MB account limit and a 1 MB file limit. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
 
 ## The assistant
 
-`assets/ai.js` talks to the selected provider with function calling. It is given six tools — `list_files`, `read_file`, `write_file`, `create_folder`, `rename_file`, `delete_file` — which run against the same store the UI uses, so anything the model writes shows up in Files immediately.
+`assets/ai.js` runs one loop over three provider shapes: Gemini (the built-in and Google), OpenAI-compatible, and Anthropic. The built-in provider calls `ai.generate` on the edge function, which holds `GEMINI_API_KEY`, so visitors need no key.
 
-The key is entered in Settings and kept in `localStorage`, one per browser. `assets/ui.js` also has `AI_BUILTIN_KEY` for a key compiled into the page, which makes the assistant work on first visit — but it ships empty, because this repository is public. GitHub's push protection refuses to accept a key in a commit, and Google switches off keys it finds in public repositories, so a published key dies within the hour. Keep the constant empty and let people paste their own.
+The tools cover files (`list_files`, `read_file`, `write_file`, `create_folder`, `rename_file`, `delete_file`) and the planner and calendar. File access is a preference: `off`, `read` or `write`. Off turns the assistant off; read allows listing and reading; write also allows changes.
 
-For a copy that asks nobody for a key, use `proxy/gemini-proxy.gs`: a small Apps Script web app that holds the key on its side and forwards `{model, body}` to Gemini. Deploy it, put the `/exec` URL in `AI_PROXY` (also in `assets/ui.js`), and the page talks to that instead. See `proxy/README.md`.
-
-The built-in assistant pins its own model. Choose another provider in Settings to enter a key, an endpoint and a model of your own.
+A visitor's own key is stored in `localStorage` under `yoph.ai.key` and never leaves the browser except to that provider. Provider, model, endpoint and access are account preferences, so they sync.
 
 ## Preferences
 
-`settings.html` is a page, not a dialog. Everything on it is stored in `localStorage` under `yoph.prefs` as one JSON object, and applied by `UI.prefs` in `assets/ui.js`:
+`settings.html` is a page, not a dialog. Preferences live in `localStorage` under `yoph.prefs` and are mirrored to the account's settings when you press **Save changes**. `UI.prefs` in `assets/ui.js` applies them.
 
 | Key | Values | Effect |
 |---|---|---|
-| `motion` | `full` \| `reduced` | Turns transitions off (`data-motion` on `<html>`) |
-| `text` | `normal` \| `large` \| `larger` | `zoom` on `<body>`, so px sizes scale too |
-| `density` | `comfortable` \| `compact` | Tighter padding (`data-density`) |
+| `theme` | `light` \| `dark` \| `system` | Colour scheme |
+| `time24` | `off` \| `on` | 12-hour or 24-hour times |
+| `text` | `normal` \| `large` \| `larger` | `zoom` on `<body>` |
+| `density` | `comfortable` \| `compact` | Tighter spacing (`data-density`) |
+| `motion` | `full` \| `reduced` | Turns transitions off (`data-motion`) |
 | `docFont` | `serif` \| `sans` | Document editor face (`data-docfont`) |
-| `autosave` | `on` \| `off` | Editor saves 1.2s after you stop typing |
+| `autosave` | `on` \| `off` | Editor saves shortly after you stop typing |
 | `spellcheck` | `on` \| `off` | `spellcheck` on the editable paper |
-| `weekStart` | `mon` \| `sun` | First column of the calendar grid |
-| `confirmDelete` | `on` \| `off` | `UI.confirm()` skips the dialog when off |
+| `confirmDelete` | `on` \| `off` | Deletes ask first |
+| `hideDone` | `on` \| `off` | Planner hides completed tasks |
+| `weekStart` | `mon` \| `sun` | First column of the calendar |
+| `aiProvider` | provider id | `builtin`, `google`, `openai`, … |
+| `aiModel`, `aiBase` | text | Model and endpoint for your own provider |
+| `aiAccess` | `off` \| `read` \| `write` | What the assistant may do |
 
-Each page also sets the four `data-*` attributes in an inline script in `<head>`, before the stylesheet, so the first paint is already right. Theme stays in its own key (`yoph.theme`) and the assistant config in `yoph.ai`.
+Each page sets the four `data-*` attributes in an inline script in `<head>`, before the stylesheet, so the first paint is already right. Settings also owns export, restore and the account section.
 
-Settings also owns export and restore: one JSON file with every path and its contents, the folder list, the preferences and the theme.
+## Files and storage
+
+`assets/vfs.js` keeps the tree in memory and hands writes to `Cloud.adapter()` when signed in. Signed out it falls back to the cookie store, which is only used for the seed. `seed.json` starts a new account with empty `/documents`, `/drawings` and `/data` folders and no files.
+
+- `/documents` — `.yophdoc` (HTML) and `.md`
+- `/drawings` — `.yophpaint` (vector strokes and layers)
+- `/chats` — assistant conversations
+- `/data` — planner and calendar data, hidden in Files
+
+A drawing exports as PNG from Files. An upload is stored as text and is refused above 400 KB.
 
 ## Help
 
-`assets/help-data.js` holds the library as sections of articles; each article has a slug, a title, a summary and an HTML body. `assets/help.js` renders either the hub (`help.html`, no `data-help`) or one article (`<body data-help="calendar">`). `tools/build_help.py` writes the shells, taking the slug list from `help-data.js` and the asset version from `index.html` — so edit the data, run the tool, and the pages, titles and `?v=` stay in step.
+`assets/help-data.js` holds the library as sections of articles. Each article has a slug, title, summary and HTML body. `assets/help.js` renders the hub and each article from the address bar (`help.html#/slug`).
 
-## Files and where they go
-
-`assets/vfs.js` keeps a JSON tree in the browser: gzip, base64, split into numbered chunks across cookies (a single cookie caps at ~4 KB, so the tree is sliced at 3.3 KB). Capacity is about 150 KB of text.
-
-`seed.json` starts a visitor with empty folders and no files. Nothing is preloaded, so the file manager only ever shows things a person made. The app data files (`/data/*.json`) are created the first time something is saved.
-
-- `/documents` — `.yophdoc` (HTML) and `.md`
-- `/drawings` — `.yophpaint` (vector strokes, so drawings stay small)
-- `/data` — `planner.json` (lists and tasks), `calendars.json` (calendars and
-events, read by both the calendar and the timeline)
-- `/chats` — assistant conversations
+`tools/build_help.py` writes one small redirect page per article (`help-<slug>.html`) so old links keep working. Add or rename an article in `help-data.js`, then run the tool.
 
 ## Working on it
 
 ```bash
 python3 -m http.server 8000        # serve the folder
 python3 tools/build_help.py        # after editing assets/help-data.js
-python3 tools/build_seed.py        # after changing the folders a visitor starts with
+python3 tools/build_seed.py        # after changing the folders a new account starts with
+python3 tools/build_icons.py       # after changing the icon set
 ```
 
-Then bump `?v=` on the asset links in the HTML so browsers pick up the change.
+Bump the `?v=` on asset links in the HTML after changing an asset, so browsers pick it up.
 
 ## Deploy
 
 GitHub Pages serves `main` from the repository root. Push, and it is live in a minute.
+
+The edge function is deployed separately:
+
+```bash
+supabase db push
+supabase functions deploy api --no-verify-jwt
+```
+
+It needs `SUPABASE_DB_URL` and `GEMINI_API_KEY`. Optional: `AI_DAILY_CALLS` (default 300), and `ARCHIVE_URL`, `ARCHIVE_KEY`, `ARCHIVE_AFTER_DAYS` for the cold-archive endpoint.
