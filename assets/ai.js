@@ -902,9 +902,8 @@ How to work:
 
   function create() {
     const id = 'chat-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    const chat = { id, title: 'New chat', created: Date.now(), updated: Date.now(), messages: [], contents: [] };
-    save(chat);
-    return chat;
+    /* An empty chat is a draft, not a file. The first message creates it. */
+    return { id, title: 'New chat', created: Date.now(), updated: Date.now(), messages: [], contents: [] };
   }
 
   function load(id) {
@@ -916,6 +915,7 @@ How to work:
   }
 
   function save(chat) {
+    if (!chat.messages || !chat.messages.length) return chat;
     chat.updated = Date.now();
     if (chat.messages && chat.messages.length && chat.title === 'New chat') {
       const first = chat.messages.find(m => m.role === 'user');

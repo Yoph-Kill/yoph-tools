@@ -7,13 +7,18 @@
   const statChars = document.getElementById('stat-chars');
   const statFile = document.getElementById('stat-file');
   const statSaved = document.getElementById('stat-saved');
+  const saveBtn = document.getElementById('save');
 
   let path = null;
   let dirty = false;
   let readOnly = false;
 
   const ext = () => (path ? path.slice(path.lastIndexOf('.')).toLowerCase() : '.yophdoc');
-  const baseName = () => (path ? path.split('/').pop().replace(/\.(yophdoc|md)$/i, '') : 'Untitled document');
+  const baseName = () => (path
+    ? path.split('/').pop().replace(/\.(yophdoc|md)$/i, '')
+    : titleInput.value.trim() || 'Untitled document');
+  const cleanName = value => String(value || '').replace(/[\\/:*?"<>|]/g, '').trim();
+  const autosaveOn = () => UI.prefs.get('wordAutosave') === 'on';
 
   /* markdown <-> html ---------------------------------------------------- */
   function inline(text) {
@@ -123,7 +128,7 @@
     const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
     statWords.textContent = words + (words === 1 ? ' word' : ' words');
     statChars.textContent = text.length + ' characters';
-    statFile.textContent = path || '';
+    statFile.textContent = path || 'New document';
     if (readOnly) {
       statSaved.textContent = 'Read only';
       statSaved.classList.remove('saving');
@@ -133,7 +138,13 @@
     statSaved.classList.remove('readonly-chip');
     if (saving) { statSaved.textContent = 'Saving…'; statSaved.classList.add('saving'); }
     else if (dirty) { statSaved.textContent = 'Unsaved changes'; statSaved.classList.add('saving'); }
-    else { statSaved.textContent = savedAt ? 'Saved ' + UI.fmtDate(savedAt) : 'Saved'; statSaved.classList.remove('saving'); }
+    else { statSaved.textContent = savedAt ? 'Saved ' + UI.fmtDate(savedAt) : 'Not saved yet'; statSaved.classList.remove('saving'); }
+  }
+
+  function syncSaveButton() {
+    if (!saveBtn) return;
+    saveBtn.hidden = autosaveOn();
+    saveBtn.disabled = readOnly;
   }
 
   function markDirty() {
@@ -149,15 +160,32 @@
   let saveChain = Promise.resolve();
 
   function scheduleAutosave() {
-    if (readOnly || UI.prefs.get('autosave') !== 'on') return;
+    if (readOnly || !autosaveOn()) return;
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => { if (dirty) queueSave(); }, 900);
   }
 
+  function makePath() {
+    const stem = cleanName(titleInput.value).replace(/\.(yophdoc|md)$/i, '') || 'Untitled document';
+    let name = stem;
+    let n = 2;
+    while (VFS.stat(`${DIR}/${name}.yophdoc`)) name = `${stem} ${n++}`;
+    path = `${DIR}/${name}.yophdoc`;
+    titleInput.value = name;
+    document.title = name + ' — Yoph Suite';
+    history.replaceState(null, '', '?doc=' + encodeURIComponent(path));
+    return path;
+  }
+
   async function save() {
-    if (!path || readOnly) return;
-    const version = editVersion;
+    if (readOnly) return;
     const body = ext() === '.md' ? htmlToMd(paper) : paper.innerHTML;
+    const text = (paper.textContent || '').trim();
+    /* A blank new document is not worth a file. Existing documents still save
+       an intentional clear. */
+    if (!path && !text) return;
+    if (!path) makePath();
+    const version = editVersion;
     saving = true;
     refreshStats();
     try {
@@ -181,8 +209,13 @@
   }
 
   async function rename(nextTitle) {
-    const clean = nextTitle.trim();
-    if (!clean || !path) return;
+    const clean = cleanName(nextTitle);
+    if (!clean) { titleInput.value = baseName(); return; }
+    if (!path) {
+      titleInput.value = clean;
+      document.title = clean + ' — Yoph Suite';
+      return;
+    }
     const target = `${DIR}/${clean}${ext()}`;
     if (target === path) return;
     if (VFS.stat(target)) { UI.toast('Name already in use.'); titleInput.value = baseName(); return; }
@@ -201,6 +234,11 @@
     document.getElementById('print').innerHTML = UI.icon('print');
     document.querySelector('.page-head a.btn.icon').innerHTML = UI.icon('back');
     document.getElementById('print').addEventListener('click', () => window.print());
+    if (saveBtn) {
+      saveBtn.innerHTML = UI.icon('save');
+      saveBtn.addEventListener('click', () => queueSave());
+    }
+    syncSaveButton();
 
     document.querySelectorAll('[data-cmd]').forEach(btn => {
       btn.addEventListener('mousedown', e => e.preventDefault());
@@ -255,6 +293,7 @@
     /* The tree can arrive after the page opened: a shared file is not in the
        cache, so the first pull is what says whether this sheet is read only. */
     const syncReadOnly = () => {
+      if (!path) return;
       const nowReadOnly = !VFS.canWrite(path);
       if (nowReadOnly === readOnly) return;
       readOnly = nowReadOnly;
@@ -273,6 +312,11 @@
       refreshStats();
     });
     if (typeof Cloud !== 'undefined' && Cloud.whenSynced) Cloud.whenSynced().then(syncReadOnly, () => {});
+    document.addEventListener('prefs-change', () => {
+      paper.spellcheck = UI.prefs.get('spellcheck') === 'on' && !readOnly;
+      syncSaveButton();
+      if (autosaveOn() && dirty) scheduleAutosave();
+    });
 
     paper.addEventListener('input', () => {
       if (readOnly) return;
@@ -287,10 +331,17 @@
       if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); window.print(); }
     });
 
-    /* Autosave is the default, so leaving the page writes first and never
-     * asks the visitor to confirm a save they did not have to make. */
-    window.addEventListener('pagehide', () => { if (dirty) queueSave(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) queueSave(); });
+    /* Autosave is the default, so leaving the page writes first. With it off,
+       the Save button is the promise: keep the work and warn before losing it. */
+    window.addEventListener('pagehide', () => { if (dirty && autosaveOn()) queueSave(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && dirty && autosaveOn()) queueSave();
+    });
+    window.addEventListener('beforeunload', e => {
+      if (!dirty || autosaveOn()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
   }
 
   /* start ---------------------------------------------------------------- */
@@ -309,6 +360,7 @@
     } else {
       statSaved.classList.remove('readonly-chip');
     }
+    syncSaveButton();
   }
 
   async function start() {
@@ -320,25 +372,22 @@
       UI.toast('Document not found. Started a new one.');
       requested = null;
     }
-    if (!requested) {
-      const base = 'Untitled document';
-      let name = base;
-      let n = 2;
-      while (VFS.stat(`${DIR}/${name}.yophdoc`)) name = `${base} ${n++}`;
-      requested = `${DIR}/${name}.yophdoc`;
-      await VFS.write(requested, '<h1>' + name + '</h1><p></p>');
-      history.replaceState(null, '', '?doc=' + encodeURIComponent(requested));
+    path = requested || null;
+    readOnly = path ? !VFS.canWrite(path) : false;
+    if (path) {
+      const raw = VFS.read(path) || '';
+      paper.innerHTML = ext() === '.md' ? mdToHtml(raw) : raw;
+      titleInput.value = baseName();
+      document.title = baseName() + ' — Yoph Suite';
+    } else {
+      paper.innerHTML = '';
+      titleInput.value = 'Untitled document';
+      document.title = 'Document — Yoph Suite';
     }
-    path = requested;
-    readOnly = !VFS.canWrite(path);
-    const raw = VFS.read(path) || '';
-    paper.innerHTML = ext() === '.md' ? mdToHtml(raw) : raw;
-    titleInput.value = baseName();
     showReadOnly(readOnly);
-    document.title = baseName() + ' — Yoph Suite';
     wire();
     dirty = false;
-    savedAt = Date.now();
+    savedAt = path ? Date.now() : 0;
     refreshStats();
     if (!readOnly) paper.focus();
   }

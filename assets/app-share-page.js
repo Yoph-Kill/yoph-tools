@@ -15,6 +15,7 @@
   const EXT = {
     yophdoc: 'word-editor.html?doc=',
     md: 'word-editor.html?doc=',
+    txt: 'text-editor.html?file=',
     yophpaint: 'paint-canvas.html?doc=',
     yophchat: 'ai.html?chat=',
     ics: 'calendar.html',

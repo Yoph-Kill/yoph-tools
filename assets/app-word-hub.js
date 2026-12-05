@@ -47,13 +47,7 @@
   }
 
   async function newDocument() {
-    const base = 'Untitled document';
-    let name = base;
-    let n = 2;
-    while (VFS.stat(`${DIR}/${name}.yophdoc`)) name = `${base} ${n++}`;
-    const path = `${DIR}/${name}.yophdoc`;
-    await VFS.write(path, '<h1>' + name + '</h1><p></p>');
-    open(path);
+    location.href = 'word-editor.html';
   }
 
   function render() {
@@ -75,7 +69,7 @@
           <div class="title truncate">${UI.esc(doc.name)}</div>
           <div class="meta truncate">${doc.sharedBy ? UI.esc('Shared by ' + doc.sharedBy + ' · ') : ''}${UI.esc(doc.snippet || 'Empty document')}</div>
         </div>
-        <div class="meta" style="white-space:nowrap">${UI.fmtDate(doc.mtime)}</div>
+        <div class="meta when" style="white-space:nowrap">${UI.fmtDate(doc.mtime)}</div>
         <div class="actions">
           ${doc.writable ? `<button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>` : ''}
           <button class="btn icon" data-act="download" title="Download">${UI.icon('download')}</button>

@@ -82,21 +82,33 @@
         control: seg('docFont', p.docFont, [['serif', 'Serif'], ['sans', 'Sans']]),
       }) +
       row({
-        keys: 'autosave save writing',
-        label: 'Autosave',
-        desc: 'Saves shortly after you stop typing.',
-        control: sw('autosave', 'Autosave', p.autosave === 'on'),
+        keys: 'autosave word documents writing',
+        label: 'Word autosave',
+        desc: 'Saves documents shortly after you stop typing. Off adds a Save button.',
+        control: sw('wordAutosave', 'Word autosave', p.wordAutosave === 'on'),
+      }) +
+      row({
+        keys: 'autosave text code writing',
+        label: 'Text autosave',
+        desc: 'Saves text files shortly after you stop typing. Off adds a Save button.',
+        control: sw('textAutosave', 'Text autosave', p.textAutosave === 'on'),
+      }) +
+      row({
+        keys: 'code colour color syntax highlight text writing',
+        label: 'Code colours',
+        desc: 'Colours keywords, strings and comments in Text.',
+        control: sw('codeHighlight', 'Code colours', p.codeHighlight === 'on'),
       }) +
       row({
         keys: 'spellcheck spelling writing',
         label: 'Spellcheck',
-        desc: 'Enables Spellcheck',
+        desc: 'Underlines unknown words in Word and Text.',
         control: sw('spellcheck', 'Spellcheck', p.spellcheck === 'on'),
       }) +
       row({
         keys: 'delete confirm warning writing',
         label: 'Ask before deleting',
-        desc: 'Enables a confermation box when deleting files.',
+        desc: 'Asks before deleting files.',
         control: sw('confirmDelete', 'Ask before deleting', p.confirmDelete === 'on'),
       }));
   }
@@ -113,13 +125,13 @@
       row({
         keys: 'ai access read write assistant permissions',
         label: 'File access',
-        desc: 'Changes the level access Yoph AI has to your files',
+        desc: 'What Yoph AI may read or change.',
         control: seg('access', cfg.access, [['off', 'Off'], ['read', 'Read'], ['write', 'Read and write']]),
       }) +
       row({
         keys: 'ai provider service assistant',
         label: 'Provider',
-        desc: 'Change the provider of the Yoph AI',
+        desc: 'The service that answers.',
         control: `<select class="select" id="ai-provider" style="width:220px">${options}</select>`,
       }) +
       row({
@@ -170,7 +182,7 @@
       row({
         keys: 'week start monday sunday calendar',
         label: 'Week starts on',
-        desc: 'What day your calander starts on.',
+        desc: 'The first day in the calendar.',
         control: seg('weekStart', p.weekStart, [['mon', 'Monday'], ['sun', 'Sunday']]),
       }));
   }
@@ -186,20 +198,20 @@
       row({
         keys: 'backup export download data',
         label: 'Export a backup',
-        desc: 'Export all your data in Yoph.',
+        desc: 'Download files, folders and preferences as JSON.',
         control: `<button class="btn outline sm" id="export" type="button">${UI.icon('download')}Export</button>`,
       }) +
       row({
         keys: 'restore import backup data',
         label: 'Restore a backup',
-        desc: 'Replaces all server data.',
+        desc: 'Writes a backup back; matching paths are replaced.',
         control: `<button class="btn outline sm" id="import" type="button">${UI.icon('upload')}Restore</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden>`,
       }) +
       row({
         keys: 'reset delete everything data',
         label: 'Delete all data',
-        desc: 'Files, chats and settings.',
+        desc: "Signs out and clears this browser's copy and preferences.",
         control: `<button class="btn outline sm danger" id="reset" type="button">${UI.icon('reset')}Delete</button>`,
       }));
   }
@@ -215,7 +227,7 @@
       row({
         keys: 'privacy storage about',
         label: 'Storage',
-        desc: 'In this browser, on this device.',
+        desc: 'Where your work lives.',
         control: `<a class="btn ghost sm" href="help.html#/privacy">Read more</a>`,
       }) +
       row({
@@ -412,7 +424,7 @@
     const count = Object.keys(data.files).length;
     const ok = await UI.dialog({
       title: 'Restore this backup?',
-      body: `Everything in this browser is replaced with the ${count} file${count === 1 ? '' : 's'} in the backup. This cannot be undone.`,
+      body: `The backup's ${count} file${count === 1 ? '' : 's'} are written back. A matching path is replaced; files not in the backup stay.`,
       confirm: 'Restore',
       danger: true,
     });
@@ -430,7 +442,7 @@
   async function resetAll() {
     const ok = await UI.dialog({
       title: 'Delete everything?',
-      body: 'Every document, drawing, chat, task and setting in this browser is deleted. You start again with empty folders. This cannot be undone.',
+      body: "Signs this browser out and clears its local copy and preferences. Files in your account stay.",
       confirm: 'Delete everything',
       danger: true,
     });
@@ -475,6 +487,12 @@
     render();
     measureHead();
     highlightToc();
+    const jump = () => {
+      const target = document.getElementById(location.hash.slice(1));
+      if (target) target.scrollIntoView({ block: 'start' });
+    };
+    if (location.hash) requestAnimationFrame(jump);
+    window.addEventListener('hashchange', jump);
     window.addEventListener('resize', measureHead);
     window.addEventListener('scroll', highlightToc, { passive: true });
   });

@@ -32,7 +32,7 @@
     },
     {
       id: 'text', label: 'Text', icon: 'text', test: TEXT,
-      url: path => 'text.html?file=' + encodeURIComponent(path),
+      url: path => 'text-editor.html?file=' + encodeURIComponent(path),
     },
   ];
 
@@ -199,7 +199,7 @@
   function openInTool(path) {
     if (/\.yophpaint$/i.test(path)) return void (location.href = 'paint-canvas.html?doc=' + encodeURIComponent(path));
     if (/\.(yophdoc|md)$/i.test(path)) return void (location.href = 'word-editor.html?doc=' + encodeURIComponent(path));
-    if (/\.txt$/i.test(path)) return void (location.href = 'text.html?file=' + encodeURIComponent(path));
+    if (/\.txt$/i.test(path)) return void (location.href = 'text-editor.html?file=' + encodeURIComponent(path));
     if (/\.yophchat$/i.test(path)) {
       const chat = VFS.readJSON(path, null);
       return void (location.href = 'ai.html' + (chat && chat.id ? '?chat=' + encodeURIComponent(chat.id) : ''));

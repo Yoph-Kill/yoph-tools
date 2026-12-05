@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Text — Yoph Suite</title>
+<script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=68">
+</head>
+<body>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
+
+    <div class="editor-top" id="editor-top">
+      <div class="page-head">
+        <a class="btn icon" href="text.html" title="All text files"></a>
+        <input class="input" id="title" placeholder="Untitled text" style="max-width:340px;font-weight:550">
+        <div class="grow"></div>
+        <button class="btn icon" id="save" title="Save" hidden></button>
+      </div>
+    </div>
+
+    <div class="text-wrap">
+      <div class="text-editor" id="text-editor">
+        <pre class="text-highlight" id="highlight" aria-hidden="true"></pre>
+        <textarea class="text-paper" id="text" spellcheck="true" placeholder="Start typing…" aria-label="Text file"></textarea>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <span id="stat-lines">0 lines</span>
+      <span id="stat-chars">0 characters</span>
+      <span id="stat-file" class="grow"></span>
+      <span id="stat-saved" role="status" aria-live="polite"></span>
+    </div>
+
+  </main>
+</div>
+
+<script src="assets/vfs.js?v=65"></script>
+<script src="assets/cloud.js?v=73"></script>
+<script src="assets/icons.js?v=64"></script>
+<script src="assets/ui.js?v=70"></script>
+<script src="assets/app-text.js?v=3"></script>
+</body>
+</html>

@@ -80,7 +80,9 @@ const UI = (() => {
     text: 'normal',          // normal | large | larger
     density: 'comfortable',  // comfortable | compact
     docFont: 'serif',        // serif | sans
-    autosave: 'on',          // on | off
+    wordAutosave: 'on',      // on | off
+    textAutosave: 'on',      // on | off
+    codeHighlight: 'off',    // on | off - colour code in Text
     spellcheck: 'on',        // on | off
     weekStart: 'mon',        // mon | sun
     confirmDelete: 'on',     // on | off
@@ -100,6 +102,12 @@ const UI = (() => {
     const out = Object.assign({}, PREFS_DEFAULTS);
     for (const key of Object.keys(PREFS_DEFAULTS)) {
       if (typeof saved[key] === 'string' && saved[key]) out[key] = saved[key];
+    }
+    /* The first build had one autosave switch. Carry its value into both
+       editors instead of silently turning autosave back on. */
+    if (typeof saved.autosave === 'string' && saved.autosave) {
+      if (typeof saved.wordAutosave !== 'string') out.wordAutosave = saved.autosave;
+      if (typeof saved.textAutosave !== 'string') out.textAutosave = saved.autosave;
     }
     return out;
   }
@@ -275,7 +283,7 @@ const UI = (() => {
     ['help.html', 'Help', 'help', false],
     ['settings.html', 'Settings', 'settings', false],
   ];
-  const ALIAS = { 'index.html': 'home', 'word-editor.html': 'word', 'paint-canvas.html': 'paint' };
+  const ALIAS = { 'index.html': 'home', 'word-editor.html': 'word', 'paint-canvas.html': 'paint', 'text-editor.html': 'text' };
 
   function currentFile() {
     const name = location.pathname.split('/').pop();

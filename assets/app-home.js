@@ -31,7 +31,7 @@
   function linkFor(path) {
     const ext = path.slice(path.lastIndexOf('.')).toLowerCase();
     if (ext === '.yophpaint') return 'paint-canvas.html?doc=' + encodeURIComponent(path);
-    if (ext === '.txt') return 'text.html?file=' + encodeURIComponent(path);
+    if (ext === '.txt') return 'text-editor.html?file=' + encodeURIComponent(path);
     return 'word-editor.html?doc=' + encodeURIComponent(path);
   }
 

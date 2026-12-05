@@ -11,7 +11,7 @@ The front end is static and has no build step. Accounts, files and sharing live 
 ```
 index.html          home: tools and recent files
 word.html           document list          word-editor.html   the editor
-text.html           plain text editor (Home only)
+text.html           text file list         text-editor.html   the text editor
 paint.html          drawing list           paint-canvas.html  the canvas
 planner.html        board of lists
 calendar.html       month grid
@@ -26,8 +26,8 @@ assets/             site.css, ui.js (shell, theme, preferences), vfs.js (tree),
                     cloud.js (session, transport, VFS adapter, shares),
                     ai.js (assistant loop, tools, chat store),
                     paint-render.js, plan-store.js, cal-store.js,
-                    app-*.js (one per page, including app-text.js), help-data.js,
-                    help.js, icons.js
+                    app-*.js (one per page, including app-text-hub.js and app-text.js),
+                    help-data.js, help.js, icons.js
 supabase/           the `api` edge function and its migration
 server/             optional Apps Script archive endpoint
 proxy/              legacy Gemini proxy, unused by the current client
@@ -63,7 +63,9 @@ A visitor's own key is stored in `localStorage` under `yoph.ai.key` and never le
 | `density` | `comfortable` \| `compact` | Tighter spacing (`data-density`) |
 | `motion` | `full` \| `reduced` | Turns transitions off (`data-motion`) |
 | `docFont` | `serif` \| `sans` | Document editor face (`data-docfont`) |
-| `autosave` | `on` \| `off` | Editor saves shortly after you stop typing |
+| `wordAutosave` | `on` \| `off` | Word saves shortly after you stop typing; off adds a Save button |
+| `textAutosave` | `on` \| `off` | Text saves shortly after you stop typing; off adds a Save button |
+| `codeHighlight` | `on` \| `off` | Code colours in the Text editor |
 | `spellcheck` | `on` \| `off` | `spellcheck` on the editable paper |
 | `confirmDelete` | `on` \| `off` | Deletes ask first |
 | `hideDone` | `on` \| `off` | Planner hides completed tasks |
@@ -83,7 +85,7 @@ Each page sets the four `data-*` attributes in an inline script in `<head>`, bef
 - `/chats` — assistant conversations
 - `/data` — planner and calendar data, hidden in Files
 
-Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Text is deliberately Home-only: it has no rail icon, and it is never the automatic choice for a file that has a dedicated app. A drawing exports as PNG from Files. An upload is stored as text and is refused above 400 KB.
+Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Text is deliberately Home-only: its list and editor have no rail icon, and Text is never the automatic choice for a file that has a dedicated app. A drawing exports as PNG from Files. An upload is stored as text and is refused above 400 KB.
 
 ## Help
 
