@@ -15,6 +15,7 @@
   let readOnly = false;
   let sharedBy = null;
   let pendingReveal = null;
+  const REVEAL_WORDS = 3;
 
   /* rendering ------------------------------------------------------------ */
   const reducedMotion = () => document.documentElement.dataset.motion === 'reduced'
@@ -79,19 +80,31 @@
     let index = 0;
     for (const node of nodes) {
       const fragment = document.createDocumentFragment();
+      let group = [];
+      let words = 0;
+      const flush = () => {
+        if (!group.length) return;
+        const span = document.createElement('span');
+        span.className = 'ai-word';
+        span.style.setProperty('--i', String(index));
+        span.textContent = group.join('');
+        fragment.appendChild(span);
+        group = [];
+        words = 0;
+        index += 1;
+      };
       for (const part of node.nodeValue.split(/(\s+)/)) {
         if (!part) continue;
         if (/^\s+$/.test(part)) {
-          fragment.appendChild(document.createTextNode(part));
+          if (words) group.push(part);
+          else fragment.appendChild(document.createTextNode(part));
           continue;
         }
-        const word = document.createElement('span');
-        word.className = 'ai-word';
-        word.style.setProperty('--i', String(index));
-        word.textContent = part;
-        fragment.appendChild(word);
-        index += 1;
+        group.push(part);
+        words += 1;
+        if (words >= REVEAL_WORDS) flush();
       }
+      flush();
       node.parentNode.replaceChild(fragment, node);
     }
     bubble.classList.remove('revealing');

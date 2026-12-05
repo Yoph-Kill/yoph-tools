@@ -389,7 +389,7 @@ const HELP = {
           icon: 'ai',
           summary: 'An assistant that can read and change your files, planner and calendar.',
           body: `
-<p>Yoph AI answers with Markdown formatting and can use your files, planner and calendar. New replies fade in word by word.</p>
+<p>Yoph AI answers with Markdown formatting and can use your files, planner and calendar. New replies fade in quickly.</p>
 
 <h2>What it can do</h2>
 <ul>
