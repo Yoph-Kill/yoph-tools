@@ -1,13 +1,13 @@
 # Yoph Cloud
 
-`supabase/functions/api` is the backend: accounts, files, sharing, settings, the assistant and an optional cold archive. The browser holds a session token and a local cache; every call is one JSON action over HTTPS.
+`supabase/functions/api` is the backend: accounts, files, sharing, group chats, settings, the assistant and an optional cold archive. The browser holds a session token and a local cache; every call is one JSON action over HTTPS.
 
 The site is static. `assets/cloud.js` has the project URL and calls the function at `/functions/v1/api`. Nothing else on the page talks to the database.
 
 ## Deploying it
 
 1. Link the project: `supabase link --project-ref <ref>`.
-2. Apply the schema: `supabase db push`. The migration creates `users`, `sessions`, `files`, `shares` and `meta`, with RLS on and no policies for `anon` or `authenticated`.
+2. Apply the schema: `supabase db push`. The migrations create `users`, `sessions`, `files`, `shares`, `chat_messages` and `meta`, with RLS on and no policies for `anon` or `authenticated`.
 3. Set the function's secrets:
    - `SUPABASE_DB_URL` — the Postgres connection string.
    - `GEMINI_API_KEY` — the built-in assistant. Without it, `ai.generate` returns 501.
@@ -64,6 +64,11 @@ const data = await res.json();
 | `shares.revoke` | `shareId` | `{ok}` |
 | `shares.accept` | `token` | `{fileId, mode}` |
 | `shares.leave` | `fileId` | `{ok}` |
+| `chats.list` | – | `{chats[]}` with metadata and `lastMessage` |
+| `chats.messages` | `fileId, after?, limit?` | `{chat, messages[], seq, hasMore}` |
+| `chats.send` | `fileId, clientId?, text?, file?, replyTo?` | `{message}` |
+| `chats.system` | `fileId, text` | `{message}` signed by System |
+| `chats.ai` | `fileId, text` | `{message}` signed by Yoph AI |
 | `ai.generate` | `model, body` | Gemini's reply body |
 
 A `file` object is `{id, name, path, parentId, type, app, rev, size, updatedAt, createdAt, access, owner}`. `access` is `owner`, `edit` or `view`. `owner` is `{id, username, displayName, avatar:{color, emoji}}`.
@@ -76,6 +81,7 @@ A `file` object is `{id, name, path, parentId, type, app, rev, size, updatedAt, 
 | `sessions` | device | `id` is `SHA-256(token)`, so a leaked row cannot be replayed |
 | `files` | file or folder | `parent_id` builds the tree, `path` is cached, `rev` counts writes, `owner_id` owns it |
 | `shares` | grant | `target_user_id` for a person, `token` for a link, never both |
+| `chat_messages` | group-chat message | one row per message, `seq` orders it, `file_id` points at the hidden chat file |
 | `meta` | function note | daily assistant counts, last archive sweep |
 
 Files are stored as text in `content`. The browser asks for `content: true` on `files.list`; a file above 200 KB, or a reply above 600 KB, is fetched later with `files.get`.
@@ -90,6 +96,16 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 - `shares.list` is the owner's panel: the link and every person with a mode. `shares.revoke` removes either.
 - Renaming never changes `fileId`, so links and grants survive a rename.
 - On the client, a shared row keeps its owner's path. If it collides with one of your own, yours keeps the plain path and the share is shown beside it as `name (Owner)`.
+
+## Group chats
+
+- A chat's JSON file in `/data/chats` is its identity and share target. It holds the name, icon, admin and no messages. Membership still uses `shares`, so the admin adds people and makes the join link with the normal share calls.
+- Messages are rows in `chat_messages`, ordered by `seq`. Sending writes one row and touches the chat file's `updated_at`; it does not rewrite the conversation. Two people can send at the same time without losing either message.
+- `chats.messages` with `after` returns only what is newer than the last `seq` the page has. With `after: 0` it returns the latest 100. `limit` is capped at 200.
+- `clientId` makes a send idempotent. If the reply is lost and the page retries, the server returns the first row instead of adding a duplicate.
+- `replyTo` stores the quoted message's id. `chats.system` and `chats.ai` set the author on the server, so a page cannot pretend an ordinary message came from the assistant.
+- An older chat file with a `messages` array is moved into the table the first time it is read, then the file is left with `messages: []`. The migration also does this once for every existing chat.
+- Deleting the chat file cascades to its messages. Account archive copies the messages for files the account owns and restores them with the files.
 
 ## Co-editing
 
@@ -108,7 +124,7 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 ## Limits worth knowing
 
 - 1 MB per file, 1 MB per account, 8 MB per request body.
-- 400 KB per file in the Files uploader (client side).
+- 400 KB per file in the Files uploader (client side). A chat message is capped at 4,000 characters.
 - Usernames: 3–24 characters, lowercase letters, numbers, dots, dashes or underscores. Passwords: at least 8 characters.
 - Login is limited to 10 tries per username per minute; registration to 8.
 - Sessions stay until sign out. Changing the password deletes the account's other sessions.

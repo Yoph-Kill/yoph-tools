@@ -6,12 +6,13 @@
     current: null,
     info: null,
     query: '',
-    busy: false,
     aiBusy: false,
+    aiChat: '',
     stick: true,
     seen: readSeen(),
     timer: 0,
     mention: null,
+    replyTo: null,
   };
 
   const el = id => document.getElementById(id);
@@ -37,7 +38,7 @@
   function personAvatar(message, size) {
     if (message.kind === 'ai' || message.authorId === 'ai') {
       const px = size || 26;
-      return `<span class="avatar chats-ai-face" style="--av:#6b8afd;width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" aria-hidden="true">✦</span>`;
+      return `<span class="avatar chats-ai-face" style="--av:${Chats.AI_COLOR};width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" aria-hidden="true">✦</span>`;
     }
     const fallback = message.authorId === me().id ? me().avatar : { color: '#9aa0a6', emoji: '?' };
     return Cloud.avatar({
@@ -215,6 +216,7 @@
     state.current = chat;
     state.info = null;
     state.stick = true;
+    state.replyTo = null;
     closeMentions();
     document.getElementById('chats-shell').classList.add('thread-open');
     if (!(options && options.keepUrl)) {
@@ -226,16 +228,26 @@
       if (state.current && state.current.id === chat.id) {
         state.info = info;
         renderMain();
-        scrollBottom();
       }
     } catch (err) {
       handleError(err);
+    }
+    try {
+      const fresh = await Chats.refresh(chat, { initial: true });
+      if (fresh && state.current && state.current.id === fresh.id) {
+        state.current = fresh;
+        state.stick = true;
+        renderMain();
+      }
+    } catch (err) {
+      if (!err || err.code !== 401) handleError(err);
     }
   }
 
   function closeChat() {
     state.current = null;
     state.info = null;
+    state.replyTo = null;
     closeMentions();
     document.getElementById('chats-shell').classList.remove('thread-open');
     if (blankHome) el('chats-blank').innerHTML = blankHome;
@@ -270,24 +282,34 @@
     mute.title = muted ? 'Unmute notifications' : 'Mute notifications';
     mute.setAttribute('aria-label', mute.title);
 
-    const canTalk = Boolean(info) && count >= Chats.MIN_MEMBERS && !state.busy && !state.aiBusy;
+    const canTalk = Boolean(info) && count >= Chats.MIN_MEMBERS;
     const input = el('chats-input');
     input.disabled = !canTalk;
-    input.placeholder = state.aiBusy
-      ? 'Yoph AI is reading the last 50 messages…'
-      : count < Chats.MIN_MEMBERS
-        ? 'Add someone to start chatting.'
-        : 'Message the group…';
+    input.placeholder = count < Chats.MIN_MEMBERS
+      ? 'Add someone to start chatting.'
+      : 'Message the group…';
     el('chats-send').disabled = !canTalk;
     el('chats-file').disabled = !canTalk;
 
-    const note = el('chats-note');
-    note.hidden = count >= Chats.MIN_MEMBERS && !state.aiBusy;
-    note.textContent = state.aiBusy
-      ? 'Yoph AI is reading the last 50 messages and may use your files.'
-      : 'A group needs at least 2 people. Add someone or send a join link.';
-
+    renderReply();
     renderMessages();
+  }
+
+  function renderReply() {
+    const bar = el('chats-reply');
+    if (!bar) return;
+    const message = state.replyTo;
+    if (!message || !state.current) {
+      bar.hidden = true;
+      bar.innerHTML = '';
+      return;
+    }
+    const text = message.kind === 'file'
+      ? 'Shared “' + ((message.file && message.file.name) || 'a file') + '”'
+      : String(message.text || '').slice(0, 140);
+    bar.innerHTML = `<div class="chats-reply-line"><b>${esc(message.authorId === me().id ? 'You' : message.authorName)}</b><span>${esc(text)}</span></div>
+      <button class="btn icon sm" type="button" data-reply-cancel title="Cancel reply" aria-label="Cancel reply">${UI.icon('close')}</button>`;
+    bar.hidden = false;
   }
 
   function scrollBottom() {
@@ -325,7 +347,7 @@
       add(state.info.admin, false);
       state.info.people.forEach(person => add(person.user, false));
     }
-    add({ username: 'yophai', displayName: 'Yoph AI', avatar: { color: '#6b8afd', emoji: '✦' } }, true);
+    add({ username: 'yophai', displayName: 'Yoph AI', avatar: { color: Chats.AI_COLOR, emoji: '✦' } }, true);
     return out;
   }
 
@@ -359,7 +381,7 @@
     if (!mention || !mention.items.length) return closeMentions();
     box.innerHTML = mention.items.map((item, index) => `<button class="chats-mention${index === mention.index ? ' on' : ''}" type="button" role="option" aria-selected="${index === mention.index}" data-mention="${esc(item.username)}">
       ${item.ai
-        ? '<span class="avatar chats-ai-face chats-mention-face" style="--av:#6b8afd" aria-hidden="true">✦</span>'
+        ? `<span class="avatar chats-ai-face chats-mention-face" style="--av:${Chats.AI_COLOR}" aria-hidden="true">✦</span>`
         : Cloud.avatar(item.user, 26)}
       <span class="grow"><b>${esc(item.name)}</b><small>@${esc(item.username)}</small></span>
       ${item.ai ? '<span class="badge">AI</span>' : ''}
@@ -399,17 +421,32 @@
     input.focus();
   }
 
+  function findMessage(id) {
+    return state.current ? (state.current.messages || []).find(message => message.id === id) : null;
+  }
+
+  function quoteFor(message) {
+    if (!message.replyTo) return '';
+    const target = findMessage(message.replyTo);
+    const name = target ? (target.authorId === me().id ? 'You' : target.authorName) : 'a message';
+    const text = target
+      ? (target.kind === 'file' ? 'Shared a file' : String(target.text || '').slice(0, 120))
+      : 'Replying to a message';
+    return `<div class="chats-quote"><b>${esc(name)}</b><span>${esc(text)}</span></div>`;
+  }
+
   function messageBody(message) {
+    const quote = quoteFor(message);
     if (message.kind === 'file') {
       const file = message.file || {};
       const mode = file.mode === 'edit' ? 'Can edit' : 'Can view';
-      return `<div class="chats-file-card">
+      return `${quote}<div class="chats-file-card">
         <span class="ic">${UI.icon(iconFor(file.name || ''))}</span>
         <span class="grow"><b>${esc(file.name || 'Shared file')}</b><small>${mode} · share link</small></span>
         <a class="btn sm outline" href="${esc(Chats.fileUrl(file.token || ''))}" target="_blank" rel="noopener">Open</a>
       </div>`;
     }
-    return `<div class="chats-bubble">${formatText(message.text)}</div>`;
+    return `<div class="chats-bubble">${quote}${formatText(message.text)}</div>`;
   }
 
   function renderMessages() {
@@ -419,56 +456,65 @@
       return;
     }
     const chat = state.current;
-    const messages = chat.messages || [];
-    if (!messages.length) {
+    const messages = (chat.messages || []).filter(message => message.kind !== 'typing');
+    const typing = state.aiBusy && state.aiChat === chat.id;
+    if (!messages.length && !typing) {
       box.innerHTML = `<div class="chats-messages-empty">${UI.icon('chat', 22)}<div>No messages yet. Say hello, or use <b>@YophAI</b> to bring in the assistant.</div></div>`;
       return;
     }
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
-    box.innerHTML = messages.map((message, index) => {
+    let html = messages.map((message, index) => {
       if (message.kind === 'system') {
         return `<div class="chats-system">${esc(message.text)}</div>`;
       }
       const mine = message.authorId === me().id;
       const ai = message.kind === 'ai' || message.authorId === 'ai';
       const chained = sameChain(messages[index - 1], message);
-      return `<div class="chats-msg${mine ? ' mine' : ''}${ai ? ' ai' : ''}${chained ? ' chain' : ''}" data-message="${esc(message.id)}">
+      const stateLine = message.failed
+        ? `<div class="chats-state err">Not sent · ${esc(message.error || 'try again')}</div>`
+        : message.pending
+          ? '<div class="chats-state">Sending…</div>'
+          : '';
+      return `<div class="chats-msg${mine ? ' mine' : ''}${ai ? ' ai' : ''}${chained ? ' chain' : ''}${message.pending ? ' pending' : ''}${message.failed ? ' failed' : ''}" data-message="${esc(message.id)}" title="${message.failed ? 'Click to retry' : 'Click to reply'}">
         ${chained ? '' : personAvatar(message, 28)}
         <div class="chats-msg-main">
           ${chained ? '' : `<div class="chats-who"><b>${esc(mine ? 'You' : message.authorName)}</b>${ai ? '<span class="badge">AI</span>' : ''}<small>${when(message.at)}</small></div>`}
           ${messageBody(message)}
+          ${stateLine}
         </div>
       </div>`;
     }).join('');
+    if (typing) {
+      html += `<div class="chats-msg ai typing" data-typing="1">
+        ${personAvatar({ kind: 'ai', authorId: 'ai' }, 28)}
+        <div class="chats-msg-main">
+          <div class="chats-who"><b>Yoph AI</b><span class="badge">AI</span><small>typing…</small></div>
+          <div class="chats-bubble chats-typing"><span></span><span></span><span></span></div>
+        </div>
+      </div>`;
+    }
+    box.innerHTML = html;
     if (state.stick || atBottom) scrollBottom();
   }
 
   /* actions ------------------------------------------------------------- */
   async function send() {
-    if (state.busy || state.aiBusy || !state.current || !state.info || state.info.count < Chats.MIN_MEMBERS) return;
+    if (!state.current || !state.info || state.info.count < Chats.MIN_MEMBERS) return;
     const input = el('chats-input');
     const text = input.value.trim();
     if (!text) return;
+    const replyTo = state.replyTo ? state.replyTo.id : '';
     closeMentions();
-    state.busy = true;
+    state.replyTo = null;
     input.value = '';
     input.style.height = '';
+    state.stick = true;
+    const summon = Chats.mentionsAi(text);
+    state.current = Chats.sendText(state.current, text, { replyTo });
     renderMain();
-    try {
-      const summon = Chats.mentionsAi(text);
-      state.current = await Chats.sendText(state.current, text);
-      state.stick = true;
-      renderMessages();
-      renderList();
-      if (summon) await summonAi(state.current);
-    } catch (err) {
-      input.value = text;
-      handleError(err);
-    } finally {
-      state.busy = false;
-      renderMain();
-      input.focus();
-    }
+    renderList();
+    input.focus();
+    if (summon) summonAi(state.current);
   }
 
   async function summonAi(chat) {
@@ -477,6 +523,7 @@
       return;
     }
     state.aiBusy = true;
+    state.aiChat = chat.id;
     renderMain();
     try {
       state.current = await Chats.askAi(chat);
@@ -487,6 +534,7 @@
       handleError(err);
     } finally {
       state.aiBusy = false;
+      state.aiChat = '';
       renderMain();
     }
   }
@@ -784,24 +832,26 @@
 
   /* refresh ------------------------------------------------------------- */
   async function refreshAll() {
-    const before = state.current;
-    state.chats = Chats.list();
-    if (before) {
-      const fresh = state.chats.find(chat => chat.id === before.id);
+    const beforeId = state.current && state.current.id;
+    state.chats = await Chats.list();
+    if (beforeId) {
+      const fresh = state.chats.find(chat => chat.id === beforeId);
       if (!fresh) {
         state.current = null;
         state.info = null;
+        state.replyTo = null;
         document.getElementById('chats-shell').classList.remove('thread-open');
         try { history.replaceState(null, '', 'chats.html'); } catch (_) {}
-      } else if (fresh.updatedAt !== before.updatedAt || fresh.messages.length !== before.messages.length) {
+      } else {
         state.current = fresh;
-        renderMain();
-        Chats.members(fresh).then(info => {
-          if (state.current && state.current.id === fresh.id) {
-            state.info = info;
-            renderMain();
-          }
-        }).catch(() => {});
+        if (!state.info) {
+          Chats.members(fresh).then(info => {
+            if (state.current && state.current.id === fresh.id) {
+              state.info = info;
+              renderMain();
+            }
+          }).catch(() => {});
+        }
       }
     }
     checkNotifications(state.chats);
@@ -810,27 +860,32 @@
   }
 
   async function pollCurrent() {
-    if (!state.current || state.busy) return;
+    if (!state.current) return;
+    const chat = state.current;
+    const before = chat.seq + ':' + chat.messages.length + ':' + chat.messages.filter(message => message.pending || message.failed).length;
     try {
-      const fresh = await Chats.refresh(state.current);
+      const fresh = await Chats.refresh(chat);
       if (!fresh) {
         UI.toast('This chat was removed, or you no longer have access.');
         closeChat();
         await refreshAll();
         return;
       }
-      if (fresh.updatedAt !== state.current.updatedAt || fresh.messages.length !== state.current.messages.length || !state.info) {
+      const after = fresh.seq + ':' + fresh.messages.length + ':' + fresh.messages.filter(message => message.pending || message.failed).length;
+      if (before !== after || !state.info) {
         state.current = fresh;
         renderMessages();
         renderList();
-        const info = await Chats.members(fresh);
-        if (state.current && state.current.id === fresh.id) {
-          state.info = info;
-          renderMain();
+        if (!state.info) {
+          const info = await Chats.members(fresh);
+          if (state.current && state.current.id === fresh.id) {
+            state.info = info;
+            renderMain();
+          }
         }
       }
     } catch (err) {
-      if (err.code === 401) return;
+      if (err && err.code === 401) return;
     }
   }
 
@@ -913,6 +968,12 @@
           return;
         }
       }
+      if (event.key === 'Escape' && state.replyTo) {
+        event.preventDefault();
+        state.replyTo = null;
+        renderReply();
+        return;
+      }
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         send();
@@ -933,6 +994,37 @@
       const box = el('chats-messages');
       state.stick = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
     });
+    el('chats-messages').addEventListener('click', event => {
+      if (event.target.closest('a, button, .chats-file-card')) return;
+      const selection = window.getSelection && String(window.getSelection()).trim();
+      if (selection) return;
+      const node = event.target.closest('.chats-msg[data-message]');
+      if (!node || !state.current) return;
+      const message = state.current.messages.find(item => item.id === node.dataset.message);
+      if (!message || message.kind === 'system') return;
+      if (message.failed) {
+        state.current = Chats.retry(state.current, message);
+        renderMessages();
+        renderList();
+        return;
+      }
+      state.replyTo = message;
+      renderReply();
+      el('chats-input').focus();
+    });
+    el('chats-reply').addEventListener('click', event => {
+      if (!event.target.closest('[data-reply-cancel]')) return;
+      state.replyTo = null;
+      renderReply();
+      el('chats-input').focus();
+    });
+    document.addEventListener('chats-changed', event => {
+      if (!state.current || !event.detail || event.detail.chatId !== state.current.id) return;
+      state.current = Chats.read(state.current.path) || state.current;
+      renderReply();
+      renderMessages();
+      renderList();
+    });
     document.addEventListener('cloud-changed', () => { refreshAll().catch(() => {}); });
     initNotifications();
   }
@@ -950,10 +1042,12 @@
     } else if (group) {
       await openChat(group, { keepUrl: true });
     }
+    let tick = 0;
     state.timer = setInterval(() => {
+      tick += 1;
       pollCurrent().catch(() => {});
-      refreshAll().catch(() => {});
-    }, 2500);
+      if (tick % 3 === 0) refreshAll().catch(() => {});
+    }, 1500);
   }
 
   boot().catch(err => {

@@ -18,6 +18,13 @@ export type FileRow = {
 
 export type Access = { file: FileRow; access: string };
 
+export type ChatMessageRow = {
+  seq: number; id: string; file_id: string; client_id: string | null;
+  author_id: string; author_name: string; author_username: string;
+  avatar_color: string | null; avatar_emoji: string | null;
+  kind: string; text: string; file: unknown; reply_to: string | null; created_at: string;
+};
+
 /* One recursive grant table: files shared with the user, plus everything
    inside a shared folder. */
 const GRANTED = `
@@ -399,6 +406,89 @@ export function makeStore(db: Db) {
 
     async leaveShare(fileId: string, userId: string) {
       await db.query('delete from shares where file_id = $1 and target_user_id = $2', [fileId, userId]);
+    },
+
+    /* ----------------------------------------------------------- chat messages */
+    async chatList(userId: string) {
+      return db.query<any>(
+        `${GRANTED}
+         select f.id, f.owner_id, f.path, f.name, f.content, f.rev, f.size,
+                f.created_at, f.updated_at,
+                coalesce(g.mode, case when f.owner_id = $1 then 'owner' end) as access,
+                u.username as owner_username, u.display_name as owner_name,
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji,
+                u.created_at as owner_created,
+                m.seq as last_seq, m.id as last_id, m.text as last_text,
+                m.kind as last_kind, m.author_id as last_author_id,
+                m.author_name as last_author_name, m.file as last_file, m.created_at as last_at
+           from files f
+           join users u on u.id = f.owner_id
+           left join granted g on g.id = f.id
+           left join lateral (
+             select * from chat_messages cm where cm.file_id = f.id
+              order by cm.seq desc limit 1
+           ) m on true
+          where f.type = 'file' and (f.app = 'yoph-chats' or f.path like '/data/chats/%')
+            and (f.owner_id = $1 or g.id is not null)
+          order by coalesce(m.created_at, f.updated_at) desc`,
+        [userId],
+      );
+    },
+
+    async chatMessageCount(fileId: string) {
+      const row = await one<{ n: string }>('select count(*) as n from chat_messages where file_id = $1', [fileId]);
+      return Number(row ? row.n : 0);
+    },
+
+    async chatMessages(fileId: string, after: number, limit: number) {
+      if (after > 0) {
+        return db.query<ChatMessageRow>(
+          `select * from chat_messages where file_id = $1 and seq > $2
+            order by seq asc limit $3`,
+          [fileId, after, limit],
+        );
+      }
+      const rows = await db.query<ChatMessageRow>(
+        `select * from (
+           select * from chat_messages where file_id = $1 order by seq desc limit $2
+         ) recent order by seq asc`,
+        [fileId, limit],
+      );
+      return rows;
+    },
+
+    async insertChatMessage(row: {
+      id: string; file_id: string; client_id?: string | null; author_id: string;
+      author_name: string; author_username: string; avatar_color?: string | null;
+      avatar_emoji?: string | null; kind: string; text: string; file?: unknown;
+      reply_to?: string | null; created_at?: string;
+    }) {
+      await db.query(
+        `insert into chat_messages
+           (id, file_id, client_id, author_id, author_name, author_username,
+            avatar_color, avatar_emoji, kind, text, file, reply_to, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)
+         on conflict do nothing`,
+        [row.id, row.file_id, row.client_id || null, row.author_id, row.author_name,
+          row.author_username, row.avatar_color || null, row.avatar_emoji || null,
+          row.kind, row.text, row.file == null ? null : JSON.stringify(row.file),
+          row.reply_to || null, row.created_at || nowIso()],
+      );
+      const byClient = row.client_id
+        ? await one<ChatMessageRow>(
+          'select * from chat_messages where file_id = $1 and client_id = $2',
+          [row.file_id, row.client_id],
+        )
+        : null;
+      return byClient || await one<ChatMessageRow>('select * from chat_messages where id = $1', [row.id]);
+    },
+
+    async touchFile(id: string) {
+      await db.query('update files set updated_at = now() where id = $1', [id]);
+    },
+
+    async setFileContent(id: string, content: string) {
+      await db.query('update files set content = $2, size = $3 where id = $1', [id, content, byteLength(content)]);
     },
 
     /* -------------------------------------------------------------- archiving */

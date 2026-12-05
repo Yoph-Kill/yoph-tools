@@ -8,13 +8,16 @@ import { PGlite } from 'npm:@electric-sql/pglite@0.2.17';
 import { createApi } from './api.ts';
 import { ApiError, type Db, type Env } from './lib.ts';
 
-const MIGRATION = new URL('../../migrations/20261201000000_yoph_cloud.sql', import.meta.url);
+const MIGRATIONS = [
+  new URL('../../migrations/20261201000000_yoph_cloud.sql', import.meta.url),
+  new URL('../../migrations/20261204000000_chat_messages.sql', import.meta.url),
+];
 
 type Caller = { call: (action: string, body?: Record<string, unknown>) => Promise<any> };
 
 async function makeWorld(env: Partial<Env> = {}) {
   const pg = new PGlite();
-  await pg.exec(await Deno.readTextFile(MIGRATION));
+  for (const migration of MIGRATIONS) await pg.exec(await Deno.readTextFile(migration));
   const db: Db = {
     async query<T>(text: string, params: unknown[] = []): Promise<T[]> {
       const result = await pg.query(text, params as never[]);
@@ -411,4 +414,127 @@ Deno.test('taking a share back does not hide what the other person put there', a
   const kept = after.find((f: any) => f.name === 'notes.txt');
   assert(kept, 'bob keeps his file after a revoke: ' + JSON.stringify(after.map((f: any) => f.path)));
   equal(kept.path, '/notes.txt', 'at the top of his tree');
+});
+
+async function makeChat(person: any, name: string, id: string, messages: unknown[] = []) {
+  const content = JSON.stringify({
+    app: 'yoph-chats', version: 2, id, name,
+    icon: { color: '#dd7e6b', emoji: 'G' },
+    adminId: person.user.id, adminName: person.user.displayName,
+    createdAt: 1, updatedAt: 1, messages,
+  });
+  const made = await person.call('files.put', {
+    files: [{ name: id + '.json', app: 'yoph-chats', content }],
+  });
+  assert(!made.files[0].error, 'chat file created: ' + JSON.stringify(made.files[0]));
+  return made.files[0];
+}
+
+Deno.test('chat messages append, list and reply without rewriting the file', async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, 'alice');
+  const bob = await newUser(world, 'bob');
+  const chat = await makeChat(alice, 'Test group', 'g_test');
+
+  const first = await alice.call('chats.send', { fileId: chat.id, clientId: 'c1', text: 'Hello' });
+  assert(!first.error, 'first message: ' + JSON.stringify(first));
+  equal(first.message.text, 'Hello', 'the text is kept');
+  equal(first.message.authorName, 'Alice', 'the server sets the author');
+  equal(first.message.clientId, 'c1', 'the client id comes back');
+
+  const listed = await alice.call('chats.list');
+  equal(listed.chats.length, 1, 'the chat is listed');
+  equal(listed.chats[0].id, 'g_test', 'the chat id is the JSON id');
+  equal(listed.chats[0].fileId, chat.id, 'the file id is separate');
+  equal(listed.chats[0].lastMessage.text, 'Hello', 'the list carries the last message');
+
+  const denied = await bob.call('chats.send', { fileId: chat.id, text: 'nope' });
+  equal(denied.error.code, 404, 'someone outside the chat cannot write');
+
+  await alice.call('shares.create', { fileId: chat.id, targetUserId: bob.user.id, mode: 'edit' });
+  const bobList = await bob.call('chats.list');
+  equal(bobList.chats.length, 1, 'a member sees the chat');
+
+  const second = await bob.call('chats.send', {
+    fileId: chat.id, clientId: 'c2', text: 'Hi', replyTo: first.message.id,
+  });
+  equal(second.message.authorName, 'Bob', 'the second author is Bob');
+  equal(second.message.replyTo, first.message.id, 'the reply target is stored');
+
+  const initial = await alice.call('chats.messages', { fileId: chat.id, after: 0 });
+  equal(initial.messages.length, 2, 'both messages come back');
+  equal(initial.messages[1].text, 'Hi', 'in send order');
+
+  const after = await alice.call('chats.messages', { fileId: chat.id, after: first.message.seq });
+  equal(after.messages.length, 1, 'after returns only the newer message');
+  equal(after.messages[0].text, 'Hi', 'the newer message is the reply');
+
+  const retry = await alice.call('chats.send', { fileId: chat.id, clientId: 'c1', text: 'Hello again' });
+  equal(retry.message.id, first.message.id, 'the same client id is idempotent');
+  const all = await alice.call('chats.messages', { fileId: chat.id, after: 0 });
+  equal(all.messages.length, 2, 'a retry does not add a duplicate');
+
+  const raw = await alice.call('files.get', { ids: [chat.id] });
+  const saved = JSON.parse(raw.files[0].content);
+  equal(saved.messages.length, 0, 'the chat file stays metadata only');
+});
+
+Deno.test('a chat file without the app tag is still a chat', async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, 'alice');
+  const data = await alice.call('files.mkdir', { name: 'data', parentId: '' });
+  const chats = await alice.call('files.mkdir', { name: 'chats', parentId: data.file.id });
+  const content = JSON.stringify({
+    app: 'yoph-chats', version: 2, id: 'g_legacy', name: 'Legacy group',
+    icon: { color: '#dd7e6b', emoji: 'L' },
+    adminId: alice.user.id, adminName: alice.user.displayName,
+    createdAt: 1, updatedAt: 1, messages: [],
+  });
+  const made = await alice.call('files.put', {
+    files: [{ name: 'g_legacy.json', parentId: chats.file.id, content }],
+  });
+  const chat = made.files[0];
+  equal(chat.path, '/data/chats/g_legacy.json', 'the chat keeps its path');
+
+  const listed = await alice.call('chats.list');
+  equal(listed.chats.length, 1, 'the path marks it as a chat');
+  equal(listed.chats[0].id, 'g_legacy', 'with its JSON id');
+
+  const sent = await alice.call('chats.send', { fileId: chat.id, text: 'Still works.' });
+  assert(!sent.error, 'a message can be sent: ' + JSON.stringify(sent));
+  equal(sent.message.text, 'Still works.', 'the message is stored');
+});
+
+Deno.test('old chat files migrate their message list once', async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, 'alice');
+  const old = [{
+    id: 'm_old', at: 1700000000000, authorId: alice.user.id, authorName: 'Alice',
+    authorUsername: 'alice', kind: 'text', text: 'from the old file',
+  }];
+  const chat = await makeChat(alice, 'Old group', 'g_old', old);
+
+  const messages = await alice.call('chats.messages', { fileId: chat.id, after: 0 });
+  equal(messages.messages.length, 1, 'the old message moved across');
+  equal(messages.messages[0].text, 'from the old file', 'with its text');
+
+  const raw = await alice.call('files.get', { ids: [chat.id] });
+  const saved = JSON.parse(raw.files[0].content);
+  equal(saved.messages.length, 0, 'the old list is cleared from the file');
+  equal(saved.version, 2, 'the file is marked as the new shape');
+});
+
+Deno.test('chat system and AI messages keep their own identity', async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, 'alice');
+  const chat = await makeChat(alice, 'Helpers', 'g_ai');
+
+  const sys = await alice.call('chats.system', { fileId: chat.id, text: 'Alice created the group.' });
+  equal(sys.message.kind, 'system', 'system messages are marked');
+  equal(sys.message.authorName, 'System', 'and signed by the system');
+
+  const ai = await alice.call('chats.ai', { fileId: chat.id, text: 'Hello from Yoph AI.' });
+  equal(ai.message.kind, 'ai', 'AI messages are marked');
+  equal(ai.message.authorId, 'ai', 'with the AI identity');
+  equal(ai.message.avatar.color, '#dd7e6b', 'and the accent colour');
 });

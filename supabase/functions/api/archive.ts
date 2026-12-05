@@ -13,6 +13,7 @@ export type ArchiveBlob = {
   user: Record<string, unknown>;
   files: Record<string, unknown>[];
   shares: Record<string, unknown>[];
+  chatMessages?: Record<string, unknown>[];
 };
 
 async function ask(env: Env, body: Record<string, unknown>): Promise<any> {

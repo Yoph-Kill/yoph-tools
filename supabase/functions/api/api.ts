@@ -6,7 +6,7 @@ import {
   AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, USERNAME_RE, byteLength, hashPassword, joinPath,
   letterFor, newId, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
 } from './lib.ts';
-import { fileMeta, makeStore, publicUser, requireWrite, type UserRow } from './store.ts';
+import { fileMeta, makeStore, publicUser, requireWrite, type ChatMessageRow, type UserRow } from './store.ts';
 import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
 
 type Ctx = { user: UserRow; session: { session_id: string }; token: string };
@@ -39,6 +39,10 @@ export function createApi(db: Db, env: Env) {
     const shares = await db.query<any>(
       'select * from shares where owner_id = $1 or target_user_id = $1', [user.id],
     );
+    const chatMessages = await db.query<any>(
+      `select cm.* from chat_messages cm join files f on f.id = cm.file_id
+        where f.owner_id = $1 order by cm.seq`, [user.id],
+    );
     return {
       version: 1,
       archivedAt: nowIso(),
@@ -55,6 +59,12 @@ export function createApi(db: Db, env: Env) {
       shares: shares.map(row => ({
         id: row.id, file_id: row.file_id, owner_id: row.owner_id, target_user_id: row.target_user_id,
         mode: row.mode, token: row.token, revoked: row.revoked, created_at: row.created_at,
+      })),
+      chatMessages: chatMessages.map(row => ({
+        id: row.id, file_id: row.file_id, client_id: row.client_id,
+        author_id: row.author_id, author_name: row.author_name, author_username: row.author_username,
+        avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji, kind: row.kind,
+        text: row.text, file: row.file, reply_to: row.reply_to, created_at: row.created_at,
       })),
     };
   }
@@ -99,6 +109,23 @@ export function createApi(db: Db, env: Env) {
             share.token, Boolean(share.revoked), share.created_at || nowIso()],
         );
       } catch { /* the file it pointed at may be gone */ }
+    }
+    for (const message of blob.chatMessages || []) {
+      try {
+        await db.query(
+          `insert into chat_messages
+             (id, file_id, client_id, author_id, author_name, author_username,
+              avatar_color, avatar_emoji, kind, text, file, reply_to, created_at)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)
+           on conflict (id) do nothing`,
+          [message.id, message.file_id, message.client_id || null, message.author_id || '',
+            message.author_name || 'Someone', message.author_username || '',
+            message.avatar_color || null, message.avatar_emoji || null,
+            message.kind || 'text', message.text || '',
+            message.file == null ? null : JSON.stringify(message.file),
+            message.reply_to || null, message.created_at || nowIso()],
+        );
+      } catch { /* the chat file may be gone */ }
     }
     return await store.userById(String(person.id));
   }
@@ -205,6 +232,136 @@ export function createApi(db: Db, env: Env) {
       created_at: nowIso(), updated_at: nowIso(),
     });
     return { id, rev: 1, path, updatedAt: nowIso() };
+  }
+
+  /* ------------------------------------------------------------------ chats */
+
+  function chatMeta(row: any) {
+    let parsed: any = {};
+    try { parsed = JSON.parse(String(row.content || '{}')); } catch { parsed = {}; }
+    const icon = parsed.icon && typeof parsed.icon === 'object' ? parsed.icon : {};
+    return {
+      id: String(parsed.id || row.id),
+      fileId: String(row.id),
+      path: String(row.path || ''),
+      name: String(parsed.name || row.name || 'Group chat').slice(0, 80),
+      icon: {
+        color: /^#[0-9a-f]{6}$/i.test(String(icon.color || '')) ? String(icon.color) : '#dd7e6b',
+        emoji: String(icon.emoji || 'G').slice(0, 4),
+      },
+      adminId: String(parsed.adminId || row.owner_id || ''),
+      adminName: String(parsed.adminName || row.owner_name || 'Admin').slice(0, 60),
+      createdAt: Number(parsed.createdAt) || Date.parse(row.created_at) || Date.now(),
+      updatedAt: Number(parsed.updatedAt) || Date.parse(row.updated_at) || Date.now(),
+      access: String(row.access || 'owner'),
+      owner: row.owner_username === undefined ? undefined : publicUser({
+        id: row.owner_id, username: row.owner_username, display_name: row.owner_name,
+        avatar_color: row.owner_color, avatar_emoji: row.owner_emoji, created_at: row.owner_created,
+      }),
+    };
+  }
+
+  function chatMessageOut(row: ChatMessageRow) {
+    return {
+      id: String(row.id),
+      clientId: String(row.client_id || ''),
+      seq: Number(row.seq),
+      at: Date.parse(row.created_at) || Date.now(),
+      authorId: String(row.author_id || ''),
+      authorName: String(row.author_name || 'Someone'),
+      authorUsername: String(row.author_username || ''),
+      avatar: row.avatar_color || row.avatar_emoji
+        ? { color: row.avatar_color || '', emoji: row.avatar_emoji || '' }
+        : null,
+      kind: row.kind,
+      text: String(row.text || ''),
+      file: row.file || null,
+      replyTo: String(row.reply_to || ''),
+    };
+  }
+
+  function lastMessageOut(row: any) {
+    if (!row.last_id) return null;
+    return {
+      id: String(row.last_id),
+      seq: Number(row.last_seq),
+      at: Date.parse(row.last_at) || Date.now(),
+      authorId: String(row.last_author_id || ''),
+      authorName: String(row.last_author_name || 'Someone'),
+      kind: String(row.last_kind || 'text'),
+      text: String(row.last_text || ''),
+      file: row.last_file || null,
+    };
+  }
+
+  async function chatFor(userId: string, fileId: unknown) {
+    const row = await store.fileFor(userId, String(fileId || ''));
+    if (!row || (row.app !== 'yoph-chats' && !String(row.path || '').startsWith('/data/chats/'))) {
+      throw new ApiError(404, 'That chat is no longer here.');
+    }
+    return row;
+  }
+
+  /* Older clients wrote the whole conversation into the chat file. Move that
+     list into chat_messages once, then leave only the metadata in the file. */
+  async function ensureChatMessages(row: any) {
+    if (await store.chatMessageCount(row.id)) return;
+    let parsed: any;
+    try { parsed = JSON.parse(String(row.content || '{}')); } catch { return; }
+    if (!parsed || !Array.isArray(parsed.messages) || !parsed.messages.length) return;
+    for (const item of parsed.messages.slice(-500)) {
+      if (!item || typeof item !== 'object') continue;
+      const at = Number(item.at);
+      await store.insertChatMessage({
+        id: String(item.id || newId('m')),
+        file_id: String(row.id),
+        author_id: String(item.authorId || ''),
+        author_name: String(item.authorName || 'Someone').slice(0, 60),
+        author_username: String(item.authorUsername || '').slice(0, 24),
+        avatar_color: item.avatar && item.avatar.color ? String(item.avatar.color) : null,
+        avatar_emoji: item.avatar && item.avatar.emoji ? String(item.avatar.emoji) : null,
+        kind: item.kind === 'file' || item.kind === 'system' || item.kind === 'ai' ? item.kind : 'text',
+        text: String(item.text || '').slice(0, 4000),
+        file: item.file && typeof item.file === 'object' ? item.file : null,
+        created_at: Number.isFinite(at) && at > 0 ? new Date(at).toISOString() : nowIso(),
+      });
+    }
+    const compact = {
+      app: 'yoph-chats', version: 2, id: parsed.id || row.id,
+      name: parsed.name || row.name || 'Group chat',
+      icon: parsed.icon || {}, adminId: parsed.adminId || '',
+      adminName: parsed.adminName || '', createdAt: parsed.createdAt || 0,
+      updatedAt: parsed.updatedAt || 0, messages: [],
+    };
+    await store.setFileContent(row.id, JSON.stringify(compact, null, 2));
+  }
+
+  async function addChatMessage(row: any, user: UserRow, payload: any, kind: string) {
+    const author = kind === 'system'
+      ? { id: '', name: 'System', username: '', color: null, emoji: null }
+      : kind === 'ai'
+        ? { id: 'ai', name: 'Yoph AI', username: 'yophai', color: '#dd7e6b', emoji: '✦' }
+        : { id: user.id, name: user.display_name || user.username, username: user.username,
+            color: user.avatar_color, emoji: user.avatar_emoji };
+    const text = String(payload.text || '').slice(0, 4000);
+    const file = payload.file && typeof payload.file === 'object' ? {
+      name: String(payload.file.name || 'Shared file').slice(0, 120),
+      token: String(payload.file.token || '').slice(0, 200),
+      mode: payload.file.mode === 'edit' ? 'edit' : 'view',
+      path: String(payload.file.path || '').slice(0, 300),
+    } : null;
+    if (!text && !file) throw new ApiError(400, 'A message needs some text or a file.');
+    if (kind === 'file' && !file) throw new ApiError(400, 'That file is missing.');
+    const clientId = String(payload.clientId || '').slice(0, 80) || null;
+    const saved = await store.insertChatMessage({
+      id: newId('m'), file_id: String(row.id), client_id: clientId,
+      author_id: author.id, author_name: author.name, author_username: author.username,
+      avatar_color: author.color, avatar_emoji: author.emoji,
+      kind, text, file, reply_to: String(payload.replyTo || '').slice(0, 80) || null,
+    });
+    await store.touchFile(row.id);
+    if (!saved) throw new ApiError(500, 'That message could not be saved.');
+    return saved;
   }
 
   /* ---------------------------------------------------------------- actions */
@@ -547,6 +704,46 @@ export function createApi(db: Db, env: Env) {
       }
       await store.leaveShare(String(payload.fileId || ''), ctx.user.id);
       return { ok: true };
+    },
+
+    async 'chats.list'(payload, ctx) {
+      const rows = await store.chatList(ctx.user.id);
+      return {
+        chats: rows.map(row => Object.assign(chatMeta(row), { lastMessage: lastMessageOut(row) })),
+      };
+    },
+
+    async 'chats.messages'(payload, ctx) {
+      const row = await chatFor(ctx.user.id, payload.fileId);
+      await ensureChatMessages(row);
+      const after = Math.max(0, Math.floor(Number(payload.after) || 0));
+      const limit = Math.min(200, Math.max(1, Math.floor(Number(payload.limit) || 100)));
+      const messages = await store.chatMessages(String(row.id), after, limit);
+      return {
+        chat: chatMeta(row),
+        messages: messages.map(chatMessageOut),
+        seq: messages.length ? Number(messages[messages.length - 1].seq) : after,
+        hasMore: messages.length >= limit,
+      };
+    },
+
+    async 'chats.send'(payload, ctx) {
+      const row = await chatFor(ctx.user.id, payload.fileId);
+      requireWrite(row.access);
+      const kind = payload.file && typeof payload.file === 'object' ? 'file' : 'text';
+      return { message: chatMessageOut(await addChatMessage(row, ctx.user, payload, kind)) };
+    },
+
+    async 'chats.system'(payload, ctx) {
+      const row = await chatFor(ctx.user.id, payload.fileId);
+      requireWrite(row.access);
+      return { message: chatMessageOut(await addChatMessage(row, ctx.user, payload, 'system')) };
+    },
+
+    async 'chats.ai'(payload, ctx) {
+      const row = await chatFor(ctx.user.id, payload.fileId);
+      requireWrite(row.access);
+      return { message: chatMessageOut(await addChatMessage(row, ctx.user, payload, 'ai')) };
     },
 
     /* The built-in assistant. The page sends the Gemini body it would have sent
