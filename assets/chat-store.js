@@ -18,6 +18,7 @@ const Chats = (() => {
   const outbox = [];
   let listCache = [];
   let pumping = false;
+  let legacy = false;
 
   const uid = prefix => prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const now = () => Date.now();
@@ -30,6 +31,7 @@ const Chats = (() => {
   const fileUrl = token => siteBase() + 'share.html?t=' + encodeURIComponent(token);
   const joinUrl = token => siteBase() + 'chats.html?join=' + encodeURIComponent(token);
   const me = () => Cloud.user || { id: '', username: '', displayName: 'Someone', avatar: {} };
+  const isUnknownAction = err => /unknown action/i.test((err && err.message) || '');
 
   function emit(chat) {
     try {
@@ -193,7 +195,7 @@ const Chats = (() => {
   }
 
   async function list() {
-    if (typeof Cloud === 'undefined' || !Cloud.user) {
+    if (typeof Cloud === 'undefined' || !Cloud.user || legacy) {
       listCache = localList();
       return listCache;
     }
@@ -207,6 +209,7 @@ const Chats = (() => {
       return listCache;
     } catch (err) {
       if (err && err.code === 401) throw err;
+      if (isUnknownAction(err)) legacy = true;
       listCache = localList();
       return listCache;
     }
@@ -268,7 +271,7 @@ const Chats = (() => {
     return '';
   }
 
-  function serialise(chat) {
+  function serialise(chat, includeMessages) {
     return JSON.stringify({
       app: APP,
       version: 2,
@@ -279,7 +282,17 @@ const Chats = (() => {
       adminName: chat.adminName,
       createdAt: chat.createdAt,
       updatedAt: chat.updatedAt,
-      messages: [],
+      messages: includeMessages
+        ? chat.messages.filter(message => !message.pending && !message.failed).map(message => {
+          const copy = Object.assign({}, message);
+          delete copy.pending;
+          delete copy.failed;
+          delete copy.error;
+          delete copy.seq;
+          delete copy.clientId;
+          return copy;
+        })
+        : [],
     }, null, 2);
   }
 
@@ -334,6 +347,59 @@ const Chats = (() => {
     pump();
   }
 
+  async function legacyRefresh(chat) {
+    const meta = VFS.meta(chat.path);
+    const fileId = chat.fileId || (meta && meta.id);
+    if (!fileId) return chat;
+    const data = await Cloud.call('files.get', { ids: [fileId] });
+    const hit = (data.files || [])[0];
+    if (!hit || typeof hit.content !== 'string') return null;
+    let raw;
+    try { raw = JSON.parse(hit.content); } catch (_) { return null; }
+    const remote = normaliseChat(raw, chat.path);
+    if (!remote) return null;
+    VFS.inject(chat.path, hit.content);
+    mergeMeta(chat, raw);
+    mergeIncoming(chat, remote.messages);
+    chat.hasMore = false;
+    return chat;
+  }
+
+  async function legacySend(chat, entry) {
+    let latest = chat;
+    try {
+      const remote = await legacyRefresh(chat);
+      if (remote) latest = remote;
+    } catch (_) { /* keep the local copy and try the write */ }
+    const match = latest.messages.find(message => message.id === entry.id
+      || (entry.clientId && message.clientId === entry.clientId));
+    if (match) {
+      match.pending = false;
+      match.failed = false;
+      match.error = '';
+    } else {
+      latest.messages.push(entry);
+    }
+    latest.messages = sortMessages(latest.messages).slice(-MAX_MESSAGES);
+    latest.updatedAt = now();
+    latest.lastMessage = entry;
+    remember(latest);
+    try {
+      await VFS.write(latest.path, serialise(latest, true));
+      entry.pending = false;
+      entry.failed = false;
+      entry.error = '';
+      if (!entry.seq) entry.seq = latest.messages.length;
+      latest.lastMessage = entry;
+      emit(latest);
+    } catch (err) {
+      entry.pending = false;
+      entry.failed = true;
+      entry.error = err && err.message ? err.message : 'Could not send.';
+      emit(latest);
+    }
+  }
+
   async function pump() {
     if (pumping) return;
     pumping = true;
@@ -342,6 +408,10 @@ const Chats = (() => {
       const chat = cache.get(job.chatId);
       if (!chat) continue;
       const entry = job.entry;
+      if (legacy) {
+        await legacySend(chat, entry);
+        continue;
+      }
       const action = entry.kind === 'system' ? 'chats.system' : entry.kind === 'ai' ? 'chats.ai' : 'chats.send';
       try {
         const data = await Cloud.call(action, {
@@ -360,6 +430,11 @@ const Chats = (() => {
           emit(chat);
         }
       } catch (err) {
+        if (isUnknownAction(err)) {
+          legacy = true;
+          await legacySend(chat, entry);
+          continue;
+        }
         entry.pending = false;
         entry.failed = true;
         entry.error = err && err.message ? err.message : 'Could not send.';
@@ -427,19 +502,26 @@ const Chats = (() => {
 
   async function refresh(chat, options) {
     if (!chat || !chat.id) return null;
+    if (legacy) return legacyRefresh(chat);
     const initial = Boolean(options && options.initial);
     const after = initial ? 0 : (chat.seq || 0);
-    const data = await Cloud.call('chats.messages', {
-      fileId: chat.fileId || chat.id,
-      after,
-      limit: (options && options.limit) || 100,
-    });
-    if (!data || !data.chat) return null;
-    mergeMeta(chat, data.chat);
-    mergeIncoming(chat, (data.messages || []).map(normaliseMessage));
-    chat.hasMore = Boolean(data.hasMore);
-    if (Number(data.seq) > chat.seq) chat.seq = Number(data.seq);
-    return chat;
+    try {
+      const data = await Cloud.call('chats.messages', {
+        fileId: chat.fileId || chat.id,
+        after,
+        limit: (options && options.limit) || 100,
+      });
+      if (!data || !data.chat) return null;
+      mergeMeta(chat, data.chat);
+      mergeIncoming(chat, (data.messages || []).map(normaliseMessage));
+      chat.hasMore = Boolean(data.hasMore);
+      if (Number(data.seq) > chat.seq) chat.seq = Number(data.seq);
+      return chat;
+    } catch (err) {
+      if (!isUnknownAction(err)) throw err;
+      legacy = true;
+      return legacyRefresh(chat);
+    }
   }
 
   async function shareFile(chat, path, mode) {
