@@ -1,6 +1,6 @@
 # Yoph Suite
 
-A workspace in the browser: documents, a planner, a calendar, a timeline, a drawing board, a file manager and an assistant that can read and edit your files.
+A workspace in the browser: documents, a plain text editor, a planner, a calendar, a timeline, a drawing board, a file manager and an assistant that can read and edit your files.
 
 Live: https://yoph-kill.github.io/yoph-tools/
 
@@ -11,6 +11,7 @@ The front end is static and has no build step. Accounts, files and sharing live 
 ```
 index.html          home: tools and recent files
 word.html           document list          word-editor.html   the editor
+text.html           plain text editor (Home only)
 paint.html          drawing list           paint-canvas.html  the canvas
 planner.html        board of lists
 calendar.html       month grid
@@ -25,7 +26,8 @@ assets/             site.css, ui.js (shell, theme, preferences), vfs.js (tree),
                     cloud.js (session, transport, VFS adapter, shares),
                     ai.js (assistant loop, tools, chat store),
                     paint-render.js, plan-store.js, cal-store.js,
-                    app-*.js (one per page), help-data.js, help.js, icons.js
+                    app-*.js (one per page, including app-text.js), help-data.js,
+                    help.js, icons.js
 supabase/           the `api` edge function and its migration
 server/             optional Apps Script archive endpoint
 proxy/              legacy Gemini proxy, unused by the current client
@@ -35,9 +37,9 @@ seed.json           folders a new account starts with
 
 ## Accounts, sync and sharing
 
-Every tool requires an account. `assets/cloud.js` signs in, stores the session token in `localStorage`, and swaps the VFS cookie store for the cloud adapter. Files and preferences then follow the account to every device; `yoph.cache` keeps a local copy so pages paint before the network answers.
+Every app requires an account; Help and shared links open without one. `assets/cloud.js` signs in, stores the session token in `localStorage`, and swaps the VFS cookie store for the cloud adapter. Files and preferences then follow the account to every device; `yoph.cache` keeps a local copy so pages paint before the network answers.
 
-Sharing is per file. A link has a mode (`view` or `edit`), and people can be added by username. A grant on a folder covers everything inside it. Recipients can edit when the mode is `edit`, but only the owner can rename, move or delete. `assets/share.js` is the sheet used by Files, Calendar and Timeline; `share.html` is the link landing page.
+Sharing is per file. A link has a mode (`view` or `edit`), and people can be added by username. A grant on a folder covers everything inside it. Recipients can edit, rename and move with `edit`; removing an item from their list leaves the owner's copy. `assets/share.js` is the sheet used by Files, Calendar and Timeline; `share.html` is the link landing page.
 
 The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 1 MB account limit and a 1 MB file limit. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
 
@@ -76,12 +78,12 @@ Each page sets the four `data-*` attributes in an inline script in `<head>`, bef
 
 `assets/vfs.js` keeps the tree in memory and hands writes to `Cloud.adapter()` when signed in. Signed out it falls back to the cookie store, which is only used for the seed. `seed.json` starts a new account with empty `/documents`, `/drawings` and `/data` folders and no files.
 
-- `/documents` — `.yophdoc` (HTML) and `.md`
+- `/documents` — `.yophdoc` (HTML), `.md` and `.txt`
 - `/drawings` — `.yophpaint` (vector strokes and layers)
 - `/chats` — assistant conversations
 - `/data` — planner and calendar data, hidden in Files
 
-A drawing exports as PNG from Files. An upload is stored as text and is refused above 400 KB.
+Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Text is deliberately Home-only: it has no rail icon, and it is never the automatic choice for a file that has a dedicated app. A drawing exports as PNG from Files. An upload is stored as text and is refused above 400 KB.
 
 ## Help
 

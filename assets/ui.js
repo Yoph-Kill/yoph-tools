@@ -448,8 +448,8 @@ const UI = (() => {
   const LEGACY_SEED_DIRS = ['/assets', '/tools', '/debug'];
   const LEGACY_SEED_FILES = [
     '/README.md', '/STYLE.md', '/ai.html', '/calendar.html', '/files.html', '/help.html',
-    '/index.html', '/paint-canvas.html', '/paint.html', '/planner.html', '/timeline.html',
-    '/word-editor.html', '/word.html',
+    '/index.html', '/paint-canvas.html', '/paint.html', '/planner.html', '/text.html',
+    '/timeline.html', '/word-editor.html', '/word.html',
   ];
   async function dropLegacySeed() {
     const flag = 'yoph.seed.pruned';

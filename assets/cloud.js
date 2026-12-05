@@ -240,19 +240,27 @@ const Cloud = (() => {
 
   function appFor(path) {
     const ext = path.toLowerCase().split('.').pop();
-    return { yophdoc: 'word', yophpaint: 'paint', yophchat: 'ai', ics: 'calendar' }[ext] || 'md';
+    return { yophdoc: 'word', md: 'word', yophpaint: 'paint', yophchat: 'ai', ics: 'calendar', txt: 'text' }[ext] || '';
   }
 
   function makeAdapter() {
     const meta = new Map();      // path -> { id, rev, access, owner, type }
     const snapshot = new Map();  // path -> content at the last successful sync
+    const renameHints = new Map(); // local path -> new path, before the next push
     let live = null;             // the VFS state object
     let queue = Promise.resolve();
+    /* A pull that started before a write landed must not paint the old tree
+       over the new one. Every push bumps this, and refreshInto retries. */
+    let writeEpoch = 0;
 
     function applyFiles(state, files, contents) {
       const before = new Map();
       Object.keys(state.files).forEach(path => before.set(path, state.files[path].c));
       const dirsBefore = (state.dirs || []).slice();
+      const localFiles = new Set(Object.keys(state.files));
+      const localDirs = new Set(state.dirs || []);
+      const oldMeta = new Map(meta);
+      const oldSnapshot = new Map(snapshot);
       /* Anything written since the last load is still on its way up, so it wins
          over what the server says. Everything else takes the server's word. */
       const serverPaths = new Set();
@@ -312,6 +320,11 @@ const Cloud = (() => {
       ordered.forEach(file => {
         const original = pathOf(file);
         let path = throughAliases(original);
+        /* A rename or delete made here must survive a pull that started before
+           the push landed. Putting the old path back would make the next push
+           create a second file instead of moving the first. */
+        const locallyGone = oldSnapshot.has(path) && !(file.type === 'folder' ? localDirs.has(path) : localFiles.has(path));
+        if (locallyGone) return;
         if (placed.has(path)) path = beside(path, file);
         placed.set(path, file);
         if (file.type === 'folder' && path !== original) aliases.set(original, path);
@@ -338,6 +351,20 @@ const Cloud = (() => {
         state.files[path] = { c: content, t: Date.parse(file.updatedAt) || Date.now() };
         snapshot.set(path, content);
       });
+      /* Keep the old base for a path the server did not place. If the path is
+         still here, the server deleted it; if it is gone, the person deleted or
+         renamed it and the push still has to send that. */
+      oldSnapshot.forEach((content, path) => {
+        if (placed.has(path)) return;
+        const stillHere = localFiles.has(path) || localDirs.has(path);
+        if (stillHere) return; /* the server deleted it, so the local tree follows */
+        snapshot.set(path, content);
+        if (oldMeta.has(path)) meta.set(path, oldMeta.get(path));
+      });
+      /* New folders have no server row yet; keep them so their files can go up. */
+      localDirs.forEach(path => {
+        if (path !== '/' && !state.dirs.includes(path) && !oldSnapshot.has(path)) state.dirs.push(path);
+      });
       pending.forEach((value, path) => { state.files[path] = value; });
       /* A pull only repaints when the picture actually moved, so an idle poll
          costs nothing on screen. */
@@ -362,7 +389,8 @@ const Cloud = (() => {
     }
 
     /* Reads never touch the sync dial: the spinner belongs to writes. */
-    async function refreshInto(state) {
+    async function refreshInto(state, attempt = 0) {
+      const epoch = writeEpoch;
       try {
         /* One call brings the tree and the small files' text. A backend that
            predates that answers without content, and the rest is fetched. */
@@ -382,6 +410,13 @@ const Cloud = (() => {
            looks like one someone cleared, and the store saves it back. */
         const missing = files.filter(f => f.type !== 'folder' && !contents.has(f.id)).map(f => f.id);
         if (missing.length) throw new Error('No content came back for ' + missing.length + ' file(s)');
+        /* A write landed while this pull was in flight: its answer is newer
+           than the one on the way, so read again instead of repainting stale
+           text over the edit. */
+        if (epoch !== writeEpoch) {
+          if (attempt < 2) return refreshInto(state, attempt + 1);
+          return false;
+        }
         const changed = applyFiles(state, files, contents);
         lastSync = list.serverTime || '';
         synced = true;
@@ -441,19 +476,44 @@ const Cloud = (() => {
       return made.file.id;
     }
 
+    function conflictPathFor(path) {
+      const at = path.lastIndexOf('/');
+      const dir = at > 0 ? path.slice(0, at) : '';
+      const name = path.slice(at + 1);
+      const dot = name.lastIndexOf('.');
+      const stem = dot > 0 ? name.slice(0, dot) : name;
+      const ext = dot > 0 ? name.slice(dot) : '';
+      const taken = candidate => live && (live.files[candidate] || (live.dirs || []).includes(candidate)) || meta.has(candidate);
+      let candidate = `${dir}/${stem} (conflict)${ext}`;
+      let n = 2;
+      while (taken(candidate)) candidate = `${dir}/${stem} (conflict ${n++})${ext}`;
+      return candidate;
+    }
+
     async function push(state) {
       const now = new Map();
       Object.keys(state.files).forEach(path => now.set(path, state.files[path].c));
 
-      const removed = [...snapshot.keys()].filter(path => !now.has(path) && meta.has(path) && meta.get(path).type !== 'folder');
-      const added = [...now.keys()].filter(path => !snapshot.has(path));
+      /* A rename hint from VFS is stronger than matching old and new text: it
+         keeps the same file row even when an autosave changed the body. */
+      const hinted = [];
+      renameHints.forEach((to, from) => {
+        if (snapshot.has(from) && now.has(to) && !now.has(from)) hinted.push({ from, to });
+        else renameHints.delete(from);
+      });
+      const hintedFrom = new Set(hinted.map(move => move.from));
+      const hintedTo = new Set(hinted.map(move => move.to));
+
+      const removed = [...snapshot.keys()].filter(path => !now.has(path) && meta.has(path)
+        && meta.get(path).type !== 'folder' && !hintedFrom.has(path));
+      const added = [...now.keys()].filter(path => !snapshot.has(path) && !hintedTo.has(path));
       const changed = [...now.keys()].filter(path => snapshot.has(path) && snapshot.get(path) !== now.get(path));
       const folders = (state.dirs || []).filter(path => path !== '/' && !meta.has(path));
 
-      /* A removed path whose content reappears elsewhere is a rename: keeping the
-         file id is what lets links and grants survive it. */
-      const renames = [];
-      const taken = new Set();
+      /* A removed path whose content reappears elsewhere is also a rename: keeping
+         the file id is what lets links and grants survive it. */
+      const renames = hinted.slice();
+      const taken = new Set(hintedTo);
       removed.forEach(from => {
         const content = snapshot.get(from);
         const to = added.find(path => !taken.has(path) && now.get(path) === content);
@@ -489,9 +549,11 @@ const Cloud = (() => {
             meta.set(move.to, Object.assign({}, record, { rev: rev }));
             snapshot.delete(move.from);
             snapshot.set(move.to, now.get(move.to));
+            renameHints.delete(move.from);
             continue;
           } catch (err) { /* fall back to create plus delete */ }
         }
+        renameHints.delete(move.from);
         fresh.push(move.to);
       }
 
@@ -513,22 +575,55 @@ const Cloud = (() => {
       if (payload.length) {
         const result = await call('files.put', { files: payload });
         /* The server answers in the order it was asked, so index i is paths[i]. */
-        (result.files || []).forEach((item, i) => {
+        for (let i = 0; i < (result.files || []).length; i++) {
+          const item = result.files[i];
           const path = paths[i];
-          if (!path) return;
+          if (!path) continue;
           if (item.conflict) {
-            /* Someone else wrote first: keep this device's text on top. */
-            call('files.put', { files: [{ id: item.id, baseRev: item.conflict.rev, content: now.get(path) }] })
-              .then(() => snapshot.set(path, now.get(path) || ''))
-              .catch(() => {});
-            if (typeof UI !== 'undefined' && UI.toast) UI.toast('Someone else edited that file; your version was saved on top.');
-            return;
+            /* Both sides changed. Keep the server's text at the original path
+               and put this device's text beside it, instead of silently
+               overwriting work that has not been seen here yet. */
+            const localText = now.get(path) || '';
+            try {
+              const got = await call('files.get', { ids: [item.id] });
+              const remote = (got.files || []).find(file => String(file.id) === String(item.id));
+              const remoteText = remote ? String(remote.content || '') : '';
+              if (remoteText === localText) {
+                const record = meta.get(path) || { id: item.id, access: 'owner', type: 'file' };
+                meta.set(path, Object.assign(record, { id: item.id, rev: item.conflict.rev }));
+                snapshot.set(path, localText);
+                continue;
+              }
+              const conflictPath = conflictPathFor(path);
+              const made = await call('files.put', { files: [{
+                name: conflictPath.split('/').pop(),
+                parentId: await folderIdFor(parentPath(conflictPath)),
+                app: appFor(conflictPath),
+                content: localText,
+              }] });
+              const created = (made.files || [])[0];
+              if (live && live.files[path]) live.files[path] = { c: remoteText, t: Date.now() };
+              snapshot.set(path, remoteText);
+              const record = meta.get(path) || { id: item.id, access: 'owner', type: 'file' };
+              meta.set(path, Object.assign(record, { id: item.id, rev: item.conflict.rev }));
+              if (created && !created.error && !created.conflict) {
+                meta.set(conflictPath, { id: created.id, rev: created.rev, access: 'owner', owner: user, type: 'file' });
+                snapshot.set(conflictPath, localText);
+                now.set(conflictPath, localText);
+                if (live) live.files[conflictPath] = { c: localText, t: Date.now() };
+                document.dispatchEvent(new CustomEvent('cloud-conflict', { detail: { path, conflictPath } }));
+                if (typeof UI !== 'undefined' && UI.toast) {
+                  UI.toast('Someone else edited that file. Your version is in ' + conflictPath.split('/').pop() + '.');
+                }
+              }
+            } catch (err) { /* the next push retries */ }
+            continue;
           }
-          if (item.error) return;
+          if (item.error) continue;
           const record = meta.get(path) || { id: item.id, access: 'owner', type: 'file' };
           meta.set(path, Object.assign(record, { id: item.id, rev: item.rev }));
           snapshot.set(path, now.get(path) || '');
-        });
+        }
       }
 
       for (const path of removed) {
@@ -607,6 +702,9 @@ const Cloud = (() => {
       if (options && options.path) {
         if (options.quiet) quiet.add(options.path); else quiet.delete(options.path);
       }
+      if (options && options.from && options.path && options.from !== options.path) {
+        renameHints.set(options.from, options.path);
+      }
       /* Before the account has answered, a path this page has never seen may
          already hold something on the server: creating it would overwrite
          that. Send only files the page already knows, and let the rest wait. */
@@ -626,9 +724,10 @@ const Cloud = (() => {
       pendingPushes += 1;
       if (mine && typeof UI !== 'undefined' && UI.dirty) UI.dirty.mark('cloud');
       busy(1);
-      queue = queue.then(() => push(state))
-        .then(() => { pushFailed = false; clearTimeout(retryTimer); retryTimer = 0; })
+      queue = queue.then(() => { writeEpoch += 1; return push(state); })
+        .then(() => { writeEpoch += 1; pushFailed = false; clearTimeout(retryTimer); retryTimer = 0; })
         .catch(err => {
+          writeEpoch += 1;
           pushFailed = true;
           if (mine && typeof UI !== 'undefined' && UI.toast) UI.toast(err.message || 'Cloud sync failed.');
           /* A failed push would otherwise wait for the next edit, which may be

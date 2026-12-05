@@ -2,6 +2,7 @@
 (() => {
   const TOOLS = [
     ['word.html', 'Word', 'word', 'Documents and Markdown.'],
+    ['text.html', 'Text', 'text', 'Plain text, no formatting.'],
     ['planner.html', 'Planner', 'planner', 'Tasks in lists.'],
     ['calendar.html', 'Calendar', 'calendar', 'Events by month.'],
     ['timeline.html', 'Timeline', 'timeline', 'Dates in order.'],
@@ -18,17 +19,19 @@
   const KINDS = {
     '.yophdoc': ['word', 'Document'],
     '.md': ['word', 'Markdown'],
+    '.txt': ['text', 'Text'],
     '.yophpaint': ['paint', 'Drawing'],
   };
 
   function kindOf(path) {
     const dot = path.lastIndexOf('.');
-    return KINDS[path.slice(dot)] || null;
+    return KINDS[path.slice(dot).toLowerCase()] || null;
   }
 
   function linkFor(path) {
-    const ext = path.slice(path.lastIndexOf('.'));
+    const ext = path.slice(path.lastIndexOf('.')).toLowerCase();
     if (ext === '.yophpaint') return 'paint-canvas.html?doc=' + encodeURIComponent(path);
+    if (ext === '.txt') return 'text.html?file=' + encodeURIComponent(path);
     return 'word-editor.html?doc=' + encodeURIComponent(path);
   }
 

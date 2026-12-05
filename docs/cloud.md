@@ -1,6 +1,6 @@
 # Yoph Cloud
 
-`supabase/functions/api` is the backend: accounts, files, sharing, settings, the assistant and an optional cold archive. The browser holds only a session token; every call is one JSON action over HTTPS.
+`supabase/functions/api` is the backend: accounts, files, sharing, settings, the assistant and an optional cold archive. The browser holds a session token and a local cache; every call is one JSON action over HTTPS.
 
 The site is static. `assets/cloud.js` has the project URL and calls the function at `/functions/v1/api`. Nothing else on the page talks to the database.
 
@@ -84,7 +84,7 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 
 - A link share has one `token` per file. `shares.create` reuses it and changes the mode, so a link can move between view and edit.
 - `shares.accept` adds a personal grant, so the file appears in the recipient's tree without them owning it.
-- Recipients cannot rename, move or delete: those calls require `access === 'owner'`. They can edit when the grant is `edit`, and drop the file with `shares.leave`.
+- Recipients can edit, rename and move with an `edit` grant; those calls require write access. Removing a shared item from their list calls `shares.leave` and leaves the owner's copy.
 - A grant on a folder applies to everything below it, because `accessFor()` walks the parent chain. New files inherit access.
 - What you create inside someone else's shared folder is still yours. Deleting the folder, leaving a share or revoking one calls `rehome()` first, so other people's files move to their own tree instead of vanishing.
 - `shares.list` is the owner's panel: the link and every person with a mode. `shares.revoke` removes either.
@@ -93,10 +93,10 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 
 ## Co-editing
 
-- Writes carry `baseRev`. If the server has moved on, the reply is `{conflict: {rev}}` and the client writes again on top of the new revision.
-- A save replaces the whole file, so the last writer wins. The client toasts when this happens.
-- A file's content is one row and one `update`, so a write replaces the whole file atomically.
+- Writes carry `baseRev`. If the server has moved on, the reply is `{conflict: {rev}}`. The client keeps the server's text at the original path and saves its own text beside it as `name (conflict).ext`; an open Word or Text editor switches to that copy. Neither side is overwritten.
+- A save replaces the whole file, so a write is atomic per file.
 - The browser pulls the tree on a timer (12 s) and after a write; `Cloud.whenSynced()` is how a page waits for the first answer before deciding a shared file is read only.
+- A pull that overlaps a write is discarded and retried. Local renames and deletes are carried across a pull, so the old path is not resurrected as a duplicate.
 
 ## The assistant, server side
 

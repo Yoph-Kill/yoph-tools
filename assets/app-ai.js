@@ -32,11 +32,23 @@
     return (names[step.name] || step.name) + ' ' + target;
   }
 
+  function senderOf(person) {
+    if (!person) return null;
+    return {
+      id: person.id,
+      username: person.username,
+      displayName: person.displayName,
+      avatar: person.avatar,
+    };
+  }
+
   function bubbleHTML(message) {
     if (message.role === 'user') {
-      /* In a chat someone shared with you, the face beside each message says
-         whose words they are. */
-      const face = sharedBy ? `<span class="bubble-face">${Cloud.avatar(sharedBy, 22)}</span>` : '';
+      /* The face belongs to the person who wrote this message, not the chat's
+         owner. Old messages have no sender, so fall back to the owner in a
+         shared chat and to the signed-in person otherwise. */
+      const who = message.sender || sharedBy || (typeof Cloud !== 'undefined' ? Cloud.user : null);
+      const face = who ? `<span class="bubble-face">${Cloud.avatar(who, 22)}</span>` : '';
       return `<div class="bubble-row user">${face}<div class="bubble user">${UI.esc(message.text)}</div></div>`;
     }
     if (message.role === 'tool') {
@@ -231,7 +243,7 @@
       chat.id = created.id;
       history.replaceState(null, '', '?chat=' + encodeURIComponent(chat.id));
     }
-    chat.messages.push({ role: 'user', text: message });
+    chat.messages.push({ role: 'user', text: message, sender: senderOf(Cloud.user) });
     chat.contents.push({ role: 'user', parts: [{ text: message }] });
     busy = true;
     renderThread();

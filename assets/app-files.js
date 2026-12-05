@@ -7,8 +7,34 @@
   const searchInput = document.getElementById('search');
 
   const HIDDEN = ['/data'];
-  const TEXT = /\.(txt|md|json|js|css|html|py|yophdoc|csv|log|yophchat)$/i;
+  const TEXT = /\.(txt|md|json|js|css|html|py|yophdoc|csv|log|yophchat|ics|yophcal|yophtime)$/i;
   const SYSTEM_DIRS = ['/', '/documents', '/drawings', '/chats'];
+
+  const OPENERS = [
+    {
+      id: 'word', label: 'Word', icon: 'word', test: /\.(yophdoc|md)$/i,
+      url: path => 'word-editor.html?doc=' + encodeURIComponent(path),
+    },
+    {
+      id: 'paint', label: 'Paint', icon: 'paint', test: /\.yophpaint$/i,
+      url: path => 'paint-canvas.html?doc=' + encodeURIComponent(path),
+    },
+    {
+      id: 'ai', label: 'Yoph AI', icon: 'ai', test: /\.yophchat$/i,
+      url: path => {
+        const chat = VFS.readJSON(path, null);
+        return 'ai.html' + (chat && chat.id ? '?chat=' + encodeURIComponent(chat.id) : '');
+      },
+    },
+    {
+      id: 'calendar', label: 'Calendar', icon: 'calendar', test: /\.(ics|yophcal|yophtime)$/i,
+      url: () => 'calendar.html',
+    },
+    {
+      id: 'text', label: 'Text', icon: 'text', test: TEXT,
+      url: path => 'text.html?file=' + encodeURIComponent(path),
+    },
+  ];
 
   let dir = '/';
   let selected = null;
@@ -124,7 +150,24 @@
     if (/\.yophpaint$/i.test(name)) return 'paint';
     if (/\.(yophdoc|md)$/i.test(name)) return 'word';
     if (/\.yophchat$/i.test(name)) return 'ai';
+    if (/\.txt$/i.test(name)) return 'text';
     return 'file';
+  }
+
+  function appsFor(path) {
+    return OPENERS.filter(app => app.test.test(path));
+  }
+
+  async function chooseApp(path) {
+    const apps = appsFor(path);
+    if (!apps.length) return UI.toast('No app opens this file.');
+    const pick = await UI.choose({
+      title: 'Open ' + UI.esc(base(path)) + ' in…',
+      options: apps.map(app => ({ label: app.label, icon: app.icon, value: app.id })),
+    });
+    if (!pick) return;
+    const app = apps.find(item => item.id === pick);
+    if (app) location.href = app.url(path);
   }
 
   function download(path) {
@@ -156,11 +199,12 @@
   function openInTool(path) {
     if (/\.yophpaint$/i.test(path)) return void (location.href = 'paint-canvas.html?doc=' + encodeURIComponent(path));
     if (/\.(yophdoc|md)$/i.test(path)) return void (location.href = 'word-editor.html?doc=' + encodeURIComponent(path));
+    if (/\.txt$/i.test(path)) return void (location.href = 'text.html?file=' + encodeURIComponent(path));
     if (/\.yophchat$/i.test(path)) {
       const chat = VFS.readJSON(path, null);
       return void (location.href = 'ai.html' + (chat && chat.id ? '?chat=' + encodeURIComponent(chat.id) : ''));
     }
-    if (/\.(html|txt|json|csv|log|js|css|py)$/i.test(path)) {
+    if (/\.(html|json|csv|log|js|css|py)$/i.test(path)) {
       selected = path;
       renderTable();
       renderPreview();
@@ -221,7 +265,7 @@
         ${record && record.owner && record.access !== 'owner'
           ? `<span class="pv-owner">${Cloud.avatar(record.owner, 20)}<span>${UI.esc(Cloud.nameOf(record.owner))}</span></span>` : ''}
         <span class="grow"></span>
-        <button class="btn icon" data-act="open" title="Open">${UI.icon('open')}</button>
+        <button class="btn icon" data-act="open" title="Open with…">${UI.icon('open')}</button>
         <button class="btn icon" data-act="share" title="Share">${UI.icon('share')}</button>
         ${owned ? `<button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>` : ''}
         ${paint ? `<button class="btn icon" data-act="png" title="Export PNG">${UI.icon('image')}</button>` : ''}
@@ -240,7 +284,7 @@
     preview.querySelectorAll('[data-act]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const act = btn.dataset.act;
-        if (act === 'open') openInTool(path);
+        if (act === 'open') chooseApp(path);
         if (act === 'download') download(path);
         if (act === 'png') exportPng(path);
         if (act === 'rename') rename(path);

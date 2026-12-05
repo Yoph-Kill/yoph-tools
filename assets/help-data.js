@@ -11,22 +11,22 @@ const HELP = {
           icon: 'home',
           summary: 'What the suite is, how accounts work, and the first five minutes.',
           body: `
-<p>Yoph Suite is a workspace in the browser: documents, a planner, a calendar, a timeline, a drawing board and an assistant. Everything you make is kept in your account, so it follows you to every device you sign in on.</p>
+<p>Yoph Suite is a workspace in the browser: documents, a plain text editor, a planner, a calendar, a timeline, a drawing board and an assistant. Everything you make is kept in your account, so it follows you to every device you sign in on.</p>
 
 <h2>Sign in first</h2>
-<p>Every tool needs an account. <a href="signup.html">Create one</a> with a username and password, or <a href="signin.html">sign in</a>. If you open a tool while signed out, you go to the sign-in page and come back afterwards.</p>
+<p>Every app needs an account; Help and shared links open without one. <a href="signup.html">Create an account</a> with a username and password, or <a href="signin.html">sign in</a>. If you open an app while signed out, you go to the sign-in page and come back afterwards.</p>
 
 <h2>The rail</h2>
-<p>The rail is the list of tools on the left. From top to bottom: Home, Word, Planner, Calendar, Timeline, Paint, Yoph AI, then Files, Help and Settings at the foot. On a phone it becomes a strip of icons; Timeline, Files, Help and Settings are cards on Home.</p>
-<p>Home shows the tools and the files you touched most recently.</p>
+<p>The rail is the list of tools on the left. From top to bottom: Home, Word, Planner, Calendar, Timeline, Paint, Yoph AI, then Files, Help and Settings at the foot. On a phone the rail keeps Home, Word, Planner, Calendar, Paint and Yoph AI; the other tools are cards on Home.</p>
+<p><strong>Text</strong> is a Home-only app, so it has no rail icon. Open it from the Text card, or choose Text in the <strong>Open with</strong> sheet. Home also shows the files you touched most recently.</p>
 
 <h2>Your work saves itself</h2>
-<p>Documents save shortly after you stop typing, and again when you leave the editor. Tasks and events save when you change them. Paint has a Save button and asks before you leave with unsaved work.</p>
+<p>With autosave on, documents save shortly after you stop typing; either way, leaving the editor saves them. Tasks and events save when you change them. Paint has a Save button and asks before you leave with unsaved work.</p>
 
 <h2>Worth knowing</h2>
 <ul>
   <li><strong>Your files sync.</strong> Sign in on another device and the same files are there.</li>
-  <li><strong>One tree.</strong> Word, Paint, Files and Yoph AI all use the same files. A document in Word is a file in Files.</li>
+  <li><strong>One tree.</strong> Word, Text, Paint, Files and Yoph AI all use the same files. A document in Word is a file in Files.</li>
   <li><strong>You can share.</strong> Send a file or calendar by link or to a username. See <a href="help.html#/sharing">Sharing</a>.</li>
   <li><strong>The assistant can change files.</strong> Set what it may do in <a href="help.html#/settings">Settings</a>.</li>
   <li><strong>Shortcuts.</strong> Press <kbd>?</kbd> for the list, or <kbd>g</kbd> then a letter to jump.</li>
@@ -35,6 +35,7 @@ const HELP = {
 <h2>A first five minutes</h2>
 <ol>
   <li>Write a paragraph in <strong>Word</strong>.</li>
+  <li>Keep a snippet in <strong>Text</strong>.</li>
   <li>Add three tasks in <strong>Planner</strong>.</li>
   <li>Put one on a date in <strong>Calendar</strong>.</li>
   <li>Draw something in <strong>Paint</strong>.</li>
@@ -94,7 +95,7 @@ const HELP = {
 </table>
 <p>The letter after <kbd>g</kbd> has to come within about a second.</p>
 
-<h2>Documents</h2>
+<h2>Word</h2>
 <table>
   <tr><th>Keys</th><th>What it does</th></tr>
   <tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td>Save now</td></tr>
@@ -104,6 +105,7 @@ const HELP = {
   <tr><td><kbd>Ctrl</kbd> + <kbd>P</kbd></td><td>Print, or save as PDF</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>Finish renaming the document</td></tr>
 </table>
+<p>In Text, <kbd>Ctrl</kbd> + <kbd>S</kbd> saves now and <kbd>Tab</kbd> inserts a tab instead of moving focus.</p>
 
 <h2>Paint</h2>
 <table>
@@ -138,7 +140,7 @@ const HELP = {
           icon: 'settings',
           summary: 'What each setting does.',
           body: `
-<p>Settings is a page at the foot of the rail. Most changes appear at once but are held until you press <strong>Save changes</strong>; the button says how many are waiting. The search box filters the page.</p>
+<p>Settings is a page at the foot of the rail. Changes preview at once and are saved when you press <strong>Save changes</strong>; the button says how many are waiting. The search box filters the page.</p>
 
 <h2>Account</h2>
 <p>Display name, icon, username, password and sign out. See <a href="help.html#/accounts">Your account</a>.</p>
@@ -206,13 +208,14 @@ const HELP = {
 <p>Word opens your document list. Pick a document to edit it, or <strong>New</strong> to start one.</p>
 
 <h2>The list</h2>
-<p>Each row shows the title, the first line, and when it changed. Search filters by title and text. The pencil renames, the arrow downloads, the bin deletes. A document shared with you as view only has no rename or delete buttons.</p>
+<p>Each row shows the title, the first line, and when it changed. Search filters by title and preview. The pencil renames, the arrow downloads, the bin deletes. A document shared with you as view only has no rename or delete buttons.</p>
 
 <h2>File types</h2>
 <table>
   <tr><th>Ending</th><th>What it is</th></tr>
   <tr><td><code>.yophdoc</code></td><td>A formatted document, stored as HTML.</td></tr>
   <tr><td><code>.md</code></td><td>Markdown. Opens in the same editor and is saved back as Markdown.</td></tr>
+  <tr><td><code>.txt</code></td><td>Plain text. Opens in <a href="help.html#/text">Text</a>, not Word.</td></tr>
 </table>
 
 <h2>Where documents live</h2>
@@ -242,12 +245,36 @@ const HELP = {
 <p>Under the paper: word count, character count, the file path, and whether it is saved. <em>Unsaved changes</em> means the editor is holding text that has not been written yet. With autosave on, that lasts about a second.</p>
 
 <h2>Saving and printing</h2>
-<p>There is no Save button. Autosave writes shortly after you stop typing, <kbd>Ctrl</kbd> + <kbd>S</kbd> saves now, and leaving the page saves too. <kbd>Ctrl</kbd> + <kbd>P</kbd> or the print button opens the browser dialog; choose <em>Save as PDF</em> there for a PDF.</p>
+<p>There is no Save button. With autosave on, the editor writes shortly after you stop typing; <kbd>Ctrl</kbd> + <kbd>S</kbd> saves now, and leaving the page saves too. <kbd>Ctrl</kbd> + <kbd>P</kbd> or the print button opens the browser dialog; choose <em>Save as PDF</em> there for a PDF.</p>
 
 <h2>Read-only shares</h2>
 <p>A document shared with you as view only locks the paper and disables the toolbar. The status bar says <em>Read only</em>.</p>
 
 <div class="help-callout">A document is a file. If you delete it in Files, it is gone from Word too.</div>
+`,
+        },
+        {
+          slug: 'text',
+          title: 'Text',
+          icon: 'text',
+          summary: 'A plain text editor for .txt and raw source files.',
+          body: `
+<p>Text is a plain text editor. It has no formatting toolbar: what you type is what is saved. It opens <code>.txt</code> files, and it can open the raw source of Markdown, HTML, JSON, chat and other text files when you choose it in Files.</p>
+
+<h2>Opening it</h2>
+<p>Text is on Home, not in the rail. Open the Text card for a new file, open a <code>.txt</code> file from Home or Files, or choose <strong>Text</strong> in the <strong>Open with</strong> sheet.</p>
+
+<h2>Saving</h2>
+<p>With autosave on, Text writes shortly after you stop typing. <kbd>Ctrl</kbd> + <kbd>S</kbd> or the Save button saves now, and leaving the page saves too. The status bar shows lines, characters, the file path and whether it is saved.</p>
+
+<h2>Good to know</h2>
+<ul>
+  <li>Text does not format Markdown. Use Word for headings, lists and links.</li>
+  <li>Opening a <code>.yophdoc</code> or <code>.yophchat</code> in Text shows its raw contents. Only do that when you mean to edit the source.</li>
+  <li>A view-only share is locked, just like in Word.</li>
+</ul>
+
+<div class="help-callout">New text files live in <code>/documents</code> and appear in Files like every other file.</div>
 `,
         },
         {
@@ -301,7 +328,7 @@ const HELP = {
 <p>A planner task with a due date appears on its day with a tick. Ticking it off here also completes it in the planner.</p>
 
 <h2>Importing</h2>
-<p><strong>Import .ics</strong> takes a calendar exported from Google Calendar, Apple Calendar or Outlook. It becomes a new calendar with its own colour; importing the same file twice skips what is already there.</p>
+<p><strong>Import .ics</strong> takes a calendar exported from Google Calendar, Apple Calendar or Outlook. It becomes a calendar named after the file, with its own colour. Importing the same file again tops up that calendar and skips events it already has.</p>
 
 <h2>Week start</h2>
 <p>Settings → Calendar moves the first column between Monday and Sunday.</p>
@@ -416,7 +443,7 @@ const HELP = {
 <h2>Folders</h2>
 <table>
   <tr><th>Folder</th><th>What is in it</th></tr>
-  <tr><td><code>/documents</code></td><td>Documents and Markdown files.</td></tr>
+  <tr><td><code>/documents</code></td><td>Documents, Markdown and text files.</td></tr>
   <tr><td><code>/drawings</code></td><td>Paint files.</td></tr>
   <tr><td><code>/chats</code></td><td>Assistant conversations.</td></tr>
   <tr><td><code>/data</code></td><td>Planner and calendar data. Hidden in Files.</td></tr>
@@ -424,7 +451,8 @@ const HELP = {
 <p>Files shared with you keep their path in the owner's tree, so they can appear outside these folders. If a name clashes, yours keeps the plain name and the shared one is shown as <code>name (Owner)</code>.</p>
 
 <h2>Working with a file</h2>
-<p>Click a row to preview it. The buttons above the preview open it in its tool, share it, rename it when you own it, download it, or delete it. Drawings also have an <strong>Export PNG</strong> button. Double-click a file to open it.</p>
+<p>Click a row to preview it. The buttons above the preview open it, share it, rename it when you own it, download it, or delete it. Drawings also have an <strong>Export PNG</strong> button.</p>
+<p><strong>Open</strong> shows every app that can open the file, so you can choose the one you want. A document offers Word and Text, for example; a drawing offers Paint. For a file with a default app, double-click skips the sheet and opens it.</p>
 
 <h2>Adding and moving</h2>
 <p><strong>New folder</strong> makes a folder. <strong>Upload</strong> adds files from your device as text; files over 400 KB are refused. Drag a row onto a folder to move it, or drag files in from your desktop. System folders keep their names.</p>
@@ -462,12 +490,13 @@ const HELP = {
 <table>
   <tr><th>Access</th><th>What they can do</th></tr>
   <tr><td>Can view</td><td>Read the file, calendar or chat. Editing is refused.</td></tr>
-  <tr><td>Can edit</td><td>Read and change it. They still cannot rename, move or delete it.</td></tr>
+  <tr><td>Can edit</td><td>Read and change it. They can also rename or move it; removing it from their list leaves the owner's copy in place.</td></tr>
 </table>
 <p>A share on a folder covers everything inside it, including files added later. Recipients can remove a shared item from their own list; the owner's copy stays.</p>
 
 <h2>Working together</h2>
-<p>Two people can edit the same file, but a save replaces the whole file. If someone saved first, your next save goes on top and a toast tells you. For a big change, copy the file first or work on different files.</p>
+<p>Two people can edit the same file. If both save before seeing each other's work, the server's copy stays at the original path and your text is saved beside it with <code>(conflict)</code> in the name. Word and Text switch to that copy and show a toast, so neither version is overwritten.</p>
+<p>Chats show the sender's icon beside each message, so a shared conversation makes clear who said what.</p>
 
 <h2>Removing access</h2>
 <p>The owner opens <strong>Share</strong> and presses <strong>Remove</strong> beside a person. To make a link read only, switch it to <strong>Can view</strong>.</p>
@@ -493,7 +522,7 @@ const HELP = {
 <p>It is plain JSON. Open it in any text editor to read it or pull a document out by hand.</p>
 
 <h2>Restoring</h2>
-<p>Settings → <strong>Restore</strong>, then pick the file. It asks before writing anything. The backup's files are written back into your account: a file with the same path is replaced, and files that are not in the backup stay. Export first if you want a clean swap.</p>
+<p>Settings → <strong>Restore</strong>, then pick the file. It asks before writing anything. The backup's files are written back into your account: a file with the same path is replaced, and files that are not in the backup stay.</p>
 
 <h2>When to export</h2>
 <p>Before a big cleanup, before restoring an older backup, or whenever a session mattered. The file is small and export takes a second.</p>
@@ -512,11 +541,11 @@ const HELP = {
 <h2>What is stored</h2>
 <ul>
   <li><strong>In your account:</strong> files, folders, chats, planner, calendars, preferences and shares.</li>
-  <li><strong>In this browser:</strong> a session token and a local copy of your tree.</li>
+  <li><strong>In this browser:</strong> a session token, preferences, a local copy of your tree, and the assistant API key if you add one.</li>
 </ul>
 
 <h2>What leaves the browser</h2>
-<p>Your files go to Yoph's server so they can sync and be shared. When you use Yoph AI, the message and any files it reads are sent to the model that answers: through Yoph's server for the built-in assistant, or directly to the provider you chose. Nothing else is sent.</p>
+<p>Your files, account settings and shares go to Yoph's server so they can sync and be shared. When you use Yoph AI, the message and any files it reads are sent to the model that answers: through Yoph's server for the built-in assistant, or directly to the provider you chose. Nothing else is sent.</p>
 
 <h2>Sharing</h2>
 <p>People with a view share can read. People with an edit share can read and change. A link works for anyone who has it. See <a href="help.html#/sharing">Sharing</a>.</p>
@@ -541,11 +570,14 @@ const HELP = {
   <li>Check you are signed in to the right account.</li>
   <li>Wait a moment. The first sync after opening a page can take a few seconds; the page repaints when it lands.</li>
   <li>Search in Files. Your documents are in <code>/documents</code> and drawings in <code>/drawings</code>; shared files can be elsewhere.</li>
-  <li>A shared file only appears after you open its link and add it.</li>
+  <li>A link share appears only after you open its link and add it. A share sent to your username appears on its own.</li>
 </ul>
 
 <h2>Changes do not reach another device</h2>
 <p>Refresh the page and watch the sync ring. If it stays still, sign out and back in. A file deleted by someone else, or a share removed by its owner, will not come back.</p>
+
+<h2>A file appears twice</h2>
+<p>A name ending in <code>(conflict)</code> is deliberate. It means two people saved the same file before seeing each other's work. The original keeps the server's copy and the conflict copy keeps yours. Open both, keep what you need, and delete the other.</p>
 
 <h2>Saving fails, or the account is full</h2>
 <p>An account holds about 1 MB. Open Settings → Files and data to see what you use, then delete drawings or large uploads. The uploader also refuses files over 400 KB.</p>
@@ -558,7 +590,7 @@ const HELP = {
   <li>Check <strong>File access</strong> in Settings. <strong>Off</strong> turns the assistant off.</li>
   <li>The built-in assistant has a daily limit. Try again tomorrow or use your own provider.</li>
   <li>If you added your own key, check the status chip and the model name.</li>
-  <li>It needs a connection; it is the only part of the suite that does.</li>
+  <li>It needs a connection; it is the only part that cannot work from the local copy.</li>
 </ul>
 
 <h2>A shared file is read only</h2>

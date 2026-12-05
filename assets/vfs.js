@@ -153,7 +153,9 @@ const VFS = (() => {
 
   /** The flush hint for a write: which path moved, and who moved it. */
   function why(options, path) {
-    return { path: path, quiet: Boolean(options && options.quiet) };
+    const hint = { path: path, quiet: Boolean(options && options.quiet) };
+    if (options && options.from) hint.from = options.from;
+    return hint;
   }
 
   function parentOf(path) {
@@ -288,7 +290,7 @@ const VFS = (() => {
       if (!file && !dir) return;
       if (file) { delete state.files[a]; state.files[b] = file; }
       state.dirs = state.dirs.map(d => d === a ? b : (d.startsWith(a + '/') ? b + d.slice(a.length) : d));
-      await flush(why(options, b));
+      await flush(Object.assign({ from: a }, why(options, b)));
     },
     async writeJSON(path, value, options) { return this.write(path, JSON.stringify(value, null, 2), options); },
     canWrite,

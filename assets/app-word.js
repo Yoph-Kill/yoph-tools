@@ -136,20 +136,48 @@
     else { statSaved.textContent = savedAt ? 'Saved ' + UI.fmtDate(savedAt) : 'Saved'; statSaved.classList.remove('saving'); }
   }
 
-  function markDirty() { dirty = true; refreshStats(); }
+  function markDirty() {
+    dirty = true;
+    editVersion += 1;
+    refreshStats();
+    scheduleAutosave();
+  }
 
   let saving = false;
+  let editVersion = 0;
+  let autosaveTimer = 0;
+  let saveChain = Promise.resolve();
+
+  function scheduleAutosave() {
+    if (readOnly || UI.prefs.get('autosave') !== 'on') return;
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => { if (dirty) queueSave(); }, 900);
+  }
 
   async function save() {
     if (!path || readOnly) return;
+    const version = editVersion;
+    const body = ext() === '.md' ? htmlToMd(paper) : paper.innerHTML;
     saving = true;
     refreshStats();
-    const body = ext() === '.md' ? htmlToMd(paper) : paper.innerHTML;
-    await VFS.write(path, body);
-    dirty = false;
-    saving = false;
-    savedAt = Date.now();
-    refreshStats();
+    try {
+      await VFS.write(path, body);
+      if (version === editVersion) {
+        dirty = false;
+        savedAt = Date.now();
+      }
+    } catch (err) {
+      UI.toast(err.message || 'Could not save this document.');
+    } finally {
+      saving = false;
+      refreshStats();
+      if (dirty) scheduleAutosave();
+    }
+  }
+
+  function queueSave() {
+    saveChain = saveChain.then(save, save);
+    return saveChain;
   }
 
   async function rename(nextTitle) {
@@ -158,11 +186,14 @@
     const target = `${DIR}/${clean}${ext()}`;
     if (target === path) return;
     if (VFS.stat(target)) { UI.toast('Name already in use.'); titleInput.value = baseName(); return; }
+    clearTimeout(autosaveTimer);
+    await queueSave();
     await VFS.rename(path, target);
     path = target;
     document.title = baseName() + ' — Yoph Suite';
     history.replaceState(null, '', '?doc=' + encodeURIComponent(path));
     refreshStats();
+    if (dirty) scheduleAutosave();
   }
 
   /* commands ------------------------------------------------------------- */
@@ -231,29 +262,35 @@
       paper.spellcheck = UI.prefs.get('spellcheck') === 'on' && !readOnly;
     };
     document.addEventListener('cloud-changed', syncReadOnly);
+    document.addEventListener('cloud-conflict', e => {
+      if (!path || !e.detail || e.detail.path !== path) return;
+      path = e.detail.conflictPath;
+      document.title = baseName() + ' — Yoph Suite';
+      history.replaceState(null, '', '?doc=' + encodeURIComponent(path));
+      titleInput.value = baseName();
+      dirty = false;
+      savedAt = Date.now();
+      refreshStats();
+    });
     if (typeof Cloud !== 'undefined' && Cloud.whenSynced) Cloud.whenSynced().then(syncReadOnly, () => {});
 
-    let autosave = 0;
     paper.addEventListener('input', () => {
       if (readOnly) return;
       markDirty();
-      if (UI.prefs.get('autosave') !== 'on') return;
-      clearTimeout(autosave);
-      autosave = setTimeout(() => { if (dirty) save(); }, 900);
     });
     titleInput.addEventListener('change', () => rename(titleInput.value));
     titleInput.addEventListener('keydown', e => { if (e.key === 'Enter') titleInput.blur(); });
 
     document.addEventListener('keydown', e => {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); queueSave(); }
       if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); window.print(); }
     });
 
     /* Autosave is the default, so leaving the page writes first and never
      * asks the visitor to confirm a save they did not have to make. */
-    window.addEventListener('pagehide', () => { if (dirty) save(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) save(); });
+    window.addEventListener('pagehide', () => { if (dirty) queueSave(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && dirty) queueSave(); });
   }
 
   /* start ---------------------------------------------------------------- */

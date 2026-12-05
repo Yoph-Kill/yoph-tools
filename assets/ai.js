@@ -10,7 +10,7 @@ const AI = (() => {
 You can read and change the user's files with the tools you have been given. Paths are absolute and start with "/".
 
 Where things live:
-- /documents — written documents. ".yophdoc" holds HTML, ".md" holds Markdown.
+- /documents — written documents. ".yophdoc" holds HTML, ".md" holds Markdown, ".txt" is plain text.
 - /drawings — drawings saved as ".yophpaint".
 - /data — the other apps' own data. Prefer the planner and calendar tools over editing these files by hand.
   planner.json is {"lists":[{"id","name"}],"tasks":[{"id","listId","title","done","due","priority","created"}]} with due as YYYY-MM-DD ("" for none) and priority low|normal|high. A task with a due date shows on the calendar until it is ticked off.
