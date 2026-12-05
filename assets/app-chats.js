@@ -1,0 +1,815 @@
+/* Chats: group conversation list and the open thread. */
+(() => {
+  let blankHome = '';
+  const state = {
+    chats: [],
+    current: null,
+    info: null,
+    query: '',
+    busy: false,
+    aiBusy: false,
+    stick: true,
+    seen: readSeen(),
+    timer: 0,
+  };
+
+  const el = id => document.getElementById(id);
+  const me = () => Cloud.user || { id: '', username: '', displayName: 'You', avatar: {} };
+  const esc = text => UI.esc(text);
+
+  function readSeen() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('yoph.chats.seen') || '{}');
+      return raw && typeof raw === 'object' ? raw : {};
+    } catch (_) { return {}; }
+  }
+
+  function saveSeen() {
+    try { localStorage.setItem('yoph.chats.seen', JSON.stringify(state.seen)); } catch (_) {}
+  }
+
+  function groupAvatar(icon, size, label) {
+    const px = size || 38;
+    return `<span class="avatar chats-avatar" style="--av:${esc(icon && icon.color || Chats.COLORS[0])};width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" title="${esc(label || '')}" aria-hidden="true">${esc(icon && icon.emoji || '💬')}</span>`;
+  }
+
+  function personAvatar(message, size) {
+    if (message.kind === 'ai' || message.authorId === 'ai') {
+      const px = size || 26;
+      return `<span class="avatar chats-ai-face" style="--av:#6b8afd;width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" aria-hidden="true">✦</span>`;
+    }
+    const fallback = message.authorId === me().id ? me().avatar : { color: '#9aa0a6', emoji: '?' };
+    return Cloud.avatar({
+      displayName: message.authorName,
+      username: message.authorUsername,
+      avatar: message.avatar || fallback,
+    }, size || 26);
+  }
+
+  function when(stamp) {
+    const date = new Date(Number(stamp) || Date.now());
+    const today = new Date();
+    if (date.toDateString() === today.toDateString()) return UI.fmtTime(date);
+    return UI.fmtDate(date);
+  }
+
+  function base(path) {
+    return path.slice(path.lastIndexOf('/') + 1);
+  }
+
+  function iconFor(path) {
+    if (/\.(yophdoc|md)$/i.test(path)) return 'word';
+    if (/\.yophpaint$/i.test(path)) return 'paint';
+    if (/\.txt$/i.test(path)) return 'text';
+    return 'file';
+  }
+
+  function openSheet(html, cls) {
+    const scrim = document.createElement('div');
+    scrim.className = 'scrim';
+    scrim.innerHTML = `<div class="sheet ${cls || ''}" role="dialog" aria-modal="true">${html}</div>`;
+    document.body.appendChild(scrim);
+    const close = () => {
+      scrim.remove();
+      document.removeEventListener('keydown', onKey);
+    };
+    const onKey = event => { if (event.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    scrim.addEventListener('click', event => {
+      if (event.target === scrim || event.target.closest('[data-close]')) close();
+    });
+    return { root: scrim, body: scrim.querySelector('.body'), close };
+  }
+
+  function handleError(err) {
+    UI.toast(err && err.message ? err.message : 'Something went wrong.');
+  }
+
+  /* list ---------------------------------------------------------------- */
+  function renderList() {
+    const needle = state.query.trim().toLowerCase();
+    const rows = state.chats.filter(chat => {
+      if (!needle) return true;
+      const last = Chats.lastMessage(chat);
+      return chat.name.toLowerCase().includes(needle)
+        || (last && String(last.text || '').toLowerCase().includes(needle));
+    });
+
+    const list = el('chats-list');
+    if (!rows.length) {
+      list.innerHTML = `<div class="chats-list-empty">${UI.icon('chat', 24)}<div>${state.chats.length ? 'No chats match.' : 'No group chats yet.'}</div></div>`;
+    } else {
+      const myId = me().id;
+      list.innerHTML = rows.map(chat => {
+        const last = Chats.lastMessage(chat);
+        let preview = 'No messages yet';
+        if (last) {
+          if (last.kind === 'file') preview = 'Shared “' + ((last.file && last.file.name) || 'a file') + '”';
+          else if (last.kind === 'system') preview = last.text;
+          else preview = (last.authorId === myId ? 'You: ' : '') + (last.text || '');
+        }
+        const muted = Chats.isMuted(chat.id);
+        return `<button class="chats-row${state.current && state.current.id === chat.id ? ' on' : ''}" type="button" data-path="${esc(chat.path)}">
+          ${groupAvatar(chat.icon, 38, chat.name)}
+          <span class="chats-row-text">
+            <span class="chats-row-top"><b>${esc(chat.name)}</b><small>${last ? when(last.at) : ''}</small></span>
+            <span class="chats-row-preview">${muted ? UI.icon('notificationsOff', 12) : ''}${esc(preview)}</span>
+          </span>
+        </button>`;
+      }).join('');
+      list.querySelectorAll('[data-path]').forEach(button => {
+        button.addEventListener('click', () => openChat(button.dataset.path));
+      });
+    }
+
+    const count = el('chats-count');
+    if (count) count.textContent = state.chats.length === 1 ? '1 group' : state.chats.length + ' groups';
+  }
+
+  function markSeen(chat) {
+    const last = Chats.lastMessage(chat);
+    if (last) state.seen[chat.id] = last.id;
+  }
+
+  function checkNotifications(chats) {
+    if (typeof Notification === 'undefined') return;
+    const username = me().username;
+    let changed = false;
+    for (const chat of chats) {
+      const last = Chats.lastMessage(chat);
+      if (!last) continue;
+      const previous = state.seen[chat.id];
+      if (!previous) {
+        state.seen[chat.id] = last.id;
+        changed = true;
+        continue;
+      }
+      if (previous === last.id) continue;
+      const index = chat.messages.findIndex(message => message.id === previous);
+      const fresh = index >= 0 ? chat.messages.slice(index + 1) : [last];
+      const mentioned = fresh.find(message => message.authorId !== me().id && Chats.mentionsMe(message.text, username));
+      state.seen[chat.id] = last.id;
+      changed = true;
+      if (mentioned && !Chats.isMuted(chat.id) && (document.hidden || !document.hasFocus())) {
+        notify(chat, mentioned);
+      }
+    }
+    if (changed) saveSeen();
+  }
+
+  function notify(chat, message) {
+    if (Notification.permission !== 'granted') return;
+    try {
+      const note = new Notification('Chats · ' + chat.name, {
+        body: message.authorName + ': ' + message.text,
+        tag: 'yoph-chat-' + chat.id,
+        icon: 'assets/icon-192.png',
+      });
+      note.onclick = () => {
+        window.focus();
+        openChat(chat.path);
+        note.close();
+      };
+    } catch (_) { /* the browser may refuse without a user gesture */ }
+  }
+
+  function initNotifications() {
+    const button = el('notify-permission');
+    if (typeof Notification === 'undefined') return;
+    button.hidden = false;
+    const paint = () => {
+      if (Notification.permission === 'granted') {
+        button.innerHTML = UI.icon('notifications', 16) + '<span>Notifications on</span>';
+        button.disabled = false;
+      } else if (Notification.permission === 'denied') {
+        button.innerHTML = UI.icon('notificationsOff', 16) + '<span>Notifications blocked</span>';
+        button.disabled = true;
+      } else {
+        button.innerHTML = UI.icon('notifications', 16) + '<span>Enable notifications</span>';
+        button.disabled = false;
+      }
+    };
+    button.addEventListener('click', async () => {
+      if (Notification.permission === 'granted') {
+        UI.toast('Desktop notifications are on.');
+        return;
+      }
+      if (Notification.permission === 'denied') return;
+      try {
+        await Notification.requestPermission();
+        paint();
+        if (Notification.permission === 'granted') UI.toast('Desktop notifications are on.');
+      } catch (_) { UI.toast('The browser would not ask for notifications.'); }
+    });
+    paint();
+  }
+
+  /* open thread --------------------------------------------------------- */
+  async function openChat(path, options) {
+    const chat = Chats.read(path) || Chats.find(path);
+    if (!chat) {
+      UI.toast('That chat is no longer here.');
+      return;
+    }
+    state.current = chat;
+    state.info = null;
+    state.stick = true;
+    document.getElementById('chats-shell').classList.add('thread-open');
+    if (!(options && options.keepUrl)) {
+      try { history.replaceState(null, '', 'chats.html?group=' + encodeURIComponent(chat.path)); } catch (_) {}
+    }
+    renderMain();
+    try {
+      const info = await Chats.members(chat);
+      if (state.current && state.current.id === chat.id) {
+        state.info = info;
+        renderMain();
+        scrollBottom();
+      }
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  function closeChat() {
+    state.current = null;
+    state.info = null;
+    document.getElementById('chats-shell').classList.remove('thread-open');
+    if (blankHome) el('chats-blank').innerHTML = blankHome;
+    try { history.replaceState(null, '', 'chats.html'); } catch (_) {}
+    renderMain();
+    renderList();
+  }
+
+  function renderMain() {
+    const blank = el('chats-blank');
+    const thread = el('chats-thread');
+    if (!state.current) {
+      blank.hidden = false;
+      thread.hidden = true;
+      return;
+    }
+    blank.hidden = true;
+    thread.hidden = false;
+
+    const chat = state.current;
+    const info = state.info;
+    el('chats-avatar').innerHTML = groupAvatar(chat.icon, 42, chat.name);
+    el('chats-name').textContent = chat.name;
+    const admin = info && info.admin ? Cloud.nameOf(info.admin) : (chat.adminName || 'Admin');
+    const count = info ? info.count : 1;
+    el('chats-meta').textContent = count + ' of ' + Chats.MAX_MEMBERS + ' people · Admin ' + admin
+      + (count < Chats.MIN_MEMBERS ? ' · add someone to start' : '');
+
+    const muted = Chats.isMuted(chat.id);
+    const mute = el('chats-mute');
+    mute.innerHTML = UI.icon(muted ? 'notificationsOff' : 'notifications');
+    mute.title = muted ? 'Unmute notifications' : 'Mute notifications';
+    mute.setAttribute('aria-label', mute.title);
+
+    const canTalk = Boolean(info) && count >= Chats.MIN_MEMBERS && !state.busy && !state.aiBusy;
+    const input = el('chats-input');
+    input.disabled = !canTalk;
+    input.placeholder = state.aiBusy
+      ? 'Yoph AI is reading the last 50 messages…'
+      : count < Chats.MIN_MEMBERS
+        ? 'Add someone to start chatting.'
+        : 'Message the group…';
+    el('chats-send').disabled = !canTalk;
+    el('chats-file').disabled = !canTalk;
+
+    const note = el('chats-note');
+    note.hidden = count >= Chats.MIN_MEMBERS && !state.aiBusy;
+    note.textContent = state.aiBusy
+      ? 'Yoph AI is reading the last 50 messages and may use your files.'
+      : 'A group needs at least 2 people. Add someone or send a join link.';
+
+    renderMessages();
+  }
+
+  function scrollBottom() {
+    const box = el('chats-messages');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function formatText(text) {
+    return esc(text).replace(/(^|\s)(@[a-z0-9][a-z0-9._-]{2,23})/gi, (all, before, mention) => before + '<span class="mention">' + mention + '</span>');
+  }
+
+  function messageBody(message) {
+    if (message.kind === 'file') {
+      const file = message.file || {};
+      const mode = file.mode === 'edit' ? 'Can edit' : 'Can view';
+      return `<div class="chats-file-card">
+        <span class="ic">${UI.icon(iconFor(file.name || ''))}</span>
+        <span class="grow"><b>${esc(file.name || 'Shared file')}</b><small>${mode} · share link</small></span>
+        <a class="btn sm outline" href="${esc(Chats.fileUrl(file.token || ''))}" target="_blank" rel="noopener">Open</a>
+      </div>`;
+    }
+    return `<div class="chats-bubble">${formatText(message.text)}</div>`;
+  }
+
+  function renderMessages() {
+    const box = el('chats-messages');
+    if (!state.current) {
+      box.innerHTML = '';
+      return;
+    }
+    const chat = state.current;
+    const messages = chat.messages || [];
+    if (!messages.length) {
+      box.innerHTML = `<div class="chats-messages-empty">${UI.icon('chat', 22)}<div>No messages yet. Say hello, or use <b>@YophAI</b> to bring in the assistant.</div></div>`;
+      return;
+    }
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+    box.innerHTML = messages.map(message => {
+      if (message.kind === 'system') {
+        return `<div class="chats-system">${esc(message.text)}</div>`;
+      }
+      const mine = message.authorId === me().id;
+      const ai = message.kind === 'ai' || message.authorId === 'ai';
+      return `<div class="chats-msg${mine ? ' mine' : ''}${ai ? ' ai' : ''}" data-message="${esc(message.id)}">
+        ${personAvatar(message, 28)}
+        <div class="chats-msg-main">
+          <div class="chats-who"><b>${esc(mine ? 'You' : message.authorName)}</b>${ai ? '<span class="badge">AI</span>' : ''}<small>${when(message.at)}</small></div>
+          ${messageBody(message)}
+        </div>
+      </div>`;
+    }).join('');
+    if (state.stick || atBottom) scrollBottom();
+  }
+
+  /* actions ------------------------------------------------------------- */
+  async function send() {
+    if (state.busy || state.aiBusy || !state.current || !state.info || state.info.count < Chats.MIN_MEMBERS) return;
+    const input = el('chats-input');
+    const text = input.value.trim();
+    if (!text) return;
+    state.busy = true;
+    input.value = '';
+    input.style.height = '';
+    renderMain();
+    try {
+      const summon = Chats.mentionsAi(text);
+      state.current = await Chats.sendText(state.current, text);
+      state.stick = true;
+      renderMessages();
+      renderList();
+      if (summon) await summonAi(state.current);
+    } catch (err) {
+      input.value = text;
+      handleError(err);
+    } finally {
+      state.busy = false;
+      renderMain();
+      input.focus();
+    }
+  }
+
+  async function summonAi(chat) {
+    if (state.aiBusy) {
+      UI.toast('Yoph AI is already answering.');
+      return;
+    }
+    state.aiBusy = true;
+    renderMain();
+    try {
+      state.current = await Chats.askAi(chat);
+      state.stick = true;
+      renderMessages();
+      renderList();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      state.aiBusy = false;
+      renderMain();
+    }
+  }
+
+  async function shareFile() {
+    if (!state.current || !state.info || state.info.count < Chats.MIN_MEMBERS) return;
+    const files = VFS.files().filter(path => {
+      if (path.startsWith('/data/')) return false;
+      const meta = VFS.meta(path);
+      return !meta || !meta.access || meta.access === 'owner';
+    }).sort((a, b) => base(a).localeCompare(base(b)));
+    if (!files.length) {
+      UI.toast('No files to share yet. Make one in Word, Text or Paint.');
+      return;
+    }
+    const box = openSheet(`<h2>Share a file</h2>
+      <p class="section-desc">The link opens with the same viewer or editor as Files. People in this chat can use it.</p>
+      <div class="chats-file-pick" id="chats-file-pick">
+        ${files.map((path, index) => `<label class="chats-file-option">
+          <input type="radio" name="chats-file" value="${esc(path)}" ${index === 0 ? 'checked' : ''}>
+          ${UI.icon(iconFor(path), 18)}<span>${esc(base(path))}</span>
+        </label>`).join('')}
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label for="chats-file-mode">Link permission</label>
+        <select class="input" id="chats-file-mode">
+          <option value="view">Can view</option>
+          <option value="edit">Can edit</option>
+        </select>
+      </div>
+      <div class="actions">
+        <button class="btn ghost" data-close="1" type="button">Cancel</button>
+        <button class="btn primary" id="chats-file-post" type="button">Post link</button>
+      </div>`);
+    const post = box.root.querySelector('#chats-file-post');
+    post.addEventListener('click', async () => {
+      const picked = box.root.querySelector('input[name="chats-file"]:checked');
+      if (!picked) return;
+      post.disabled = true;
+      try {
+        state.current = await Chats.shareFile(state.current, picked.value, box.root.querySelector('#chats-file-mode').value);
+        box.close();
+        state.stick = true;
+        renderMessages();
+        renderList();
+      } catch (err) {
+        post.disabled = false;
+        handleError(err);
+      }
+    });
+  }
+
+  async function openPeople() {
+    if (!state.current) return;
+    const box = openSheet('<h2>People</h2><div class="body"><p class="section-desc">Loading people…</p></div>');
+    try { await paintPeople(box); } catch (err) { box.close(); handleError(err); }
+  }
+
+  async function paintPeople(box) {
+    const chat = state.current;
+    if (!chat) return box.close();
+    const info = await Chats.members(chat);
+    state.info = info;
+    renderMain();
+    const full = info.count >= Chats.MAX_MEMBERS;
+    const adminName = info.admin ? Cloud.nameOf(info.admin) : (chat.adminName || 'Admin');
+    const adminUser = info.admin && info.admin.username ? '@' + info.admin.username : '';
+    box.body.innerHTML = `
+      <p class="section-desc">${info.count} of ${Chats.MAX_MEMBERS} people. Groups need at least ${Chats.MIN_MEMBERS}. Only the admin can add or remove people.</p>
+      <div class="chats-people">
+        <div class="chats-person">
+          ${info.admin ? Cloud.avatar(info.admin, 30) : ''}
+          <span class="grow"><b>${esc(adminName)}</b><small>${esc(adminUser)}</small></span>
+          <span class="badge">Admin</span>
+        </div>
+        ${info.people.map(person => `<div class="chats-person">
+          ${Cloud.avatar(person.user, 30)}
+          <span class="grow"><b>${esc(Cloud.nameOf(person.user))}</b><small>@${esc(person.user.username)} · can ${esc(person.mode)}</small></span>
+          ${info.canManage ? `<button class="btn sm ghost" data-remove="${esc(person.id)}" type="button">Remove</button>` : ''}
+        </div>`).join('')}
+      </div>
+      ${info.canManage ? `
+        <div class="chats-invite">
+          <h3>Add by username</h3>
+          <div class="share-link">
+            <input class="input" id="chats-add-user" placeholder="Username" autocapitalize="none" spellcheck="false">
+            <button class="btn sm" id="chats-add" type="button" ${full ? 'disabled' : ''}>Add</button>
+          </div>
+          <h3>Join link</h3>
+          ${info.link
+            ? `<div class="share-link"><input class="input" id="chats-link" readonly value="${esc(Chats.joinUrl(info.link.token))}"><button class="btn sm" id="chats-copy" type="button">Copy</button></div>`
+            : `<p class="section-desc">Make a link that adds anyone who opens it to this chat.</p><button class="btn sm outline" id="chats-make-link" type="button">Create join link</button>`}
+        </div>` : ''}
+      <div class="actions"><button class="btn ghost" data-close="1" type="button">Done</button></div>`;
+
+    box.root.querySelectorAll('[data-remove]').forEach(button => {
+      button.addEventListener('click', async () => {
+        const person = info.people.find(item => item.id === button.dataset.remove);
+        if (!person) return;
+        const ok = await UI.confirm({
+          title: 'Remove ' + Cloud.nameOf(person.user) + '?',
+          body: 'They will lose access to this group and its messages.',
+          confirm: 'Remove',
+          danger: true,
+        });
+        if (!ok) return;
+        button.disabled = true;
+        try {
+          await Chats.removeMember(chat, person);
+          state.current = Chats.read(chat.path) || chat;
+          await paintPeople(box);
+          renderList();
+        } catch (err) {
+          button.disabled = false;
+          handleError(err);
+        }
+      });
+    });
+
+    const add = box.root.querySelector('#chats-add');
+    if (add) add.addEventListener('click', async () => {
+      const input = box.root.querySelector('#chats-add-user');
+      const name = input.value.trim();
+      if (!name) return;
+      add.disabled = true;
+      try {
+        await Chats.addMember(chat, name);
+        state.current = Chats.read(chat.path) || chat;
+        await paintPeople(box);
+        renderList();
+      } catch (err) {
+        add.disabled = false;
+        handleError(err);
+      }
+    });
+
+    const make = box.root.querySelector('#chats-make-link');
+    if (make) make.addEventListener('click', async () => {
+      make.disabled = true;
+      try {
+        await Chats.makeLink(chat);
+        await paintPeople(box);
+      } catch (err) {
+        make.disabled = false;
+        handleError(err);
+      }
+    });
+
+    const copy = box.root.querySelector('#chats-copy');
+    if (copy) copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(box.root.querySelector('#chats-link').value);
+        copy.textContent = 'Copied';
+      } catch (_) {
+        box.root.querySelector('#chats-link').select();
+      }
+    });
+  }
+
+  async function more() {
+    if (!state.current) return;
+    const chat = state.current;
+    const muted = Chats.isMuted(chat.id);
+    const canManage = state.info && state.info.canManage;
+    const pick = await UI.choose({
+      title: esc(chat.name),
+      options: [
+        { value: 'people', label: 'People and invite', icon: 'group' },
+        { value: 'mute', label: muted ? 'Unmute notifications' : 'Mute notifications', icon: muted ? 'notifications' : 'notificationsOff' },
+        canManage
+          ? { value: 'delete', label: 'Delete chat', icon: 'trash', danger: true }
+          : { value: 'leave', label: 'Leave chat', icon: 'logout' },
+      ],
+    });
+    if (pick === 'people') return openPeople();
+    if (pick === 'mute') {
+      Chats.setMuted(chat.id, !muted);
+      renderMain();
+      renderList();
+      UI.toast(muted ? 'Notifications unmuted.' : 'Chat muted.');
+      return;
+    }
+    if (pick === 'delete') {
+      const ok = await UI.confirm({
+        title: 'Delete “' + esc(chat.name) + '”?',
+        body: 'Every message and the join link are removed. Members lose access. This cannot be undone.',
+        confirm: 'Delete chat',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        await Chats.remove(chat);
+        closeChat();
+        await refreshAll();
+        UI.toast('Chat deleted.');
+      } catch (err) { handleError(err); }
+      return;
+    }
+    if (pick === 'leave') {
+      const ok = await UI.confirm({
+        title: 'Leave “' + esc(chat.name) + '”?',
+        body: 'You will stop seeing this chat. The admin keeps it for everyone else.',
+        confirm: 'Leave',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        await Chats.leave(chat);
+        closeChat();
+        await refreshAll();
+        UI.toast('You left the chat.');
+      } catch (err) { handleError(err); }
+    }
+  }
+
+  /* new group ----------------------------------------------------------- */
+  function newGroup() {
+    let icon = { color: Chats.COLORS[0], emoji: 'G' };
+    let iconTouched = false;
+    const box = openSheet(`<h2>New group chat</h2>
+      <div class="acc-icon-pop">
+        <div id="group-preview">${groupAvatar(icon, 64, 'New group')}</div>
+        <div class="avatar-pick" id="group-colors">${Chats.COLORS.map(color => `<button type="button" data-colour="${color}" class="${color === icon.color ? 'on' : ''}" style="background:${color}" aria-label="${color}"></button>`).join('')}</div>
+        <input class="input emoji-pick" id="group-emoji" maxlength="4" value="${esc(icon.emoji)}" aria-label="Group icon emoji">
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label for="group-name">Group name</label>
+        <input class="input" id="group-name" maxlength="80" placeholder="Weekend plans, Project room…" autofocus>
+      </div>
+      <div class="field">
+        <label for="group-people">People by username</label>
+        <input class="input" id="group-people" placeholder="@alex, @sam (optional)" autocapitalize="none" spellcheck="false">
+        <div class="hint">Groups hold 2–20 people. You can also send a join link after creating it.</div>
+      </div>
+      <div class="actions">
+        <button class="btn ghost" data-close="1" type="button">Cancel</button>
+        <button class="btn primary" id="group-create" type="button">Create group</button>
+      </div>`);
+
+    const name = box.root.querySelector('#group-name');
+    const emoji = box.root.querySelector('#group-emoji');
+    const letterFor = text => {
+      const found = String(text || '').match(/[\p{L}\p{N}]/u);
+      return found ? found[0].toUpperCase() : 'G';
+    };
+    const preview = () => {
+      icon.emoji = emoji.value || letterFor(name.value);
+      box.root.querySelector('#group-preview').innerHTML = groupAvatar(icon, 64, name.value || 'New group');
+    };
+    box.root.querySelector('#group-colors').addEventListener('click', event => {
+      const button = event.target.closest('[data-colour]');
+      if (!button) return;
+      icon.color = button.dataset.colour;
+      box.root.querySelectorAll('#group-colors button').forEach(item => item.classList.toggle('on', item === button));
+      preview();
+    });
+    emoji.addEventListener('input', () => { iconTouched = true; preview(); });
+    name.addEventListener('input', () => {
+      if (!iconTouched) emoji.value = letterFor(name.value);
+      preview();
+    });
+    const create = box.root.querySelector('#group-create');
+    create.addEventListener('click', async () => {
+      const groupName = name.value.trim();
+      if (!groupName) {
+        name.focus();
+        return UI.toast('Give the group a name.');
+      }
+      const usernames = box.root.querySelector('#group-people').value
+        .split(/[,\s]+/).map(value => value.replace(/^@/, '').trim()).filter(Boolean);
+      if (usernames.length > Chats.MAX_MEMBERS - 1) return UI.toast('A group holds at most ' + Chats.MAX_MEMBERS + ' people.');
+      create.disabled = true;
+      create.textContent = 'Creating…';
+      try {
+        const chat = await Chats.create({ name: groupName, icon: { color: icon.color, emoji: icon.emoji }, usernames });
+        box.close();
+        await refreshAll();
+        await openChat(chat.path);
+        if (usernames.length < 1) UI.toast('Group created. Add someone or copy a join link to start.');
+      } catch (err) {
+        create.disabled = false;
+        create.textContent = 'Create group';
+        handleError(err);
+      }
+    });
+    name.focus();
+  }
+
+  /* refresh ------------------------------------------------------------- */
+  async function refreshAll() {
+    const before = state.current;
+    state.chats = Chats.list();
+    if (before) {
+      const fresh = state.chats.find(chat => chat.id === before.id);
+      if (!fresh) {
+        state.current = null;
+        state.info = null;
+        document.getElementById('chats-shell').classList.remove('thread-open');
+        try { history.replaceState(null, '', 'chats.html'); } catch (_) {}
+      } else if (fresh.updatedAt !== before.updatedAt || fresh.messages.length !== before.messages.length) {
+        state.current = fresh;
+        renderMain();
+        Chats.members(fresh).then(info => {
+          if (state.current && state.current.id === fresh.id) {
+            state.info = info;
+            renderMain();
+          }
+        }).catch(() => {});
+      }
+    }
+    checkNotifications(state.chats);
+    renderList();
+    renderMain();
+  }
+
+  async function pollCurrent() {
+    if (!state.current || state.busy) return;
+    try {
+      const fresh = await Chats.refresh(state.current);
+      if (!fresh) {
+        UI.toast('This chat was removed, or you no longer have access.');
+        closeChat();
+        await refreshAll();
+        return;
+      }
+      if (fresh.updatedAt !== state.current.updatedAt || fresh.messages.length !== state.current.messages.length || !state.info) {
+        state.current = fresh;
+        renderMessages();
+        renderList();
+        const info = await Chats.members(fresh);
+        if (state.current && state.current.id === fresh.id) {
+          state.info = info;
+          renderMain();
+        }
+      }
+    } catch (err) {
+      if (err.code === 401) return;
+    }
+  }
+
+  async function handleJoin(token) {
+    const blank = el('chats-blank');
+    blank.innerHTML = `<div class="chats-blank-icon">${UI.icon('chat', 36)}</div><h2>Joining the group…</h2><p class="section-desc">Checking your invite.</p>`;
+    try {
+      const result = await Chats.join(token);
+      await refreshAll();
+      await openChat(result.chat.path, { keepUrl: true });
+      try { history.replaceState(null, '', 'chats.html?group=' + encodeURIComponent(result.chat.path)); } catch (_) {}
+      UI.toast('Joined ' + result.chat.name + '.');
+    } catch (err) {
+      blank.innerHTML = `<div class="chats-blank-icon">${UI.icon('warning', 36)}</div><h2>That invite did not work</h2><p class="section-desc">${esc(err.message)}</p><button class="btn primary" id="new-chat-empty">Back to chats</button>`;
+      el('new-chat-empty').addEventListener('click', () => location.replace('chats.html'));
+    }
+  }
+
+  /* wiring -------------------------------------------------------------- */
+  function wire() {
+    el('new-chat').innerHTML = UI.icon('plus');
+    el('new-chat-empty').innerHTML = 'New group chat';
+    el('chats-blank-icon').innerHTML = UI.icon('chat', 36);
+    blankHome = el('chats-blank').innerHTML;
+    el('chats-back').innerHTML = UI.icon('back');
+    el('chats-info').innerHTML = UI.icon('group');
+    el('chats-more').innerHTML = UI.icon('moreVert');
+    el('chats-file').innerHTML = UI.icon('attachFile');
+    el('chats-send').innerHTML = UI.icon('send');
+    el('chats-mute').innerHTML = UI.icon('notifications');
+
+    el('new-chat').addEventListener('click', newGroup);
+    el('chats-blank').addEventListener('click', event => {
+      if (event.target.closest('#new-chat-empty')) newGroup();
+    });
+    el('chats-search').addEventListener('input', event => {
+      state.query = event.target.value;
+      renderList();
+    });
+    el('chats-back').addEventListener('click', closeChat);
+    el('chats-info').addEventListener('click', openPeople);
+    el('chats-more').addEventListener('click', more);
+    el('chats-mute').addEventListener('click', () => {
+      if (!state.current) return;
+      const muted = Chats.isMuted(state.current.id);
+      Chats.setMuted(state.current.id, !muted);
+      renderMain();
+      renderList();
+      UI.toast(muted ? 'Notifications unmuted.' : 'Chat muted.');
+    });
+    el('chats-file').addEventListener('click', shareFile);
+    el('chats-send').addEventListener('click', send);
+    el('chats-input').addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        send();
+      }
+    });
+    el('chats-input').addEventListener('input', event => {
+      event.target.style.height = 'auto';
+      event.target.style.height = Math.min(event.target.scrollHeight, 160) + 'px';
+    });
+    el('chats-messages').addEventListener('scroll', () => {
+      const box = el('chats-messages');
+      state.stick = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+    });
+    document.addEventListener('cloud-changed', () => { refreshAll().catch(() => {}); });
+    initNotifications();
+  }
+
+  async function boot() {
+    await UI.boot({ active: 'chat' });
+    if (typeof Cloud !== 'undefined' && Cloud.whenSynced) await Cloud.whenSynced(20000);
+    wire();
+    await refreshAll();
+    const params = new URLSearchParams(location.search);
+    const join = params.get('join');
+    const group = params.get('group');
+    if (join) {
+      await handleJoin(join);
+    } else if (group) {
+      await openChat(group, { keepUrl: true });
+    }
+    state.timer = setInterval(() => {
+      pollCurrent().catch(() => {});
+      refreshAll().catch(() => {});
+    }, 2500);
+  }
+
+  boot().catch(err => {
+    console.error(err);
+    UI.toast(err && err.message ? err.message : 'Chats could not load.');
+  });
+})();

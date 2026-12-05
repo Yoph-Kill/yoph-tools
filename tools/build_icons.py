@@ -14,7 +14,8 @@ WANTED = {
     'timeline': 'timeline', 'paint': 'palette', 'files': 'folder', 'help': 'help', 'settings': 'settings',
     'folder': 'folder', 'folderPlus': 'create_new_folder', 'folderOpen': 'folder_open',
     'file': 'description', 'filePlus': 'note_add', 'download': 'download', 'upload': 'upload',
-    'trash': 'delete', 'plus': 'add', 'save': 'save', 'reset': 'restart_alt', 'open': 'open_in_new',
+    'trash': 'delete', 'plus': 'add', 'minus': 'remove', 'save': 'save', 'reset': 'restart_alt', 'open': 'open_in_new',
+    'share': 'share',
     'back': 'arrow_back', 'left': 'chevron_left', 'right': 'chevron_right', 'edit': 'edit',
     'undo': 'undo', 'redo': 'redo', 'brush': 'brush', 'eraser': 'ink_eraser', 'line': 'show_chart',
     'circle': 'circle', 'fill': 'format_color_fill', 'image': 'image', 'search': 'search',
@@ -28,6 +29,9 @@ WANTED = {
     'numbers': 'format_list_numbered', 'quote': 'format_quote', 'clear': 'delete_sweep',
     'tune': 'tune', 'addPhoto': 'add_photo_alternate', 'person': 'person', 'sync': 'sync',
     'arrowForward': 'arrow_forward', 'play': 'play_arrow', 'star': 'star', 'info': 'info',
+    'group': 'group', 'personAdd': 'person_add', 'notifications': 'notifications',
+    'notificationsOff': 'notifications_off', 'logout': 'logout', 'volumeOff': 'volume_off',
+    'attachFile': 'attach_file', 'moreVert': 'more_vert', 'forum': 'forum',
     'warning': 'warning', 'storage': 'database', 'hide': 'visibility_off', 'show': 'visibility',
 }
 

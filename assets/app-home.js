@@ -5,6 +5,7 @@
     ['text.html', 'Text', 'text', 'Plain text, no formatting.'],
     ['planner.html', 'Planner', 'planner', 'Tasks in lists.'],
     ['calendar.html', 'Calendar', 'calendar', 'Events by month.'],
+    ['chats.html', 'Chats', 'chat', 'Group messages and shared files.'],
     ['timeline.html', 'Timeline', 'timeline', 'Dates in order.'],
     ['paint.html', 'Paint', 'paint', 'Drawings, exported as PNG.'],
     ['ai.html', 'Yoph AI', 'ai', 'Assistant for your files.'],

@@ -274,7 +274,7 @@ const UI = (() => {
     ['word.html', 'Word', 'word', true],
     ['planner.html', 'Planner', 'planner', true],
     ['calendar.html', 'Calendar', 'calendar', true],
-    ['timeline.html', 'Timeline', 'timeline', false],
+    ['chats.html', 'Chats', 'chat', true],
     ['paint.html', 'Paint', 'paint', true],
     ['ai.html', 'Yoph AI', 'ai', true],
   ];
@@ -283,7 +283,7 @@ const UI = (() => {
     ['help.html', 'Help', 'help', false],
     ['settings.html', 'Settings', 'settings', false],
   ];
-  const ALIAS = { 'index.html': 'home', 'word-editor.html': 'word', 'paint-canvas.html': 'paint', 'text-editor.html': 'text' };
+  const ALIAS = { 'index.html': 'home', 'word-editor.html': 'word', 'paint-canvas.html': 'paint', 'text-editor.html': 'text', 'chats.html': 'chat' };
 
   function currentFile() {
     const name = location.pathname.split('/').pop();

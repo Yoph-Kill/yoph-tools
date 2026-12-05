@@ -9,15 +9,15 @@ const HELP = {
           slug: 'getting-started',
           title: 'Getting started',
           icon: 'home',
-          summary: 'What the suite is, how accounts work, and the first five minutes.',
+          summary: 'What the suite is and how to start.',
           body: `
-<p>Yoph Suite is a browser workspace: documents, plain text, tasks, a calendar, a timeline, drawings and an assistant. Your work is stored in your account and follows you to every device.</p>
+<p>Yoph Suite is a browser workspace: documents, plain text, tasks, a calendar, group chats, a timeline, drawings and an assistant. Your work is stored in your account and follows you to every device.</p>
 
 <h2>Sign in</h2>
 <p>Every app needs an account; Help and shared links open without one. <a href="signup.html">Create an account</a> or <a href="signin.html">sign in</a>. Opening an app while signed out takes you to sign in and brings you back.</p>
 
 <h2>Finding your way</h2>
-<p>The rail lists Home, Word, Planner, Calendar, Timeline, Paint, Yoph AI, then Files, Help and Settings. On a phone it keeps Home, Word, Planner, Calendar, Paint and Yoph AI; Home has the rest.</p>
+<p>The rail lists Home, Word, Planner, Calendar, Chats, Paint, Yoph AI, then Files, Help and Settings. On a phone it keeps Home, Word, Planner, Calendar, Chats, Paint and Yoph AI; Home has the rest.</p>
 <p><strong>Text</strong> is Home-only and has no rail icon. Its card opens the list of text files; choose one or <strong>New</strong>.</p>
 
 <h2>Saving</h2>
@@ -46,9 +46,9 @@ const HELP = {
           slug: 'accounts',
           title: 'Your account',
           icon: 'person',
-          summary: 'Signing in, your icon, syncing, and deleting an account.',
+          summary: 'Sign in, sync and account changes.',
           body: `
-<p>Your account holds your files, chats, planner, calendars and preferences. Sign in once and they appear on every device.</p>
+<p>Your account holds your files, chats, planner, calendars and preferences.</p>
 
 <h2>Create and sign in</h2>
 <p>Usernames are 3 to 24 characters: lowercase letters, numbers, dots, dashes or underscores, starting with a letter or number. Passwords need at least 8 characters. A display name is optional and defaults to the username.</p>
@@ -73,7 +73,7 @@ const HELP = {
           slug: 'shortcuts',
           title: 'Keyboard shortcuts',
           icon: 'key',
-          summary: 'Every key that does something.',
+          summary: 'Global keys and per-app shortcuts.',
           body: `
 <p>Shortcuts work outside text fields. Press <kbd>?</kbd> to return here.</p>
 
@@ -213,7 +213,7 @@ const HELP = {
 <p>Word opens your document list. Pick a document to edit it, or <strong>New</strong> for a blank editor. A new document becomes a file when you first save it.</p>
 
 <h2>The list</h2>
-<p>Each row shows the title, the first line and when it changed. Search filters by title and preview. The pencil renames, the arrow downloads, the bin deletes. A view-only share has no rename or delete buttons.</p>
+<p>Each row shows the title, a short preview and when it changed. Search filters by title and preview. The pencil renames, the arrow downloads and the bin deletes. A view-only share has no rename or delete buttons.</p>
 
 <h2>File types</h2>
 <table>
@@ -349,12 +349,39 @@ const HELP = {
 `,
         },
         {
+          slug: 'chats',
+          title: 'Chats',
+          icon: 'chat',
+          summary: 'Group conversations, invites, shared files and notifications.',
+          body: `
+<p>Chats is for group messages. A group is a hidden file in <code>/data/chats</code>, so it never appears in Files. A group holds 2 to 20 people and has a name and colour icon.</p>
+
+<h2>Create a group</h2>
+<p>Choose <strong>+</strong> in Chats. Pick a name and icon, then add people by username or send a join link after creating it. A group needs two people before messages can be sent. The creator is the admin.</p>
+
+<h2>People and invites</h2>
+<p>The admin adds or removes people and makes the join link. Members can leave; only the admin can delete the group. The <strong>People</strong> sheet shows the admin, members and count.</p>
+
+<h2>Messages</h2>
+<p>New messages appear while the page is open. A message that mentions <code>@yourusername</code> can raise a desktop notification when the page is not focused; allow notifications with the button at the foot of the chat list. Mute a group from its header or <strong>⋯</strong> menu.</p>
+<p>Type <code>@YophAI</code> to summon the assistant. It reads the last 50 messages, replies in the group and uses the file access of the person who summoned it. See <a href="help.html#/ai">Yoph AI</a>.</p>
+
+<h2>Sharing files</h2>
+<p>The paperclip shares a file from your account as a view or edit link. The link works like any other share link, so people can open it without being in the group. Files shared in a chat are not copied into it.</p>
+
+<h2>Deleting and leaving</h2>
+<p>The admin can delete the group; every message and the join link are removed. A member can leave from the <strong>⋯</strong> menu. Either way, the hidden group file leaves your account.</p>
+
+<div class="help-callout">Group chats are separate from Yoph AI conversations. Assistant chats live in <code>/chats</code>.</div>
+`,
+        },
+        {
           slug: 'timeline',
           title: 'Timeline',
           icon: 'timeline',
           summary: 'Every dated event on one zoomable line.',
           body: `
-<p>The timeline puts every visible event on one line, oldest to newest. Events a week apart sit close together; events a year apart sit far apart.</p>
+<p>The timeline puts every visible event on one zoomable line, oldest to newest. Spacing follows the dates, so a busy week is wider than a quiet year.</p>
 
 <h2>Reading it</h2>
 <p>Points alternate above and below the line so labels do not collide. Year marks appear when the range is wide enough. The legend lists calendars; click one to hide or show its points. The timeline remembers its own switches, separate from the calendar.</p>
@@ -414,7 +441,7 @@ const HELP = {
           icon: 'ai',
           summary: 'An assistant that can read and change your files, planner and calendar.',
           body: `
-<p>Yoph AI answers in plain language and can use your files, planner and calendar. The built-in assistant needs no key.</p>
+<p>Yoph AI answers in plain language and can use your files, planner and calendar.</p>
 
 <h2>What it can do</h2>
 <ul>
@@ -458,7 +485,7 @@ const HELP = {
   <tr><td><code>/documents</code></td><td>Documents, Markdown and text files.</td></tr>
   <tr><td><code>/drawings</code></td><td>Paint files.</td></tr>
   <tr><td><code>/chats</code></td><td>Assistant conversations.</td></tr>
-  <tr><td><code>/data</code></td><td>Planner and calendar data. Hidden in Files.</td></tr>
+  <tr><td><code>/data</code></td><td>Planner, calendar and group-chat data. Hidden in Files.</td></tr>
 </table>
 <p>Shared files keep their path in the owner's tree, so they can appear outside these folders. If a name clashes, yours keeps the plain name and the shared one is shown as <code>name (Owner)</code>.</p>
 
@@ -487,7 +514,7 @@ const HELP = {
           icon: 'share',
           summary: 'Links, people, and what recipients can do.',
           body: `
-<p>You can share a file or a whole calendar. The other person gets it in their own Files list and opens it in the matching tool.</p>
+<p>Share a file or a whole calendar. A shared file appears in the other person's Files list; a shared calendar appears in their Calendar list. Both open in the matching tool.</p>
 
 <h2>Sharing a file</h2>
 <p>Select the file in Files and press <strong>Share</strong>. The sheet makes a link straight away. Choose <strong>Can view</strong> or <strong>Can edit</strong> and press <strong>Copy</strong>. To share with one person, type their username, choose a mode and press <strong>Add</strong>.</p>
@@ -496,19 +523,18 @@ const HELP = {
 <p>Calendar and Timeline have a <strong>Share</strong> button. If you have more than one calendar, pick which one. The same link and people controls apply.</p>
 
 <h2>Opening a shared link</h2>
-<p>The link opens a page with the file's name and owner. Signed out, it offers sign in first. Signed in, <strong>Add to my files and open</strong> puts it in your tree and opens it in its tool. Opening the same link twice is safe.</p>
+<p>The link opens a page with the item's name and owner. Signed out, it offers sign in first. Signed in, the button adds it to your account and opens it in its tool. Opening the same link twice is safe.</p>
 
 <h2>What recipients can do</h2>
 <table>
   <tr><th>Access</th><th>What they can do</th></tr>
   <tr><td>Can view</td><td>Read the file, calendar or chat. Editing is refused.</td></tr>
-  <tr><td>Can edit</td><td>Read and change it, and rename or move it. Removing it from their list leaves the owner's copy in place.</td></tr>
+  <tr><td>Can edit</td><td>Read and change it, including rename or move where the tool allows. Removing it from their list leaves the owner's copy in place.</td></tr>
 </table>
 <p>A share on a folder covers everything inside it, including files added later. Recipients can remove a shared item from their own list; the owner's copy stays.</p>
 
 <h2>Working together</h2>
 <p>Two people can edit the same file. If both save before seeing each other's work, the server's copy stays at the original path and your text is saved beside it with <code>(conflict)</code> in the name. Word and Text switch to that copy and show a toast, so neither version is overwritten.</p>
-<p>Chats show the sender's icon beside each message, so a shared conversation makes clear who said what.</p>
 
 <h2>Removing access</h2>
 <p>The owner opens <strong>Share</strong> and presses <strong>Remove</strong> beside a person. To make a link read only, switch it to <strong>Can view</strong>.</p>
@@ -522,10 +548,10 @@ const HELP = {
           icon: 'download',
           summary: 'Export and restore a JSON copy.',
           body: `
-<p>Your work is already in your account, so a backup is extra safety, not the only copy. Settings has both halves: export and restore.</p>
+<p>Your work is already in your account, so a backup is extra safety, not the only copy.</p>
 
 <h2>Exporting</h2>
-<p>Settings → <strong>Files and data</strong> → <strong>Export</strong>. You get one file named like <code>yoph-backup-2026-12-04.json</code> containing:</p>
+<p>Settings → <strong>Files and data</strong> → <strong>Export</strong>. You get one file named like <code>yoph-backup-YYYY-MM-DD.json</code> containing:</p>
 <ul>
   <li>every file in your tree, with its path and contents;</li>
   <li>your folders;</li>
@@ -535,9 +561,6 @@ const HELP = {
 
 <h2>Restoring</h2>
 <p>Settings → <strong>Restore</strong>, then pick the file. It asks before writing anything. The backup's files are written back into your account: a matching path is replaced, and files that are not in the backup stay.</p>
-
-<h2>When to export</h2>
-<p>Before a big cleanup, before restoring an older backup, or whenever a session mattered. The file is small and export takes a second.</p>
 
 <div class="help-callout">A backup is readable by anyone who opens it. It is your documents, not a password vault.</div>
 `,
@@ -564,9 +587,6 @@ const HELP = {
 
 <h2>On a shared computer</h2>
 <p>Sign out when you finish; the next person cannot open your account without your password. Clearing the browser removes the local copy, not the account.</p>
-
-<h2>Limits</h2>
-<p>An account holds about 1 MB. Text goes a long way; drawings use more.</p>
 
 <div class="help-callout">To remove everything, delete the account in <a href="settings.html#s-account">Settings → Account</a>.</div>
 `,
@@ -613,9 +633,6 @@ const HELP = {
 
 <h2>I want a clean slate</h2>
 <p>Settings → Files and data → <strong>Delete all data</strong> signs this browser out and resets its copy and preferences. To remove the files themselves, delete the account. <strong>Reset preferences</strong> in About keeps your files.</p>
-
-<h2>Still stuck</h2>
-<p>Files previews text, JSON, documents, drawings and chats. Note what you did and what you expected; that is the fastest way to get help.</p>
 `,
         },
       ],

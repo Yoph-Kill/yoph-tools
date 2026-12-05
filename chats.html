@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Chats — Yoph Suite</title>
+<script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=69">
+</head>
+<body>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main chats-page">
+    <div class="chats-shell" id="chats-shell">
+      <aside class="chats-side">
+        <div class="chats-side-head">
+          <div>
+            <div class="eyebrow">Yoph Suite</div>
+            <h1>Chats</h1>
+          </div>
+          <button class="btn icon" id="new-chat" title="New group chat" aria-label="New group chat"></button>
+        </div>
+        <label class="chats-search">
+          <span class="sr-only">Search chats</span>
+          <input class="input" id="chats-search" placeholder="Search chats" autocomplete="off">
+        </label>
+        <div class="chats-list" id="chats-list"></div>
+        <div class="chats-side-foot">
+          <button class="btn ghost sm" id="notify-permission" hidden></button>
+          <span class="hint" id="chats-count"></span>
+        </div>
+      </aside>
+
+      <section class="chats-main" id="chats-main">
+        <div class="chats-blank" id="chats-blank">
+          <div class="chats-blank-icon" id="chats-blank-icon"></div>
+          <h2>Group chats</h2>
+          <p class="section-desc">Make a group, invite people by username or link, and talk together. Files shared here use the same links as Files.</p>
+          <button class="btn primary" id="new-chat-empty">New group chat</button>
+        </div>
+
+        <div class="chats-thread" id="chats-thread" hidden>
+          <header class="chats-head">
+            <button class="btn icon chats-back" id="chats-back" title="Back to chats" aria-label="Back to chats"></button>
+            <span class="chats-group-avatar" id="chats-avatar"></span>
+            <div class="chats-title">
+              <h2 id="chats-name">Chat</h2>
+              <div class="chats-meta" id="chats-meta"></div>
+            </div>
+            <div class="grow"></div>
+            <button class="btn icon" id="chats-mute" title="Mute notifications" aria-label="Mute notifications"></button>
+            <button class="btn icon" id="chats-info" title="People and invite" aria-label="People and invite"></button>
+            <button class="btn icon" id="chats-more" title="More" aria-label="More"></button>
+          </header>
+          <div class="chats-messages" id="chats-messages" aria-live="polite"></div>
+          <div class="chats-composer" id="chats-composer">
+            <button class="btn icon" id="chats-file" title="Share a file" aria-label="Share a file"></button>
+            <textarea class="chats-input" id="chats-input" rows="1" maxlength="4000" placeholder="Message the group…" title="Use @YophAI to summon the assistant"></textarea>
+            <button class="btn primary icon" id="chats-send" title="Send" aria-label="Send"></button>
+          </div>
+          <div class="chats-note" id="chats-note" hidden></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script src="assets/vfs.js?v=65"></script>
+<script src="assets/cloud.js?v=73"></script>
+<script src="assets/icons.js?v=65"></script>
+<script src="assets/ui.js?v=71"></script>
+<script src="assets/ai.js?v=71"></script>
+<script src="assets/chat-store.js?v=4"></script>
+<script src="assets/app-chats.js?v=6"></script>
+</body>
+</html>
