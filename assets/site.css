@@ -962,9 +962,40 @@ body.cal-dragging { cursor: grabbing; user-select: none; }
   word-break: break-word;
 }
 .bubble.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: var(--r-sm); }
-.bubble.bot { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: var(--r-sm); }
+.bubble.bot { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: var(--r-sm); white-space: normal; }
+.bubble.bot > :first-child { margin-top: 0; }
+.bubble.bot > :last-child { margin-bottom: 0; }
+.bubble.bot p { margin: 0 0 0.65em; }
+.bubble.bot p:last-child { margin-bottom: 0; }
+.bubble.bot h1, .bubble.bot h2, .bubble.bot h3,
+.bubble.bot h4, .bubble.bot h5, .bubble.bot h6 { margin: 0.8em 0 0.35em; line-height: 1.25; font-weight: 650; }
+.bubble.bot h1 { font-size: 1.28em; }
+.bubble.bot h2 { font-size: 1.18em; }
+.bubble.bot h3 { font-size: 1.08em; }
+.bubble.bot h4, .bubble.bot h5, .bubble.bot h6 { font-size: 1em; }
+.bubble.bot ul, .bubble.bot ol { margin: 0.45em 0; padding-left: 1.4em; }
+.bubble.bot li { margin: 0.2em 0; }
+.bubble.bot li > ul, .bubble.bot li > ol { margin: 0.2em 0; }
+.bubble.bot blockquote { margin: 0.6em 0; padding-left: 12px; border-left: 2px solid var(--accent-line); color: var(--text-2); }
+.bubble.bot hr { border: 0; border-top: 1px solid var(--line); margin: 0.8em 0; }
+.bubble.bot a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .bubble.bot code { background: var(--surface-2); padding: 1px 4px; border-radius: 5px; font-size: 12.5px; }
+.bubble.bot pre { margin: 0.7em 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); overflow-x: auto; white-space: pre; }
+.bubble.bot pre code { background: none; padding: 0; font-size: 12.5px; }
 .bubble.bot strong { font-weight: 650; }
+.bubble.bot del { opacity: 0.7; }
+.bubble.bot .md-table { margin: 0.7em 0; overflow-x: auto; }
+.bubble.bot table { border-collapse: collapse; min-width: 100%; font-size: 12.5px; }
+.bubble.bot th, .bubble.bot td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
+.bubble.bot th { background: var(--surface-2); font-weight: 600; }
+.bubble.bot.revealing { visibility: hidden; }
+.bubble.bot .ai-word {
+  opacity: 0;
+  animation: ai-word-in 0.32s ease forwards;
+  animation-delay: calc(var(--i) * 0.2s);
+}
+@keyframes ai-word-in { from { opacity: 0; } to { opacity: 1; } }
+html[data-motion="reduced"] .bubble.bot .ai-word { animation: none; opacity: 1; }
 .bubble.err { align-self: flex-start; background: var(--surface); border: 1px solid var(--accent-line); color: var(--accent); }
 .tool-line {
   align-self: flex-start;
@@ -2165,6 +2196,7 @@ button[disabled] { cursor: not-allowed; }
   align-items: flex-start;
   gap: 9px;
   margin: 7px 0;
+  min-width: 0;
   max-width: min(76%, 680px);
 }
 .chats-msg.mine { align-self: flex-end; flex-direction: row-reverse; }
@@ -2173,7 +2205,7 @@ button[disabled] { cursor: not-allowed; }
 .chats-msg.mine.chain { padding-right: 37px; }
 .chats-msg.chain .chats-bubble { border-radius: 16px; }
 .chats-msg.mine.chain .chats-bubble { border-radius: 16px; }
-.chats-msg-main { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+.chats-msg-main { display: flex; flex-direction: column; min-width: 0; max-width: 100%; gap: 3px; }
 .chats-msg.mine .chats-msg-main { align-items: flex-end; }
 .chats-who {
   display: flex;
@@ -2186,6 +2218,8 @@ button[disabled] { cursor: not-allowed; }
 .chats-who b { color: var(--text-2); font-weight: 600; }
 .chats-who small { font-size: 10.5px; color: var(--dim); }
 .chats-bubble {
+  max-width: 100%;
+  min-width: 0;
   padding: 9px 13px;
   border-radius: 4px 16px 16px 16px;
   background: var(--surface);
@@ -2194,6 +2228,7 @@ button[disabled] { cursor: not-allowed; }
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  word-break: break-word;
   box-shadow: var(--shadow-1);
 }
 .chats-msg.mine .chats-bubble {

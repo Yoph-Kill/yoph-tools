@@ -14,14 +14,11 @@
   let busy = false;
   let readOnly = false;
   let sharedBy = null;
+  let pendingReveal = null;
 
   /* rendering ------------------------------------------------------------ */
-  function inline(text) {
-    return UI.esc(text)
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  }
+  const reducedMotion = () => document.documentElement.dataset.motion === 'reduced'
+    || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function toolLabel(step) {
     const names = {
@@ -42,7 +39,7 @@
     };
   }
 
-  function bubbleHTML(message) {
+  function bubbleHTML(message, reveal) {
     if (message.role === 'user') {
       /* The face belongs to the person who wrote this message, not the chat's
          owner. Old messages have no sender, so fall back to the owner in a
@@ -55,16 +52,57 @@
       return `<div class="tool-line">${UI.icon('check', 14)}<span>${UI.esc(toolLabel(message))}</span></div>`;
     }
     if (message.role === 'error') return `<div class="bubble err">${UI.esc(message.text)}</div>`;
-    return `<div class="bubble bot">${inline(message.text)}</div>`;
+    return `<div class="bubble bot${reveal ? ' revealing' : ''}">${Markdown.render(message.text)}</div>`;
   }
 
   function atBottom() {
     return thread.scrollHeight - thread.scrollTop - thread.clientHeight < 60;
   }
 
+  function applyReveal() {
+    const bubble = thread.querySelector('.bubble.bot.revealing');
+    pendingReveal = null;
+    if (!bubble) return;
+    if (reducedMotion()) {
+      bubble.classList.remove('revealing');
+      return;
+    }
+
+    const walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        return node.nodeValue && node.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      },
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    let index = 0;
+    for (const node of nodes) {
+      const fragment = document.createDocumentFragment();
+      for (const part of node.nodeValue.split(/(\s+)/)) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) {
+          fragment.appendChild(document.createTextNode(part));
+          continue;
+        }
+        const word = document.createElement('span');
+        word.className = 'ai-word';
+        word.style.setProperty('--i', String(index));
+        word.textContent = part;
+        fragment.appendChild(word);
+        index += 1;
+      }
+      node.parentNode.replaceChild(fragment, node);
+    }
+    bubble.classList.remove('revealing');
+  }
+
   function renderThread() {
     if (!chat) return;
     const stick = atBottom();
+    const revealIndex = pendingReveal && pendingReveal.chatId === chat.id
+      ? chat.messages.indexOf(pendingReveal.message)
+      : -1;
     const parts = [];
 
     if (AI.needsKey()) {
@@ -86,7 +124,7 @@
       </div>`);
     }
 
-    parts.push(chat.messages.map(bubbleHTML).join(''));
+    parts.push(chat.messages.map((message, index) => bubbleHTML(message, index === revealIndex)).join(''));
 
     if (busy) {
       parts.push(`<div class="tool-line"><span class="muted">working…</span></div>`);
@@ -95,6 +133,7 @@
     thread.innerHTML = parts.join('');
     /* New text arrives while you read: follow it only if you were at the end. */
     if (stick) thread.scrollTop = thread.scrollHeight;
+    applyReveal();
 
     const keySave = document.getElementById('key-save');
     if (keySave) {
@@ -176,6 +215,7 @@
     const loaded = AI.load(id);
     if (!loaded) return;
     chat = loaded;
+    pendingReveal = null;
     readOnly = Boolean(loaded.path) && !VFS.canWrite(loaded.path);
     sharedBy = null;
     if (loaded.path) {
@@ -217,6 +257,7 @@
 
   function newChat() {
     chat = { id: null, title: 'New chat', messages: [], contents: [] };
+    pendingReveal = null;
     readOnly = false;
     sharedBy = null;
     composer();
@@ -243,8 +284,9 @@
       chat.id = created.id;
       history.replaceState(null, '', '?chat=' + encodeURIComponent(chat.id));
     }
-    chat.messages.push({ role: 'user', text: message, sender: senderOf(Cloud.user) });
-    chat.contents.push({ role: 'user', parts: [{ text: message }] });
+    const target = chat;
+    target.messages.push({ role: 'user', text: message, sender: senderOf(Cloud.user) });
+    target.contents.push({ role: 'user', parts: [{ text: message }] });
     busy = true;
     renderThread();
     renderChats();
@@ -253,25 +295,30 @@
        something rather than let a tab close mid-run without a word. */
     if (UI.dirty) UI.dirty.mark('ai');
 
+    let answer = null;
     try {
       const { reply, contents } = await AI.send({
-        contents: chat.contents,
+        contents: target.contents,
         onEvent: event => {
-          chat.messages.push({ role: 'tool', name: event.name, args: event.args, result: event.result });
-          renderThread();
+          target.messages.push({ role: 'tool', name: event.name, args: event.args, result: event.result });
+          if (chat === target) renderThread();
         },
       });
-      chat.contents = contents;
-      chat.messages.push({ role: 'model', text: reply });
+      target.contents = contents;
+      answer = { role: 'model', text: reply };
+      target.messages.push(answer);
     } catch (err) {
-      chat.messages.push({ role: 'error', text: err.message });
+      target.messages.push({ role: 'error', text: err.message });
     } finally {
       busy = false;
       composer();
       if (UI.dirty) UI.dirty.clear('ai');
-      try { AI.save(chat); } catch (err) { UI.toast(err.message); }
-      renderThread();
+      try { AI.save(target); } catch (err) { UI.toast(err.message); }
       renderChats();
+      if (chat === target) {
+        if (answer) pendingReveal = { chatId: target.id, message: answer };
+        renderThread();
+      }
     }
   }
 

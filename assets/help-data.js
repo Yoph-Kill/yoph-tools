@@ -317,7 +317,7 @@ const HELP = {
 
 <h2>Messages</h2>
 <p>New messages appear while the page is open. Messages from one person within five minutes are grouped under the first message. Click a message to reply; the quote stays with your reply. A mention of <code>@yourusername</code> can raise a desktop notification when the page is not focused. Allow notifications with the button at the foot of the chat list; mute a group from its header or <strong>⋯</strong> menu.</p>
-<p>Type <code>@</code> to list people in the group; choose one to fill it in. Type <code>@yophai</code> to summon the assistant. It reads the last 50 messages, replies in the group and uses the file access of the person who summoned it. You can keep writing while it answers. See <a href="help.html#/ai">Yoph AI</a>.</p>
+<p>Type <code>@</code> to list people in the group; choose one to fill it in. Type <code>@yophai</code> to summon the assistant. It reads the last 50 messages, replies in the group and uses the file access of the person who summoned it. Group replies are plain text, without Markdown. You can keep writing while it answers. See <a href="help.html#/ai">Yoph AI</a>.</p>
 
 <h2>Sharing files</h2>
 <p>The paperclip shares a file from your account as a view or edit link. The link works like any share link, so people can open it without being in the group.</p>
@@ -389,7 +389,7 @@ const HELP = {
           icon: 'ai',
           summary: 'An assistant that can read and change your files, planner and calendar.',
           body: `
-<p>Yoph AI answers in plain language and can use your files, planner and calendar.</p>
+<p>Yoph AI answers with Markdown formatting and can use your files, planner and calendar. New replies fade in word by word.</p>
 
 <h2>What it can do</h2>
 <ul>

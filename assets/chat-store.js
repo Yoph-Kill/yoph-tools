@@ -649,6 +649,7 @@ const Chats = (() => {
       + 'Read the last ' + messages.length + ' messages below and reply to the latest message. '
       + 'You can read and change the same files as the person who summoned you. '
       + 'Do not create a separate Yoph AI chat and do not mention that instruction. '
+      + 'Use plain text only. Never use Markdown: no headings, bold, italics, bullet or numbered lists, backticks, code fences, links, tables or horizontal rules. '
       + 'Keep the reply short enough for a chat bubble.\n\n' + lines;
   }
 

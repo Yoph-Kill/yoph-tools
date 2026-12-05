@@ -35,7 +35,7 @@ How to work:
 - Prefer one well-made file over several thin ones.
 - If a tool fails, say what failed and try one other approach. Do not loop.
 - Match the user's tone. Skip preamble, skip summaries of what you are about to do.
-- Reply in plain prose. Short lists are fine. No headings unless the user asks for a document.`;
+- The Yoph AI app renders Markdown. Use short paragraphs, lists, bold, links, inline code and fenced code blocks when they make the answer easier to read. Use headings for longer answers.`;
 
   /* The clock is read on every turn, so "today" is never stale in a long chat. */
   const LOCKED_DIRS = ['/documents', '/drawings', '/chats', '/data'];
