@@ -11,35 +11,20 @@ const HELP = {
           icon: 'home',
           summary: 'What the suite is and how to start.',
           body: `
-<p>Yoph Suite is a browser workspace: documents, plain text, tasks, a calendar, group chats, a timeline, drawings and an assistant. Your work is stored in your account and follows you to every device.</p>
+<p>Yoph Suite is a browser workspace: documents, plain text, tasks, a calendar, group chats, a timeline, drawings and an assistant. Your account stores the work and syncs it to every device.</p>
 
 <h2>Sign in</h2>
-<p>Every app needs an account; Help and shared links open without one. <a href="signup.html">Create an account</a> or <a href="signin.html">sign in</a>. Opening an app while signed out takes you to sign in and brings you back.</p>
+<p>Every app needs an account. Help and shared links open without one. <a href="signup.html">Create an account</a> or <a href="signin.html">sign in</a>; opening an app while signed out takes you to sign in and back.</p>
 
-<h2>Finding your way</h2>
-<p>The rail lists Home, Word, Planner, Calendar, Chats, Paint, Yoph AI, then Files, Help and Settings. On a phone it keeps Home, Word, Planner, Calendar, Chats, Paint and Yoph AI; Home has the rest.</p>
-<p><strong>Text</strong> is Home-only and has no rail icon. Its card opens the list of text files; choose one or <strong>New</strong>.</p>
+<h2>Finding apps</h2>
+<p>The rail has Home, Word, Planner, Calendar, Chats, Paint and Yoph AI, then Files, Help and Settings. On a phone it keeps the seven core apps; Home has Files, Help, Settings, Text and Timeline.</p>
+<p>Text and Timeline are on Home, not the rail.</p>
 
 <h2>Saving</h2>
-<p>Word and Text have separate autosave settings. With autosave on, they save shortly after you stop typing and when you leave. With it off, use the Save button or <kbd>Ctrl</kbd> + <kbd>S</kbd>; leaving warns first. Planner and Calendar save as you change them. Paint has its own Save button.</p>
+<p>Word and Text autosave separately. With autosave on, they save shortly after you stop typing and when you leave. With it off, use <strong>Save</strong> or <kbd>Ctrl</kbd> + <kbd>S</kbd>; leaving warns first. Planner, Calendar and Chats save as you change them. Paint has its own Save button.</p>
 
-<h2>Good to know</h2>
-<ul>
-  <li><strong>One tree.</strong> Word, Text, Paint, Files and Yoph AI share the same files.</li>
-  <li><strong>Sync.</strong> Sign in elsewhere and the same files and settings are there.</li>
-  <li><strong>Share.</strong> Send a file or calendar by link or username. See <a href="help.html#/sharing">Sharing</a>.</li>
-  <li><strong>Assistant.</strong> Yoph AI can read or change files. Set what it may do in <a href="help.html#/settings">Settings</a>.</li>
-  <li><strong>Shortcuts.</strong> Press <kbd>?</kbd>, or <kbd>g</kbd> then a letter.</li>
-</ul>
-
-<h2>First five minutes</h2>
-<ol>
-  <li>Write a paragraph in <strong>Word</strong>.</li>
-  <li>Save a snippet in <strong>Text</strong>.</li>
-  <li>Add tasks in <strong>Planner</strong> and date one in <strong>Calendar</strong>.</li>
-  <li>Draw something in <strong>Paint</strong>.</li>
-  <li>Ask <strong>Yoph AI</strong> to summarise the document.</li>
-</ol>
+<h2>Files, sharing and help</h2>
+<p>Word, Text, Paint, Files and Yoph AI use one file tree. Share a file or calendar by link or username in <a href="help.html#/sharing">Sharing</a>. Press <kbd>?</kbd> for shortcuts, or <kbd>g</kbd> then a letter to jump.</p>
 `,
         },
         {
@@ -48,23 +33,21 @@ const HELP = {
           icon: 'person',
           summary: 'Sign in, sync and account changes.',
           body: `
-<p>Your account holds your files, chats, planner, calendars and preferences.</p>
+<p>Your account holds your files, chats, planner, calendars, preferences and shares.</p>
 
 <h2>Create and sign in</h2>
 <p>Usernames are 3 to 24 characters: lowercase letters, numbers, dots, dashes or underscores, starting with a letter or number. Passwords need at least 8 characters. A display name is optional and defaults to the username.</p>
-<p>You stay signed in until you sign out in <a href="settings.html#s-account">Settings → Account</a>.</p>
+<p>You stay signed in in this browser until you sign out in <a href="settings.html#s-account">Settings → Account</a>.</p>
 
-<h2>Your icon</h2>
-<p>Every account has a round icon: a colour and an emoji or letter. It appears beside your name in shares and chats. Change it in Settings → Account.</p>
-
-<h2>Name, username and password</h2>
-<p>Settings → Account changes your display name. <strong>Manage</strong> handles your username, password and account deletion; each asks for your current password. Changing the password signs out your other devices.</p>
+<h2>Icon and details</h2>
+<p>Your round icon has a colour and an emoji or letter. It appears beside your name in shares and chats. Change it in Settings → Account.</p>
+<p>Settings → Account changes your display name. <strong>Manage</strong> changes your username or password, or deletes the account; each asks for your current password. Changing the password signs out your other devices.</p>
 
 <h2>Sync</h2>
 <p>Files and preferences live in your account. The browser keeps a copy so pages open quickly; the ring around your account icon shows a save in progress. See <a href="help.html#/privacy">Where your work lives</a>.</p>
 
 <h2>Delete the account</h2>
-<p>Settings → Account → <strong>Manage</strong> → <strong>Delete…</strong>. It removes your files, shares and settings permanently.</p>
+<p>Settings → Account → <strong>Manage</strong> → <strong>Delete…</strong> removes your files, shares and settings permanently.</p>
 
 <div class="help-callout">Signing out or clearing the browser does not delete your account.</div>
 `,
@@ -75,7 +58,7 @@ const HELP = {
           icon: 'key',
           summary: 'Global keys and per-app shortcuts.',
           body: `
-<p>Shortcuts work outside text fields. Press <kbd>?</kbd> to return here.</p>
+<p>Shortcuts work outside text fields. Press <kbd>?</kbd> to open this page.</p>
 
 <h2>Everywhere</h2>
 <table>
@@ -127,7 +110,7 @@ const HELP = {
   <tr><td><kbd>Ctrl</kbd> + wheel</td><td>Zoom around the pointer</td></tr>
 </table>
 
-<h2>Assistant</h2>
+<h2>Chats and Yoph AI</h2>
 <table>
   <tr><th>Keys</th><th>What it does</th></tr>
   <tr><td><kbd>Enter</kbd></td><td>Send the message</td></tr>
@@ -143,7 +126,7 @@ const HELP = {
           icon: 'settings',
           summary: 'What each setting does.',
           body: `
-<p>Settings is a page at the foot of the rail. Changes preview at once and are saved when you press <strong>Save changes</strong>; the button shows how many are waiting. The search box filters the page.</p>
+<p>Settings is at the foot of the rail. Changes preview at once and are saved when you press <strong>Save changes</strong>; the button shows how many are waiting. The search box filters the page.</p>
 
 <h2>Account</h2>
 <p>Display name, icon, username, password and sign out. See <a href="help.html#/accounts">Your account</a>.</p>
@@ -165,7 +148,7 @@ const HELP = {
   <tr><td>Word autosave</td><td>Saves documents shortly after you stop typing. Off adds a Save button.</td></tr>
   <tr><td>Text autosave</td><td>Saves text files shortly after you stop typing. Off adds a Save button.</td></tr>
   <tr><td>Code colours</td><td>Colours keywords, strings and comments in Text.</td></tr>
-  <tr><td>Spellcheck</td><td>Lets the browser underline unknown words in Word and Text. Text turns it off while code colours are on.</td></tr>
+  <tr><td>Spellcheck</td><td>Underlines unknown words in Word and Text. Text turns it off while code colours are on.</td></tr>
   <tr><td>Ask before deleting</td><td>On asks first; off deletes immediately.</td></tr>
 </table>
 
@@ -193,7 +176,7 @@ const HELP = {
 </table>
 
 <h2>About</h2>
-<p>Shows the version and a link to Help. <strong>Reset preferences</strong> restores the defaults without touching files or the assistant API key.</p>
+<p>Shows the version and links to the storage note. <strong>Reset preferences</strong> restores the defaults without touching files or the assistant API key.</p>
 
 <div class="help-callout">Preferences follow your account. The assistant API key stays in this browser.</div>
 `,
@@ -210,10 +193,10 @@ const HELP = {
           icon: 'word',
           summary: 'Your document list: open, search, rename, download, delete.',
           body: `
-<p>Word opens your document list. Pick a document to edit it, or <strong>New</strong> for a blank editor. A new document becomes a file when you first save it.</p>
+<p>Word lists documents in <code>/documents</code> and documents shared with you. Pick one to edit, or <strong>New</strong> for a blank editor. A new document is created when you first save it.</p>
 
 <h2>The list</h2>
-<p>Each row shows the title, a short preview and when it changed. Search filters by title and preview. The pencil renames, the arrow downloads and the bin deletes. A view-only share has no rename or delete buttons.</p>
+<p>Rows show the title, a short preview and when it changed. Search filters title and preview. Rename, download and delete from the row; a view-only share has no rename or delete buttons.</p>
 
 <h2>File types</h2>
 <table>
@@ -223,43 +206,32 @@ const HELP = {
   <tr><td><code>.txt</code></td><td>Plain text. Opens in <a href="help.html#/text">Text</a>, not Word.</td></tr>
 </table>
 
-<h2>Where documents live</h2>
-<p>Documents are in <code>/documents</code>. Shared documents keep their path in the owner's tree and are marked with the owner's name. Files shows the whole tree.</p>
+<h2>Shared documents</h2>
+<p>Shared documents keep their path in the owner's tree and show the owner's name. Files shows the whole tree.</p>
 
-<div class="help-callout">An empty list means you have not written anything yet, not that something broke.</div>
+<div class="help-callout">A document is a file. If you delete it in Files, it is gone from Word too.</div>
 `,
         },
         {
           slug: 'word-editor',
           title: 'Writing and formatting',
           icon: 'edit',
-          summary: 'The toolbar, status bar, saving, read-only and print.',
+          summary: 'Toolbar, status bar, saving, read-only and print.',
           body: `
-<p>The editor is a title, a toolbar, the paper and a status bar. The toolbar changes the selection or what you type next.</p>
+<p>The editor has a title, a toolbar, the paper and a status bar. The toolbar changes the selection or what you type next.</p>
 
-<h2>The toolbar</h2>
-<ul>
-  <li><strong>Bold, italic, underline, strikethrough</strong> format the selection.</li>
-  <li><strong>H1, H2, H3, Text</strong> set the block style of the current line.</li>
-  <li><strong>Bulleted list, numbered list, quote</strong> wrap the current line.</li>
-  <li><strong>Link</strong> asks for an address. <strong>Table</strong> inserts a 3 × 3 table.</li>
-  <li><strong>Undo and redo</strong> step through changes. <strong>Print</strong> opens the browser print dialog.</li>
-</ul>
+<h2>Formatting</h2>
+<p>Bold, italic, underline and strikethrough format the selection. H1, H2, H3 and Text set the block style of the current line. Bulleted list, numbered list and quote wrap the current line. Link asks for an address; Table inserts a 3 × 3 table. Undo and redo step through changes; Print opens the browser dialog.</p>
 
 <h2>Saving</h2>
 <p>Word autosave is set in Settings. With it on, the editor writes shortly after you stop typing and when you leave. With it off, a Save button appears; <kbd>Ctrl</kbd> + <kbd>S</kbd> saves now, and leaving with unsaved changes warns first.</p>
 <p>A blank new document is not created until it has content and is saved.</p>
 
-<h2>The status bar</h2>
-<p>Under the paper: word count, character count, file path and save state. <em>Unsaved changes</em> means the editor is holding text that has not been written yet.</p>
-
-<h2>Read-only shares</h2>
-<p>A view-only document locks the paper and disables the toolbar. The status bar says <em>Read only</em>.</p>
+<h2>Status and read-only</h2>
+<p>The status bar shows word count, character count, file path and save state. <em>Unsaved changes</em> means the editor is holding text that has not been written yet. A view-only document locks the paper and toolbar and says <em>Read only</em>.</p>
 
 <h2>Printing</h2>
 <p><kbd>Ctrl</kbd> + <kbd>P</kbd> or the print button opens the browser dialog. Choose <em>Save as PDF</em> there for a PDF.</p>
-
-<div class="help-callout">A document is a file. If you delete it in Files, it is gone from Word too.</div>
 `,
         },
         {
@@ -268,7 +240,7 @@ const HELP = {
           icon: 'text',
           summary: 'The text file list and plain text editor.',
           body: `
-<p>Text opens a list of text files in <code>/documents</code> and files shared with you, including <code>.txt</code>, Markdown, JSON and source files. Choose one to edit it, or <strong>New</strong> for a blank editor. A new file is created when you first save it.</p>
+<p>Text lists text and data files in <code>/documents</code> and files shared with you, including <code>.txt</code>, Markdown, JSON, source files and similar. Pick one to edit, or <strong>New</strong> for a blank editor. A new file is created when you first save it.</p>
 
 <h2>The editor</h2>
 <p>Text is plain: there is no formatting toolbar. <strong>Code colours</strong> in Settings can colour keywords, strings and comments, but the saved file stays plain text. <kbd>Tab</kbd> inserts a tab.</p>
@@ -277,41 +249,29 @@ const HELP = {
 <p>Text autosave is set separately from Word. With it on, the editor writes shortly after you stop typing and when you leave. With it off, a Save button appears; <kbd>Ctrl</kbd> + <kbd>S</kbd> saves now, and leaving with unsaved changes warns first.</p>
 <p>A blank new file is not created until it has content and is saved.</p>
 
-<h2>The status bar</h2>
-<p>Lines, characters, file path and save state. <em>Unsaved changes</em> means the editor is holding text that has not been written yet.</p>
+<h2>Status and read-only</h2>
+<p>The status bar shows lines, characters, file path and save state. <em>Unsaved changes</em> means the editor is holding text that has not been written yet. A view-only file locks the editor and says <em>Read only</em>.</p>
 
 <h2>Opening other files</h2>
 <p>Files can open any text file in Text, including the raw source of Markdown, HTML, JSON, chat and document files. Use this only when you mean to edit the source; Word is the safer editor for documents.</p>
-
-<h2>Read-only shares</h2>
-<p>A view-only text file locks the editor and says <em>Read only</em>.</p>
-
-<div class="help-callout">New text files live in <code>/documents</code> and appear in Files like every other file.</div>
 `,
         },
         {
           slug: 'planner',
           title: 'Planner',
           icon: 'planner',
-          summary: 'Lists of tasks, priorities and due dates.',
+          summary: 'Lists, tasks, priorities and due dates.',
           body: `
 <p>The planner is a board of lists. A new planner has one list, <strong>Tasks</strong>; add one per project, person or week.</p>
 
-<h2>Adding a task</h2>
-<p>Type in the field at the foot of a list and press <kbd>Enter</kbd>. The task appears with a checkbox, a priority dot and a menu.</p>
-
-<h2>Ticking work off</h2>
-<p>The checkbox marks a task done and fades it. The task stays in its list so you can see what you finished. Turn on <strong>Hide completed tasks</strong> in Settings to hide ticked tasks. The chip at the top counts open and late tasks.</p>
+<h2>Add and complete</h2>
+<p>Type in the field at the foot of a list and press <kbd>Enter</kbd>. The checkbox marks a task done and fades it. The task stays in its list so you can see what you finished. Turn on <strong>Hide completed tasks</strong> in Settings to hide ticked tasks. The chip at the top counts open and late tasks.</p>
 
 <h2>Priority and dates</h2>
 <p>The dot cycles normal, high and low. A task with a due date shows a chip: <em>Today</em>, <em>Tomorrow</em> or a short date, in the accent colour when late. Click the chip to change the date.</p>
 
-<h2>The task menu</h2>
-<p><strong>⋯</strong> opens <strong>Rename</strong>, <strong>Due</strong>, <strong>Mark as done</strong>, <strong>Move to</strong> and <strong>Delete</strong>. Double-click a task to rename it.</p>
-<ul>
-  <li><strong>On a computer:</strong> drag a card into another list.</li>
-  <li><strong>On a phone or tablet:</strong> use <strong>Move to</strong>.</li>
-</ul>
+<h2>Task menu</h2>
+<p><strong>⋯</strong> opens Rename, Due, Mark as done, Move to and Delete. Double-click a task to rename it. On a computer, drag a card into another list. On a phone or tablet, use <strong>Move to</strong>.</p>
 
 <h2>Lists</h2>
 <p><strong>New list</strong> adds a column. Click a list name to rename it. The list menu adds a task, clears completed ones, or deletes the list and its tasks after asking. One list always remains.</p>
@@ -328,13 +288,10 @@ const HELP = {
 <p>The calendar shows one month. The arrows move back and forward, <strong>Today</strong> returns to this month, and the chip counts visible events.</p>
 
 <h2>Calendars and colours</h2>
-<p>Every event belongs to a calendar with a name and colour. The left panel lists them with counts. <strong>+</strong> adds one; the menu renames, recolours or deletes it; the eye hides it without deleting anything. A view-only calendar is marked <em>Read only</em>.</p>
+<p>Every event belongs to a calendar with a name and colour. The left panel lists them with counts. <strong>+</strong> adds one; its menu renames, recolours or deletes it; the eye hides it without deleting anything. A view-only calendar is marked <em>Read only</em>.</p>
 
-<h2>Adding an event</h2>
-<p>Click or tap a day. On a wide screen the day opens in the right panel; on a phone it opens as a sheet. Type a title, choose a calendar and press <strong>Add</strong>.</p>
-
-<h2>Editing and moving</h2>
-<p>Click an event to change its title, date, calendar or notes, or to delete it. On a computer you can drag an event to another day. On a phone, change the date in the event sheet.</p>
+<h2>Events</h2>
+<p>Click or tap a day. On a wide screen the day opens in the right panel; on a phone it opens as a sheet. Type a title, choose a calendar and press <strong>Add</strong>. Click an event to change its title, date, calendar or notes, or to delete it. On a computer, drag an event to another day. On a phone, change the date in the event sheet.</p>
 
 <h2>Tasks with dates</h2>
 <p>A planner task with a due date appears on its day with a tick. Ticking it here also completes it in the planner.</p>
@@ -354,22 +311,19 @@ const HELP = {
           icon: 'chat',
           summary: 'Group conversations, invites, shared files and notifications.',
           body: `
-<p>Chats is for group messages. A group is a hidden file in <code>/data/chats</code>, so it never appears in Files. A group holds 2 to 20 people and has a name and colour icon.</p>
+<p>Chats is for group messages. A group is a hidden file in <code>/data/chats</code>, so it never appears in Files. A group needs a name and a colour icon, and at least two people before messages can be sent. There is no member limit.</p>
 
-<h2>Create a group</h2>
-<p>Choose <strong>+</strong> in Chats. Pick a name and icon, then add people by username or send a join link after creating it. A group needs two people before messages can be sent. The creator is the admin.</p>
-
-<h2>People and invites</h2>
-<p>The admin adds or removes people and makes the join link. Members can leave; only the admin can delete the group. The <strong>People</strong> sheet shows the admin, members and count.</p>
+<h2>Create and invite</h2>
+<p>Choose <strong>+</strong> in Chats. Pick a name and icon, then add people by username or send a join link after creating it. The creator is the admin. The admin adds or removes people and makes the join link; members can leave; only the admin can delete the group. <strong>People</strong> shows the admin, members and count.</p>
 
 <h2>Messages</h2>
-<p>New messages appear while the page is open. A message that mentions <code>@yourusername</code> can raise a desktop notification when the page is not focused; allow notifications with the button at the foot of the chat list. Mute a group from its header or <strong>⋯</strong> menu.</p>
-<p>Type <code>@YophAI</code> to summon the assistant. It reads the last 50 messages, replies in the group and uses the file access of the person who summoned it. See <a href="help.html#/ai">Yoph AI</a>.</p>
+<p>New messages appear while the page is open. Messages from one person within five minutes are grouped under the first message. A message that mentions <code>@yourusername</code> can raise a desktop notification when the page is not focused; allow notifications with the button at the foot of the chat list. Mute a group from its header or <strong>⋯</strong> menu.</p>
+<p>Type <code>@</code> to list people in the group; choose one to fill it in. Type <code>@yophai</code> to summon the assistant. It reads the last 50 messages, replies in the group and uses the file access of the person who summoned it. See <a href="help.html#/ai">Yoph AI</a>.</p>
 
 <h2>Sharing files</h2>
-<p>The paperclip shares a file from your account as a view or edit link. The link works like any other share link, so people can open it without being in the group. Files shared in a chat are not copied into it.</p>
+<p>The paperclip shares a file from your account as a view or edit link. The link works like any share link, so people can open it without being in the group. Files shared in a chat are not copied into it.</p>
 
-<h2>Deleting and leaving</h2>
+<h2>Leaving and deleting</h2>
 <p>The admin can delete the group; every message and the join link are removed. A member can leave from the <strong>⋯</strong> menu. Either way, the hidden group file leaves your account.</p>
 
 <div class="help-callout">Group chats are separate from Yoph AI conversations. Assistant chats live in <code>/chats</code>.</div>
@@ -389,16 +343,11 @@ const HELP = {
 <h2>Zooming</h2>
 <p><kbd>+</kbd> and <kbd>-</kbd> zoom, <kbd>0</kbd> fits the whole line, and <kbd>Ctrl</kbd> + wheel zooms around the pointer.</p>
 
-<h2>Adding and moving</h2>
-<p>Pick a date, type what happened, choose a calendar and press <strong>Add</strong>. A point is an event, so it appears in the calendar too. Drag a point sideways to move it to another day.</p>
-
-<h2>Deleting</h2>
-<p>Click a point to delete it. The dialog names the event and asks first.</p>
+<h2>Adding, moving and deleting</h2>
+<p>Pick a date, type what happened, choose a calendar and press <strong>Add</strong>. A point is an event, so it appears in the calendar too. Drag a point sideways to move it to another day. Click a point to delete it; the dialog names the event and asks first.</p>
 
 <h2>Shared calendars</h2>
 <p>A view-only calendar is marked in the legend. Its points cannot be dragged, and the add form is hidden if every calendar is read only.</p>
-
-<div class="help-callout">An empty timeline says so. Add two points a month apart to see how the spacing works.</div>
 `,
         },
         {
@@ -490,8 +439,8 @@ const HELP = {
 <p>Shared files keep their path in the owner's tree, so they can appear outside these folders. If a name clashes, yours keeps the plain name and the shared one is shown as <code>name (Owner)</code>.</p>
 
 <h2>Working with a file</h2>
-<p>Click a row to preview it. The buttons above the preview open, share, rename, download or delete it. Drawings also have <strong>Export PNG</strong>.</p>
-<p><strong>Open with…</strong> lists every app that can open the file. Double-click skips the sheet and opens the default app. A <code>.txt</code> file opens in the Text editor; a document offers Word and Text.</p>
+<p>Click a row to preview it. The buttons above the preview open, share, rename, download or delete it; rename and delete appear only for files you own. Drawings also have <strong>Export PNG</strong>.</p>
+<p><strong>Open with…</strong> lists every app that can open the file. Double-click opens the default app. A <code>.txt</code> file opens in the Text editor; a document offers Word and Text.</p>
 
 <h2>Adding and moving</h2>
 <p><strong>New folder</strong> makes a folder. <strong>Upload</strong> adds files from your device as text; files over 400 KB are refused. Drag a row onto a folder to move it, or drag files in from your desktop. System folders keep their names.</p>
@@ -512,7 +461,7 @@ const HELP = {
           slug: 'sharing',
           title: 'Sharing',
           icon: 'share',
-          summary: 'Links, people, and what recipients can do.',
+          summary: 'Links, people and what recipients can do.',
           body: `
 <p>Share a file or a whole calendar. A shared file appears in the other person's Files list; a shared calendar appears in their Calendar list. Both open in the matching tool.</p>
 
@@ -523,13 +472,13 @@ const HELP = {
 <p>Calendar and Timeline have a <strong>Share</strong> button. If you have more than one calendar, pick which one. The same link and people controls apply.</p>
 
 <h2>Opening a shared link</h2>
-<p>The link opens a page with the item's name and owner. Signed out, it offers sign in first. Signed in, the button adds it to your account and opens it in its tool. Opening the same link twice is safe.</p>
+<p>The link opens a page with the item's name and owner. Signed out, it asks you to sign in first. Signed in, opening the link adds it to your account and opens it in its tool. Opening the same link twice is safe.</p>
 
 <h2>What recipients can do</h2>
 <table>
   <tr><th>Access</th><th>What they can do</th></tr>
   <tr><td>Can view</td><td>Read the file, calendar or chat. Editing is refused.</td></tr>
-  <tr><td>Can edit</td><td>Read and change it, including rename or move where the tool allows. Removing it from their list leaves the owner's copy in place.</td></tr>
+  <tr><td>Can edit</td><td>Read and change it in its tool. The owner still controls the file. Removing it from their list leaves the owner's copy in place.</td></tr>
 </table>
 <p>A share on a folder covers everything inside it, including files added later. Recipients can remove a shared item from their own list; the owner's copy stays.</p>
 
@@ -551,16 +500,11 @@ const HELP = {
 <p>Your work is already in your account, so a backup is extra safety, not the only copy.</p>
 
 <h2>Exporting</h2>
-<p>Settings → <strong>Files and data</strong> → <strong>Export</strong>. You get one file named like <code>yoph-backup-YYYY-MM-DD.json</code> containing:</p>
-<ul>
-  <li>every file in your tree, with its path and contents;</li>
-  <li>your folders;</li>
-  <li>your preferences and theme.</li>
-</ul>
+<p>Settings → <strong>Files and data</strong> → <strong>Export</strong>. You get one file named like <code>yoph-backup-YYYY-MM-DD.json</code> containing every file in your tree, your folders, your preferences and your theme.</p>
 <p>It is plain JSON. Open it in any text editor to read it or pull a document out by hand.</p>
 
 <h2>Restoring</h2>
-<p>Settings → <strong>Restore</strong>, then pick the file. It asks before writing anything. The backup's files are written back into your account: a matching path is replaced, and files that are not in the backup stay.</p>
+<p>Settings → <strong>Restore</strong>, then pick the file. It asks before writing anything. The backup's files are written back into your account: a matching path is replaced, and files that are not in the backup stay. Preferences and theme are restored too.</p>
 
 <div class="help-callout">A backup is readable by anyone who opens it. It is your documents, not a password vault.</div>
 `,
@@ -569,7 +513,7 @@ const HELP = {
           slug: 'privacy',
           title: 'Where your work lives',
           icon: 'shield',
-          summary: 'Your account, the browser cache, and the assistant.',
+          summary: 'Your account, the browser cache and the assistant.',
           body: `
 <p>Your work is stored in your account on Yoph's server, and cached in this browser so pages open quickly.</p>
 
@@ -602,7 +546,7 @@ const HELP = {
   <li>Check you are signed in to the right account.</li>
   <li>Wait a moment. The first sync after opening a page can take a few seconds.</li>
   <li>Search in Files. Documents are in <code>/documents</code> and drawings in <code>/drawings</code>; shared files can be elsewhere.</li>
-  <li>A link share appears only after you open its link and add it. A share sent to your username appears on its own.</li>
+  <li>A link share appears only after you open its link. A share sent to your username appears on its own.</li>
 </ul>
 
 <h2>Changes do not reach another device</h2>

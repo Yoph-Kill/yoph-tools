@@ -121,6 +121,9 @@ const AccountSection = (() => {
       const password = box.body.querySelector('#sec-new').value;
       const username = box.body.querySelector('#sec-username').value.trim();
       if (!currentPassword) return UI.toast('Enter your current password.');
+      if (username.toLowerCase() === 'yophai' && username.toLowerCase() !== me.username) {
+        return UI.toast('That username is reserved for Yoph AI.');
+      }
       box.ok.disabled = true;
       try {
         await Cloud.updateCredentials({ currentPassword, username, password });

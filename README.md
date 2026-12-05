@@ -43,7 +43,7 @@ Every app requires an account; Help and shared links open without one. `assets/c
 
 Sharing is per file. A link has a mode (`view` or `edit`), and people can be added by username. A grant on a folder covers everything inside it. Recipients can edit, rename and move with `edit`; removing an item from their list leaves the owner's copy. `assets/share.js` is the sheet used by Files, Calendar and Timeline; `share.html` is the link landing page.
 
-Chats reuses this system. A group is a JSON file in `/data/chats`, owned by its admin and shared with members. Adding someone creates an `edit` share; a join link is the file's share link wrapped in `chats.html?join=`. Because `/data` is hidden in Files, group chats do not appear there. The admin can add or remove people and delete the group; members can leave. Groups hold 2 to 20 people.
+Chats reuses this system. A group is a JSON file in `/data/chats`, owned by its admin and shared with members. Adding someone creates an `edit` share; a join link is the file's share link wrapped in `chats.html?join=`. Because `/data` is hidden in Files, group chats do not appear there. The admin can add or remove people and delete the group; members can leave. Groups need at least two people and have no member limit.
 
 The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 1 MB account limit and a 1 MB file limit. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
 

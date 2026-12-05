@@ -38,6 +38,11 @@ export const AVATAR_COLORS = ['#dd7e6b', '#f2b880', '#7fa99b', '#6b8afd', '#b39d
   '#4db6ac', '#ffb74d', '#9575cd', '#4fc3f7', '#aed581', '#f06292'];
 
 export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/;
+export const RESERVED_USERNAMES = new Set(['yophai']);
+
+export function usernameIsReserved(username: string): boolean {
+  return RESERVED_USERNAMES.has(String(username || '').trim().toLowerCase());
+}
 
 const encoder = new TextEncoder();
 

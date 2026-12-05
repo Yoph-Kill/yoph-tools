@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=69">
+<link rel="stylesheet" href="assets/site.css?v=71">
 </head>
 <body>
 <div class="app">
@@ -59,8 +59,9 @@
           <div class="chats-messages" id="chats-messages" aria-live="polite"></div>
           <div class="chats-composer" id="chats-composer">
             <button class="btn icon" id="chats-file" title="Share a file" aria-label="Share a file"></button>
-            <textarea class="chats-input" id="chats-input" rows="1" maxlength="4000" placeholder="Message the group…" title="Use @YophAI to summon the assistant"></textarea>
+            <textarea class="chats-input" id="chats-input" rows="1" maxlength="4000" placeholder="Message the group…" title="Use @YophAI to summon the assistant" aria-autocomplete="list" aria-controls="chats-mentions" aria-expanded="false"></textarea>
             <button class="btn primary icon" id="chats-send" title="Send" aria-label="Send"></button>
+            <div class="chats-mentions" id="chats-mentions" role="listbox" aria-label="Mention someone" hidden></div>
           </div>
           <div class="chats-note" id="chats-note" hidden></div>
         </div>
@@ -74,7 +75,7 @@
 <script src="assets/icons.js?v=65"></script>
 <script src="assets/ui.js?v=71"></script>
 <script src="assets/ai.js?v=71"></script>
-<script src="assets/chat-store.js?v=4"></script>
-<script src="assets/app-chats.js?v=6"></script>
+<script src="assets/chat-store.js?v=6"></script>
+<script src="assets/app-chats.js?v=8"></script>
 </body>
 </html>

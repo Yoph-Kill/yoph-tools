@@ -4,7 +4,7 @@
 import type { Db, Env } from './lib.ts';
 import {
   AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, USERNAME_RE, byteLength, hashPassword, joinPath,
-  letterFor, newId, nowIso, parentPath, pickColor, str, verifyPassword,
+  letterFor, newId, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
 } from './lib.ts';
 import { fileMeta, makeStore, publicUser, requireWrite, type UserRow } from './store.ts';
 import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
@@ -225,6 +225,7 @@ export function createApi(db: Db, env: Env) {
       if (!USERNAME_RE.test(username)) {
         throw new ApiError(400, 'Usernames are 3 to 24 characters: letters, numbers, dots, dashes or underscores.');
       }
+      if (usernameIsReserved(username)) throw new ApiError(409, 'That username is reserved for Yoph AI.');
       const password = typeof payload.password === 'string' ? payload.password : '';
       if (password.length < 8) throw new ApiError(400, 'Passwords need at least 8 characters.');
       if (await store.userByUsername(username)) throw new ApiError(409, 'That username is taken.');
@@ -310,6 +311,7 @@ export function createApi(db: Db, env: Env) {
       if (typeof payload.username === 'string' && payload.username.trim().toLowerCase() !== ctx.user.username) {
         const username = payload.username.trim().toLowerCase();
         if (!USERNAME_RE.test(username)) throw new ApiError(400, 'That username cannot be used.');
+        if (usernameIsReserved(username)) throw new ApiError(409, 'That username is reserved for Yoph AI.');
         if (await store.userByUsername(username)) throw new ApiError(409, 'That username is taken.');
         patch.username = username;
       }

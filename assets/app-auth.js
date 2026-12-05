@@ -25,6 +25,7 @@
 
     if (!username || !password) return fail('Fill in your username and password.');
     if (password.length < 8) return fail('Passwords need at least 8 characters.');
+    if (mode === 'signup' && username.toLowerCase() === 'yophai') return fail('That username is reserved for Yoph AI.');
 
     busy(mode === 'signup' ? 'Creating…' : 'Signing in…');
     try {

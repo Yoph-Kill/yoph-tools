@@ -11,6 +11,7 @@
     stick: true,
     seen: readSeen(),
     timer: 0,
+    mention: null,
   };
 
   const el = id => document.getElementById(id);
@@ -214,6 +215,7 @@
     state.current = chat;
     state.info = null;
     state.stick = true;
+    closeMentions();
     document.getElementById('chats-shell').classList.add('thread-open');
     if (!(options && options.keepUrl)) {
       try { history.replaceState(null, '', 'chats.html?group=' + encodeURIComponent(chat.path)); } catch (_) {}
@@ -234,6 +236,7 @@
   function closeChat() {
     state.current = null;
     state.info = null;
+    closeMentions();
     document.getElementById('chats-shell').classList.remove('thread-open');
     if (blankHome) el('chats-blank').innerHTML = blankHome;
     try { history.replaceState(null, '', 'chats.html'); } catch (_) {}
@@ -258,7 +261,7 @@
     el('chats-name').textContent = chat.name;
     const admin = info && info.admin ? Cloud.nameOf(info.admin) : (chat.adminName || 'Admin');
     const count = info ? info.count : 1;
-    el('chats-meta').textContent = count + ' of ' + Chats.MAX_MEMBERS + ' people · Admin ' + admin
+    el('chats-meta').textContent = count + (count === 1 ? ' person' : ' people') + ' · Admin ' + admin
       + (count < Chats.MIN_MEMBERS ? ' · add someone to start' : '');
 
     const muted = Chats.isMuted(chat.id);
@@ -296,6 +299,106 @@
     return esc(text).replace(/(^|\s)(@[a-z0-9][a-z0-9._-]{2,23})/gi, (all, before, mention) => before + '<span class="mention">' + mention + '</span>');
   }
 
+  function sameChain(previous, message) {
+    if (!previous || !message) return false;
+    if (previous.kind === 'system' || message.kind === 'system') return false;
+    if (previous.authorId !== message.authorId) return false;
+    if ((previous.kind === 'ai') !== (message.kind === 'ai')) return false;
+    return Math.abs(Number(message.at) - Number(previous.at)) <= 5 * 60 * 1000;
+  }
+
+  function mentionCandidates() {
+    const seen = new Set();
+    const out = [];
+    const add = (user, ai) => {
+      const username = String(user && user.username || '').toLowerCase();
+      if (!username || seen.has(username)) return;
+      seen.add(username);
+      out.push({
+        username,
+        name: ai ? 'Yoph AI' : Cloud.nameOf(user),
+        ai: Boolean(ai),
+        user,
+      });
+    };
+    if (state.info) {
+      add(state.info.admin, false);
+      state.info.people.forEach(person => add(person.user, false));
+    }
+    add({ username: 'yophai', displayName: 'Yoph AI', avatar: { color: '#6b8afd', emoji: '✦' } }, true);
+    return out;
+  }
+
+  function mentionContext() {
+    const input = el('chats-input');
+    const caret = input.selectionStart;
+    if (caret == null) return null;
+    const before = input.value.slice(0, caret);
+    const match = before.match(/(^|[\s([{])@([a-z0-9._-]*)$/i);
+    if (!match) return null;
+    return {
+      start: caret - match[2].length - 1,
+      end: caret,
+      query: match[2].toLowerCase(),
+    };
+  }
+
+  function closeMentions() {
+    state.mention = null;
+    const box = el('chats-mentions');
+    if (box) {
+      box.hidden = true;
+      box.innerHTML = '';
+    }
+    el('chats-input').setAttribute('aria-expanded', 'false');
+  }
+
+  function renderMentions() {
+    const box = el('chats-mentions');
+    const mention = state.mention;
+    if (!mention || !mention.items.length) return closeMentions();
+    box.innerHTML = mention.items.map((item, index) => `<button class="chats-mention${index === mention.index ? ' on' : ''}" type="button" role="option" aria-selected="${index === mention.index}" data-mention="${esc(item.username)}">
+      ${item.ai
+        ? '<span class="avatar chats-ai-face chats-mention-face" style="--av:#6b8afd" aria-hidden="true">✦</span>'
+        : Cloud.avatar(item.user, 26)}
+      <span class="grow"><b>${esc(item.name)}</b><small>@${esc(item.username)}</small></span>
+      ${item.ai ? '<span class="badge">AI</span>' : ''}
+    </button>`).join('');
+    box.hidden = false;
+    el('chats-input').setAttribute('aria-expanded', 'true');
+  }
+
+  function updateMentions() {
+    const context = mentionContext();
+    if (!context) return closeMentions();
+    const items = mentionCandidates()
+      .filter(item => item.username.startsWith(context.query) || item.name.toLowerCase().includes(context.query))
+      .slice(0, 7);
+    if (!items.length) return closeMentions();
+    const previous = state.mention;
+    const index = previous && previous.query === context.query ? Math.min(previous.index, items.length - 1) : 0;
+    state.mention = { context, items, index, query: context.query };
+    renderMentions();
+  }
+
+  function chooseMention(index) {
+    const mention = state.mention;
+    if (!mention) return;
+    const item = mention.items[index];
+    if (!item) return;
+    const input = el('chats-input');
+    const after = input.value.slice(mention.context.end);
+    const spacer = /^\s/.test(after) ? '' : ' ';
+    const inserted = '@' + item.username + spacer;
+    input.value = input.value.slice(0, mention.context.start) + inserted + after;
+    const caret = mention.context.start + inserted.length;
+    input.setSelectionRange(caret, caret);
+    closeMentions();
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+    input.focus();
+  }
+
   function messageBody(message) {
     if (message.kind === 'file') {
       const file = message.file || {};
@@ -322,16 +425,17 @@
       return;
     }
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
-    box.innerHTML = messages.map(message => {
+    box.innerHTML = messages.map((message, index) => {
       if (message.kind === 'system') {
         return `<div class="chats-system">${esc(message.text)}</div>`;
       }
       const mine = message.authorId === me().id;
       const ai = message.kind === 'ai' || message.authorId === 'ai';
-      return `<div class="chats-msg${mine ? ' mine' : ''}${ai ? ' ai' : ''}" data-message="${esc(message.id)}">
-        ${personAvatar(message, 28)}
+      const chained = sameChain(messages[index - 1], message);
+      return `<div class="chats-msg${mine ? ' mine' : ''}${ai ? ' ai' : ''}${chained ? ' chain' : ''}" data-message="${esc(message.id)}">
+        ${chained ? '' : personAvatar(message, 28)}
         <div class="chats-msg-main">
-          <div class="chats-who"><b>${esc(mine ? 'You' : message.authorName)}</b>${ai ? '<span class="badge">AI</span>' : ''}<small>${when(message.at)}</small></div>
+          ${chained ? '' : `<div class="chats-who"><b>${esc(mine ? 'You' : message.authorName)}</b>${ai ? '<span class="badge">AI</span>' : ''}<small>${when(message.at)}</small></div>`}
           ${messageBody(message)}
         </div>
       </div>`;
@@ -345,6 +449,7 @@
     const input = el('chats-input');
     const text = input.value.trim();
     if (!text) return;
+    closeMentions();
     state.busy = true;
     input.value = '';
     input.style.height = '';
@@ -398,31 +503,40 @@
       return;
     }
     const box = openSheet(`<h2>Share a file</h2>
-      <p class="section-desc">The link opens with the same viewer or editor as Files. People in this chat can use it.</p>
-      <div class="chats-file-pick" id="chats-file-pick">
-        ${files.map((path, index) => `<label class="chats-file-option">
-          <input type="radio" name="chats-file" value="${esc(path)}" ${index === 0 ? 'checked' : ''}>
-          ${UI.icon(iconFor(path), 18)}<span>${esc(base(path))}</span>
-        </label>`).join('')}
-      </div>
-      <div class="field" style="margin-top:14px">
-        <label for="chats-file-mode">Link permission</label>
-        <select class="input" id="chats-file-mode">
-          <option value="view">Can view</option>
-          <option value="edit">Can edit</option>
-        </select>
+      <p class="section-desc">Pick a file and what people can do with it.</p>
+      <div class="chats-share-form">
+        <div class="field">
+          <label for="chats-file-pick">File</label>
+          <select class="input" id="chats-file-pick">
+            ${files.map(path => `<option value="${esc(path)}">${esc(base(path))}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>Permission</label>
+          <div class="segmented" id="chats-file-mode">
+            <button type="button" data-mode="view" class="on">Can view</button>
+            <button type="button" data-mode="edit">Can edit</button>
+          </div>
+        </div>
       </div>
       <div class="actions">
         <button class="btn ghost" data-close="1" type="button">Cancel</button>
         <button class="btn primary" id="chats-file-post" type="button">Post link</button>
       </div>`);
+    const modes = box.root.querySelector('#chats-file-mode');
+    modes.addEventListener('click', event => {
+      const button = event.target.closest('[data-mode]');
+      if (!button) return;
+      modes.querySelectorAll('[data-mode]').forEach(item => item.classList.toggle('on', item === button));
+    });
     const post = box.root.querySelector('#chats-file-post');
     post.addEventListener('click', async () => {
-      const picked = box.root.querySelector('input[name="chats-file"]:checked');
+      const picked = box.root.querySelector('#chats-file-pick');
       if (!picked) return;
       post.disabled = true;
       try {
-        state.current = await Chats.shareFile(state.current, picked.value, box.root.querySelector('#chats-file-mode').value);
+        const mode = modes.querySelector('[data-mode].on');
+        state.current = await Chats.shareFile(state.current, picked.value, mode ? mode.dataset.mode : 'view');
         box.close();
         state.stick = true;
         renderMessages();
@@ -446,11 +560,10 @@
     const info = await Chats.members(chat);
     state.info = info;
     renderMain();
-    const full = info.count >= Chats.MAX_MEMBERS;
     const adminName = info.admin ? Cloud.nameOf(info.admin) : (chat.adminName || 'Admin');
     const adminUser = info.admin && info.admin.username ? '@' + info.admin.username : '';
     box.body.innerHTML = `
-      <p class="section-desc">${info.count} of ${Chats.MAX_MEMBERS} people. Groups need at least ${Chats.MIN_MEMBERS}. Only the admin can add or remove people.</p>
+      <p class="section-desc">${info.count} ${info.count === 1 ? 'person' : 'people'}. Groups need at least ${Chats.MIN_MEMBERS}. Only the admin can add or remove people.</p>
       <div class="chats-people">
         <div class="chats-person">
           ${info.admin ? Cloud.avatar(info.admin, 30) : ''}
@@ -468,7 +581,7 @@
           <h3>Add by username</h3>
           <div class="share-link">
             <input class="input" id="chats-add-user" placeholder="Username" autocapitalize="none" spellcheck="false">
-            <button class="btn sm" id="chats-add" type="button" ${full ? 'disabled' : ''}>Add</button>
+            <button class="btn sm" id="chats-add" type="button">Add</button>
           </div>
           <h3>Join link</h3>
           ${info.link
@@ -614,7 +727,7 @@
       <div class="field">
         <label for="group-people">People by username</label>
         <input class="input" id="group-people" placeholder="@alex, @sam (optional)" autocapitalize="none" spellcheck="false">
-        <div class="hint">Groups hold 2–20 people. You can also send a join link after creating it.</div>
+        <div class="hint">Add as many people as you like, or send a join link after creating it.</div>
       </div>
       <div class="actions">
         <button class="btn ghost" data-close="1" type="button">Cancel</button>
@@ -652,7 +765,6 @@
       }
       const usernames = box.root.querySelector('#group-people').value
         .split(/[,\s]+/).map(value => value.replace(/^@/, '').trim()).filter(Boolean);
-      if (usernames.length > Chats.MAX_MEMBERS - 1) return UI.toast('A group holds at most ' + Chats.MAX_MEMBERS + ' people.');
       create.disabled = true;
       create.textContent = 'Creating…';
       try {
@@ -771,7 +883,36 @@
     });
     el('chats-file').addEventListener('click', shareFile);
     el('chats-send').addEventListener('click', send);
+    el('chats-mentions').addEventListener('mousedown', event => {
+      if (event.target.closest('[data-mention]')) event.preventDefault();
+    });
+    el('chats-mentions').addEventListener('click', event => {
+      const button = event.target.closest('[data-mention]');
+      if (!button || !state.mention) return;
+      const index = state.mention.items.findIndex(item => item.username === button.dataset.mention);
+      if (index >= 0) chooseMention(index);
+    });
     el('chats-input').addEventListener('keydown', event => {
+      if (state.mention) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const step = event.key === 'ArrowDown' ? 1 : -1;
+          const total = state.mention.items.length;
+          state.mention.index = (state.mention.index + step + total) % total;
+          renderMentions();
+          return;
+        }
+        if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+          event.preventDefault();
+          chooseMention(state.mention.index);
+          return;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeMentions();
+          return;
+        }
+      }
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
         send();
@@ -780,6 +921,13 @@
     el('chats-input').addEventListener('input', event => {
       event.target.style.height = 'auto';
       event.target.style.height = Math.min(event.target.scrollHeight, 160) + 'px';
+      updateMentions();
+    });
+    el('chats-input').addEventListener('click', updateMentions);
+    el('chats-input').addEventListener('blur', () => {
+      setTimeout(() => {
+        if (!document.activeElement || !document.activeElement.closest('#chats-mentions')) closeMentions();
+      }, 120);
     });
     el('chats-messages').addEventListener('scroll', () => {
       const box = el('chats-messages');

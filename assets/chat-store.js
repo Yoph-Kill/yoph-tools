@@ -4,7 +4,6 @@
 const Chats = (() => {
   const DIR = '/data/chats';
   const APP = 'yoph-chats';
-  const MAX_MEMBERS = 20;
   const MIN_MEMBERS = 2;
   const MAX_MESSAGES = 500;
   const MAX_TEXT = 4000;
@@ -151,7 +150,7 @@ const Chats = (() => {
     const fresh = read(chat.path) || chat;
     await system(fresh, (person.displayName || person.username) + ' created the group.');
     const wanted = Array.isArray(usernames) ? usernames : [];
-    for (const username of wanted.slice(0, MAX_MEMBERS - 1)) {
+    for (const username of wanted) {
       try {
         await addMember(chat, username);
       } catch (err) {
@@ -289,7 +288,6 @@ const Chats = (() => {
     if (!name) throw new Error('Enter a username.');
     const info = await members(chat);
     if (!info.canManage) throw new Error('Only the admin can add people.');
-    if (info.count >= MAX_MEMBERS) throw new Error('This chat already has ' + MAX_MEMBERS + ' people.');
     if (info.people.some(person => person.user && person.user.username === name)) {
       throw new Error('@' + name + ' is already in this chat.');
     }
@@ -329,10 +327,6 @@ const Chats = (() => {
     const chat = read(file.path);
     if (!chat) throw new Error('That link is not a group chat.');
     const info = await members(chat);
-    if (info.count > MAX_MEMBERS) {
-      try { await Cloud.leaveShare(added.fileId); await Cloud.adapter().sync(); } catch (_) {}
-      throw new Error('This chat is full (' + MAX_MEMBERS + ' people).');
-    }
     if (info.count >= MIN_MEMBERS) {
       await system(chat, (me().displayName || me().username) + ' joined the group.');
     }
@@ -383,7 +377,7 @@ const Chats = (() => {
   }
 
   return {
-    DIR, APP, MAX_MEMBERS, MIN_MEMBERS, MAX_MESSAGES, COLORS, fileUrl, joinUrl,
+    DIR, APP, MIN_MEMBERS, MAX_MESSAGES, COLORS, fileUrl, joinUrl,
     list, read, find, create, save, refresh, append, sendText, system, aiReply,
     shareFile, members, addMember, removeMember, makeLink, join, leave, remove,
     isMuted, setMuted, messagesOf, lastMessage, mentionsMe, mentionsAi, askAi,
