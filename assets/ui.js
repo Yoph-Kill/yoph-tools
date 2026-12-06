@@ -52,8 +52,12 @@ const UI = (() => {
 
   /* unsaved changes ------------------------------------------------------- */
   const dirtyReasons = new Set();
+  /* Hubs and file pickers can mark the shared cloud flag while a new file is
+     being created. They are not editors, so they must not hold the page. */
+  const EDITOR_PAGE = /^(word-editor|text-editor|paint-canvas|ai)\.html$/;
 
   function warnBeforeLeaving(event) {
+    if (!EDITOR_PAGE.test(location.pathname.split('/').pop())) return;
     event.preventDefault();
     event.returnValue = 'Your last change has not reached your account yet.';
     return event.returnValue;
@@ -93,6 +97,7 @@ const UI = (() => {
     aiModel: '',
     aiBase: '',
     aiAccess: 'write',       // off | read | write
+    aiChatAccess: 'never',   // never | ask | allow
   };
   let staged = {};
 
@@ -220,6 +225,7 @@ const UI = (() => {
       model: p.aiModel || '',
       base: p.aiBase || '',
       access: ['off', 'read', 'write'].includes(p.aiAccess) ? p.aiAccess : 'write',
+      chatAccess: ['never', 'ask', 'allow'].includes(p.aiChatAccess) ? p.aiChatAccess : 'never',
     };
     try { cfg.key = localStorage.getItem(AI_KEY) || ''; } catch (_) { cfg.key = ''; }
     if (!AI_PROVIDERS[cfg.provider]) cfg.provider = 'builtin';
@@ -239,7 +245,8 @@ const UI = (() => {
       try { localStorage.setItem(AI_KEY, next.key || ''); } catch (_) {}
     }
     const staged = {
-      aiProvider: next.provider, aiModel: next.model, aiBase: next.base, aiAccess: next.access,
+      aiProvider: next.provider, aiModel: next.model, aiBase: next.base,
+      aiAccess: next.access, aiChatAccess: next.chatAccess,
     };
     Object.keys(staged).forEach(key => {
       if (staged[key] !== undefined) prefs.stage(key, staged[key]);
@@ -508,8 +515,11 @@ const UI = (() => {
     const rail = document.querySelector('.rail');
     let signedIn = true;
     if (typeof Cloud !== 'undefined') {
-      if (open && !Cloud.hasToken) Cloud.boot().catch(() => {});
-      else signedIn = await Cloud.boot().catch(() => open);
+      if (open) {
+        if (Cloud.hasToken) Cloud.boot().catch(() => {});
+      } else {
+        signedIn = await Cloud.boot().catch(() => open);
+      }
     }
     if (rail && !signedIn && !open) {
       /* Every tool needs an account; the sign-in page is the only way in. */
@@ -529,6 +539,7 @@ const UI = (() => {
     noticeCookies();
     wireSyncDial();
     prefs.syncFromCloud();
+    if (signedIn && typeof ChatNotify !== 'undefined') ChatNotify.start();
     document.dispatchEvent(new CustomEvent('vfs-ready'));
     return typeof VFS !== 'undefined' ? VFS : null;
   }

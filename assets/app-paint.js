@@ -165,12 +165,14 @@
   window.addEventListener('pointerup', () => cursorRing.classList.remove('pressed'));
 
   canvas.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) return;
     if (readOnly) {
       e.preventDefault();
       UI.toast('This drawing is read only. Ask the owner for edit access.');
       return;
     }
-    canvas.setPointerCapture(e.pointerId);
+    if (e.pointerType !== 'mouse') e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     const p = point(e);
     const size = Number(sizeInput.value);
 
@@ -203,23 +205,28 @@
   });
 
   canvas.addEventListener('pointermove', e => {
-    if (!drawing) return;
+    if (!e.isPrimary || !drawing) return;
     const p = point(e);
     if (drawing.points) drawing.points.push(p);
     else drawing.b = p;
     composite(drawing);
   });
 
-  canvas.addEventListener('pointerup', () => {
+  function finishDrawing(commit) {
     if (!drawing) return;
     const wide = drawing.points
       ? drawing.points.length > 1
       : Math.abs(drawing.b[0] - drawing.a[0]) > 2 || Math.abs(drawing.b[1] - drawing.a[1]) > 2;
     const finished = drawing;
     drawing = null;
-    if (wide) commitStroke(finished);
+    if (commit && wide) commitStroke(finished);
     else replay();
-  });
+  }
+
+  canvas.addEventListener('pointerup', e => { if (e.isPrimary) finishDrawing(true); });
+  canvas.addEventListener('pointercancel', e => { if (e.isPrimary) finishDrawing(false); });
+  canvas.addEventListener('lostpointercapture', () => finishDrawing(true));
+  window.addEventListener('pointerup', e => { if (e.isPrimary) finishDrawing(true); });
 
   function markSwatches(value) {
     const hex = String(value).toLowerCase();
@@ -453,7 +460,7 @@
         app: 'yoph-paint', version: 2, width: 1200, height: 800,
         layers: [{ id: uid(), name: 'Layer 1', visible: true, strokes: [] }],
         savedAt: new Date().toISOString(),
-      }));
+      }), { quiet: true });
       history.replaceState(null, '', '?doc=' + encodeURIComponent(requested));
     }
 

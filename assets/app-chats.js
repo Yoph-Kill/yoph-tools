@@ -9,7 +9,6 @@
     aiBusy: false,
     aiChat: '',
     stick: true,
-    seen: readSeen(),
     timer: 0,
     mention: null,
     replyTo: null,
@@ -27,17 +26,6 @@
   const el = id => document.getElementById(id);
   const me = () => Cloud.user || { id: '', username: '', displayName: 'You', avatar: {} };
   const esc = text => UI.esc(text);
-
-  function readSeen() {
-    try {
-      const raw = JSON.parse(localStorage.getItem('yoph.chats.seen') || '{}');
-      return raw && typeof raw === 'object' ? raw : {};
-    } catch (_) { return {}; }
-  }
-
-  function saveSeen() {
-    try { localStorage.setItem('yoph.chats.seen', JSON.stringify(state.seen)); } catch (_) {}
-  }
 
   function groupAvatar(icon, size, label) {
     const px = size || 38;
@@ -186,84 +174,6 @@
     if (count) count.textContent = state.chats.length === 1 ? '1 group' : state.chats.length + ' groups';
   }
 
-  function markSeen(chat) {
-    const last = Chats.lastMessage(chat);
-    if (last) state.seen[chat.id] = last.id;
-  }
-
-  function checkNotifications(chats) {
-    if (typeof Notification === 'undefined') return;
-    const username = me().username;
-    let changed = false;
-    for (const chat of chats) {
-      const last = Chats.lastMessage(chat);
-      if (!last) continue;
-      const previous = state.seen[chat.id];
-      if (!previous) {
-        state.seen[chat.id] = last.id;
-        changed = true;
-        continue;
-      }
-      if (previous === last.id) continue;
-      const index = chat.messages.findIndex(message => message.id === previous);
-      const fresh = index >= 0 ? chat.messages.slice(index + 1) : [last];
-      const mentioned = fresh.find(message => message.authorId !== me().id && Chats.mentionsMe(message.text, username));
-      state.seen[chat.id] = last.id;
-      changed = true;
-      if (mentioned && !Chats.isMuted(chat.id) && (document.hidden || !document.hasFocus())) {
-        notify(chat, mentioned);
-      }
-    }
-    if (changed) saveSeen();
-  }
-
-  function notify(chat, message) {
-    if (Notification.permission !== 'granted') return;
-    try {
-      const note = new Notification('Chats · ' + chat.name, {
-        body: message.authorName + ': ' + message.text,
-        tag: 'yoph-chat-' + chat.id,
-        icon: 'assets/icon-192.png',
-      });
-      note.onclick = () => {
-        window.focus();
-        openChat(chat.path);
-        note.close();
-      };
-    } catch (_) { /* the browser may refuse without a user gesture */ }
-  }
-
-  function initNotifications() {
-    const button = el('notify-permission');
-    if (typeof Notification === 'undefined') return;
-    button.hidden = false;
-    const paint = () => {
-      if (Notification.permission === 'granted') {
-        button.innerHTML = UI.icon('notifications', 16) + '<span>Notifications on</span>';
-        button.disabled = false;
-      } else if (Notification.permission === 'denied') {
-        button.innerHTML = UI.icon('notificationsOff', 16) + '<span>Notifications blocked</span>';
-        button.disabled = true;
-      } else {
-        button.innerHTML = UI.icon('notifications', 16) + '<span>Enable notifications</span>';
-        button.disabled = false;
-      }
-    };
-    button.addEventListener('click', async () => {
-      if (Notification.permission === 'granted') {
-        UI.toast('Desktop notifications are on.');
-        return;
-      }
-      if (Notification.permission === 'denied') return;
-      try {
-        await Notification.requestPermission();
-        paint();
-        if (Notification.permission === 'granted') UI.toast('Desktop notifications are on.');
-      } catch (_) { UI.toast('The browser would not ask for notifications.'); }
-    });
-    paint();
-  }
-
   /* open thread --------------------------------------------------------- */
   async function openChat(path, options) {
     const chat = Chats.read(path) || Chats.find(path);
@@ -274,6 +184,7 @@
     const token = ++state.openToken;
     const info = cachedInfo(chat);
     state.current = chat;
+    if (typeof ChatNotify !== 'undefined') ChatNotify.markSeen(chat);
     state.info = info;
     state.infoLoading = !info;
     state.loading = !(chat.messages && chat.messages.length);
@@ -305,7 +216,10 @@
       const [freshInfo, fresh] = await Promise.all([infoPromise, refreshPromise]);
       if (token !== state.openToken || !state.current || state.current.id !== chat.id) return;
       if (freshInfo) state.info = freshInfo;
-      if (fresh) state.current = fresh;
+      if (fresh) {
+        state.current = fresh;
+        if (typeof ChatNotify !== 'undefined') ChatNotify.markSeen(fresh);
+      }
       state.infoLoading = false;
       state.loading = false;
       state.stick = true;
@@ -972,7 +886,7 @@
           }
         }
       }
-      checkNotifications(state.chats);
+      if (typeof ChatNotify !== 'undefined') ChatNotify.check(state.chats);
       if (beforeList !== listSignature(state.chats)) renderList();
       if (currentChanged) {
         renderMain();
@@ -1168,7 +1082,6 @@
       if (group) openChat(group, { keepUrl: true });
       else closeChat({ keepUrl: true });
     });
-    initNotifications();
   }
 
   async function boot() {
@@ -1176,6 +1089,7 @@
     if (typeof Cloud !== 'undefined' && Cloud.whenSynced) await Cloud.whenSynced(20000);
     wire();
     await refreshAll();
+    if (typeof ChatNotify !== 'undefined') ChatNotify.maybePrompt();
     const params = new URLSearchParams(location.search);
     const join = params.get('join');
     const group = params.get('group');

@@ -46,13 +46,16 @@ How to work:
   const LOCKED_DIRS = ['/documents', '/drawings', '/chats', '/data'];
   const lockedPath = path => LOCKED_DIRS.includes(VFS.normalise(path));
 
-  function systemPrompt() {
+  function systemPrompt(options) {
     const now = new Date();
     const stamp = now.toLocaleString(undefined, {
       weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
       hour: 'numeric', minute: '2-digit',
     });
-    return SYSTEM + `\n\nThe current date and time is ${stamp} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Use it whenever the user asks about today, this week or how long something is until a date.`;
+    const chats = options && options.chatTools && config().chatAccess !== 'never'
+      ? '\n\nYou can read the user\'s group chats with list_chats and read_chat when they allow it. Chat access is separate from file access. These tools are read only; never change a chat.'
+      : '';
+    return SYSTEM + chats + `\n\nThe current date and time is ${stamp} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Use it whenever the user asks about today, this week or how long something is until a date.`;
   }
 
   const TOOL_DECLS = {
@@ -113,6 +116,23 @@ How to work:
         type: 'object',
         properties: { query: { type: 'string', description: 'Words to look for, for example "autosave" or "calendar colours".' } },
         required: ['query'],
+      },
+    },
+    list_chats: {
+      name: 'list_chats',
+      description: 'List the group chats in the Chats app, with their names, ids and latest message. Chat access is separate from file access.',
+      parameters: { type: 'object', properties: {} },
+    },
+    read_chat: {
+      name: 'read_chat',
+      description: 'Read recent messages from one group chat. Chat access is separate from file access.',
+      parameters: {
+        type: 'object',
+        properties: {
+          chat: { type: 'string', description: 'Chat id, name, or path.' },
+          limit: { type: 'integer', description: 'How many recent messages to read, up to 100. Defaults to 50.' },
+        },
+        required: ['chat'],
       },
     },
     delete_file: {
@@ -294,6 +314,7 @@ How to work:
     'create_list', 'rename_list', 'delete_list', 'add_task', 'update_task', 'complete_task', 'delete_task',
     'create_calendar', 'add_event', 'update_event', 'move_event', 'delete_event',
   ];
+  const CHAT_TOOLS = ['list_chats', 'read_chat'];
 
   function config() { return UI.aiConfig(); }
   function ready() {
@@ -302,8 +323,9 @@ How to work:
   }
   function needsKey() { const cfg = config(); return !cfg.key && !cfg.proxy && !cfg.server; }
 
-  function declarations(access) {
-    const names = access === 'read' ? READ_TOOLS : access === 'write' ? READ_TOOLS.concat(WRITE_TOOLS) : [];
+  function declarations(access, options) {
+    const names = access === 'read' ? READ_TOOLS.slice() : access === 'write' ? READ_TOOLS.concat(WRITE_TOOLS) : [];
+    if (options && options.chatTools && config().chatAccess !== 'never') names.push(...CHAT_TOOLS);
     return names.map(n => TOOL_DECLS[n]);
   }
 
@@ -390,10 +412,70 @@ How to work:
     return scored.slice(0, 2).map(({ article }) => helpText(article)).join('\n\n---\n\n').slice(0, 6000);
   }
 
-  async function runTool(name, args) {
+  async function findChat(ref) {
+    if (typeof Chats === 'undefined') throw new Error('Chats are not available on this page.');
+    const all = await Chats.list();
+    const key = String(ref || '').trim();
+    if (!key) return null;
+    return Chats.find(key)
+      || all.find(chat => chat.path === key || chat.id === key)
+      || all.find(chat => chat.name.toLowerCase() === key.toLowerCase())
+      || all.find(chat => chat.name.toLowerCase().includes(key.toLowerCase()))
+      || null;
+  }
+
+  function chatLine(chat) {
+    const last = Chats.lastMessage(chat);
+    return {
+      id: chat.id,
+      name: chat.name,
+      path: chat.path,
+      updatedAt: chat.updatedAt,
+      lastMessage: last ? {
+        author: last.authorName || 'Someone',
+        at: last.at,
+        text: last.kind === 'file' ? '[shared file]' : String(last.text || ''),
+      } : null,
+    };
+  }
+
+  async function readGroupChat(args) {
+    const chat = await findChat(args.chat);
+    if (!chat) return 'No chat matches "' + args.chat + '". Call list_chats to see the names and ids.';
+    const fresh = await Chats.refresh(chat, { initial: true });
+    if (!fresh) return 'That chat is no longer available.';
+    const messages = Chats.messagesOf(fresh).filter(message => message.kind !== 'typing');
+    if (!messages.length) return 'The chat "' + fresh.name + '" has no messages.';
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(args.limit) || 50)));
+    const lines = messages.slice(-limit).map(message => {
+      const at = new Date(Number(message.at) || Date.now()).toLocaleString();
+      const who = message.kind === 'ai' ? 'Yoph AI' : (message.authorName || 'Someone');
+      const body = message.kind === 'file'
+        ? '[shared file: ' + ((message.file && message.file.name) || 'a file') + ']'
+        : String(message.text || '');
+      return '[' + at + '] ' + who + ': ' + body;
+    });
+    return ('Chat "' + fresh.name + '" (' + fresh.id + ')\n' + lines.join('\n')).slice(-12000);
+  }
+
+  async function runTool(name, args, options) {
     switch (name) {
       case 'read_help':
         return searchHelp(args.query);
+      case 'list_chats': {
+        if (!options || !options.chatTools || !(await options.allowChat())) {
+          return 'The user did not allow chat access. Answer without reading chats and do not ask again.';
+        }
+        if (typeof Chats === 'undefined') return 'Chats are not available on this page.';
+        const all = await Chats.list();
+        return JSON.stringify({ count: all.length, chats: all.map(chatLine) });
+      }
+      case 'read_chat': {
+        if (!options || !options.chatTools || !(await options.allowChat())) {
+          return 'The user did not allow chat access. Answer without reading chats and do not ask again.';
+        }
+        return readGroupChat(args);
+      }
       case 'list_files':
         return describe(args.path || '/');
       case 'read_file': {
@@ -601,9 +683,9 @@ How to work:
   const newId = () => 'call_' + Math.random().toString(36).slice(2, 9);
 
   /* --- Google, through the built-in proxy or with the visitor's own key --- */
-  async function callGoogle(cfg, model, contents, decls) {
+  async function callGoogle(cfg, model, contents, decls, prompt) {
     const body = {
-      systemInstruction: { parts: [{ text: systemPrompt() }] },
+      systemInstruction: { parts: [{ text: prompt }] },
       contents,
       generationConfig: { temperature: 0.7, maxOutputTokens: 4096 },
     };
@@ -683,12 +765,12 @@ How to work:
     return out;
   }
 
-  async function callOpenAI(cfg, model, contents, decls) {
+  async function callOpenAI(cfg, model, contents, decls, prompt) {
     const base = cfg.providerInfo.base || cfg.base;
     if (!base) throw new Error('Add the endpoint address in Settings.');
     const body = {
       model,
-      messages: [{ role: 'system', content: systemPrompt() }, ...toOpenAI(contents)],
+      messages: [{ role: 'system', content: prompt }, ...toOpenAI(contents)],
       temperature: 0.7,
       max_tokens: 4096,
     };
@@ -735,11 +817,11 @@ How to work:
     return out;
   }
 
-  async function callAnthropic(cfg, model, contents, decls) {
+  async function callAnthropic(cfg, model, contents, decls, prompt) {
     const base = cfg.providerInfo.base || 'https://api.anthropic.com/v1';
     const body = {
       model,
-      system: systemPrompt(),
+      system: prompt,
       messages: toAnthropic(contents),
       max_tokens: 4096,
       temperature: 0.7,
@@ -772,9 +854,10 @@ How to work:
     return { candidates: [{ content: { parts }, finishReason: data.stop_reason }] };
   }
 
-  async function callModel(contents) {
+  async function callModel(contents, options) {
     const cfg = config();
-    const decls = declarations(cfg.access);
+    const decls = declarations(cfg.access, options);
+    const prompt = systemPrompt(options);
     const shape = cfg.providerInfo.shape;
     let lastError = null;
 
@@ -783,9 +866,9 @@ How to work:
       const timer = setTimeout(() => stop.abort(), REQUEST_TIMEOUT_MS);
       try {
         activeSignal = stop.signal;
-        if (shape === 'openai') return await callOpenAI(cfg, model, contents, decls);
-        if (shape === 'anthropic') return await callAnthropic(cfg, model, contents, decls);
-        return await callGoogle(cfg, model, contents, decls);
+        if (shape === 'openai') return await callOpenAI(cfg, model, contents, decls, prompt);
+        if (shape === 'anthropic') return await callAnthropic(cfg, model, contents, decls, prompt);
+        return await callGoogle(cfg, model, contents, decls, prompt);
       } catch (err) {
         const status = err.status || 0;
         lastError = new Error(err.name === 'AbortError' ? `${model} did not answer in time.` : err.message);
@@ -804,10 +887,27 @@ How to work:
    * plumbing stays in one place. */
   let activeSignal = null;
 
-  async function send({ contents, onEvent }) {
+  async function send({ contents, onEvent, chatTools = true }) {
     if (needsKey()) throw new Error('Connect the assistant in Settings first.');
     const cfg = config();
     if (cfg.access === 'off') throw new Error('The assistant has no file access. Turn it on in Settings.');
+
+    let chatAllowed = false;
+    const allowChat = async () => {
+      if (cfg.chatAccess === 'allow') return true;
+      if (cfg.chatAccess !== 'ask') return false;
+      if (chatAllowed) return true;
+      if (typeof UI === 'undefined' || !UI.dialog) return false;
+      const ok = await UI.dialog({
+        title: 'Let Yoph AI read chats?',
+        body: 'Yoph AI wants to read your group chats to answer. This is separate from file access and only applies to this request.',
+        confirm: 'Allow',
+        cancel: 'Not now',
+      });
+      if (ok) chatAllowed = true;
+      return ok;
+    };
+    const options = { chatTools: chatTools !== false, allowChat };
 
     const history = contents;
     let steps = 0;
@@ -815,7 +915,7 @@ How to work:
     let reply = '';
 
     while (steps < MAX_STEPS) {
-      const data = await callModel(history);
+      const data = await callModel(history, options);
       const candidate = (data.candidates || [])[0] || {};
       const parts = (candidate.content && candidate.content.parts) || [];
       const text = parts.filter(p => typeof p.text === 'string').map(p => p.text).join('').trim();
@@ -839,7 +939,7 @@ How to work:
           const name = c.functionCall.name;
           const args = c.functionCall.args || {};
           let result;
-          try { result = await runTool(name, args); }
+          try { result = await runTool(name, args, options); }
           catch (err) { result = 'Error: ' + err.message; }
           if (onEvent) onEvent({ type: 'tool', name, args, result });
           responses.push({ functionResponse: { name, response: { result } } });

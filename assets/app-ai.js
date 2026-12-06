@@ -25,10 +25,11 @@
     const names = {
       list_files: 'looked at', read_file: 'read', write_file: 'wrote',
       create_folder: 'created', rename_file: 'moved', delete_file: 'deleted',
-      read_help: 'searched help for',
+      read_help: 'searched help for', list_chats: 'listed chats',
+      read_chat: 'read chat',
     };
-    const target = step.args.path || step.args.new_path || step.args.query || '';
-    return (names[step.name] || step.name) + ' ' + target;
+    const target = step.args.path || step.args.new_path || step.args.query || step.args.chat || '';
+    return (names[step.name] || step.name) + (target ? ' ' + target : '');
   }
 
   function senderOf(person) {

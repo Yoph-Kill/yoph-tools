@@ -660,6 +660,7 @@ const Chats = (() => {
     if (!AI.ready()) throw new Error('The assistant is turned off in Settings.');
     const result = await AI.send({
       contents: [{ role: 'user', parts: [{ text: aiPrompt(chat) }] }],
+      chatTools: false,
     });
     const reply = String(result && result.reply || '').trim();
     if (!reply) throw new Error('Yoph AI did not answer.');

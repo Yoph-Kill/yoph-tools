@@ -30,6 +30,7 @@
     ['account', 'Account'],
     ['appearance', 'Appearance'],
     ['writing', 'Writing'],
+    ['chats', 'Chats'],
     ['assistant', 'Assistant'],
     ['planner', 'Planner'],
     ['calendar', 'Calendar'],
@@ -113,6 +114,26 @@
       }));
   }
 
+  function chatsHTML() {
+    const supported = typeof ChatNotify !== 'undefined' && ChatNotify.supported();
+    const permission = supported ? ChatNotify.permission() : 'unsupported';
+    const enabled = supported && ChatNotify.enabled();
+    const status = !supported ? 'Not supported'
+      : permission === 'denied' ? 'Blocked'
+        : permission === 'granted' ? (enabled ? 'On' : 'Off') : 'Not enabled';
+    const action = !supported || permission === 'denied' ? 'Unavailable'
+      : permission === 'granted' ? (enabled ? 'Turn off' : 'Turn on') : 'Enable';
+    const disabled = !supported || permission === 'denied';
+    return section('chats', 'Chats', '',
+      row({
+        keys: 'notifications desktop alerts chat messages',
+        label: 'Desktop notifications',
+        desc: 'New chat messages while Yoph Suite is in the background.',
+        control: `<span class="chip" id="chat-notify-state">${status}</span>
+          <button class="btn outline sm" id="chat-notify" type="button" ${disabled ? 'disabled' : ''}>${action}</button>`,
+      }));
+  }
+
   function assistantHTML() {
     const cfg = UI.aiConfig();
     const providers = UI.providers();
@@ -127,6 +148,12 @@
         label: 'File access',
         desc: 'What Yoph AI may read or change.',
         control: seg('access', cfg.access, [['off', 'Off'], ['read', 'Read'], ['write', 'Read and write']]),
+      }) +
+      row({
+        keys: 'ai chat access group chats assistant permissions',
+        label: 'Chat access',
+        desc: 'Whether Yoph AI may read group chats outside the chat app. The assistant inside a chat always sees that chat.',
+        control: seg('chatAccess', cfg.chatAccess, [['never', 'Never'], ['ask', 'Ask'], ['allow', 'Allow']]),
       }) +
       row({
         keys: 'ai provider service assistant',
@@ -246,7 +273,7 @@
 
   function render() {
     body.innerHTML = [(typeof AccountSection !== 'undefined' ? AccountSection.html() : ''),
-      appearanceHTML(), writingHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML(),
+      appearanceHTML(), writingHTML(), chatsHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML(),
       `<div class="settings-save"><span class="hint" id="save-hint">Changes are kept until you save.</span>
         <button class="btn primary" id="save-settings" type="button">Save changes</button></div>`].join('');
     toc.innerHTML = SECTIONS.map(([id, title]) => `<a href="#s-${id}" data-toc="${id}">${title}</a>`).join('');
@@ -351,6 +378,29 @@
     });
   }
 
+  async function toggleChatNotify() {
+    if (typeof ChatNotify === 'undefined') return;
+    const permission = ChatNotify.permission();
+    if (permission === 'unsupported') return UI.toast('This browser does not support notifications.');
+    if (permission === 'denied') return UI.toast('Allow notifications for this site in your browser settings.');
+    if (permission === 'default') {
+      const result = await ChatNotify.request();
+      if (result === 'granted') {
+        render();
+        UI.toast('Desktop notifications are on.');
+      } else if (result === 'denied') {
+        render();
+        UI.toast('Notifications are blocked in the browser.');
+      } else {
+        UI.toast('Notifications were not enabled.');
+      }
+      return;
+    }
+    ChatNotify.setEnabled(!ChatNotify.enabled());
+    render();
+    UI.toast(ChatNotify.enabled() ? 'Desktop notifications are on.' : 'Desktop notifications are off.');
+  }
+
   body.addEventListener('click', e => {
     const segBtn = e.target.closest('[data-seg] button');
     if (segBtn) {
@@ -359,6 +409,7 @@
       const value = segBtn.dataset.value;
       if (name === 'theme') UI.theme.set(value);
       else if (name === 'access') UI.saveAIConfig({ access: value });
+      else if (name === 'chatAccess') UI.saveAIConfig({ chatAccess: value });
       else prefs.stage(name, value);
       group.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === segBtn));
       return;
@@ -375,6 +426,7 @@
       return;
     }
 
+    if (e.target.closest('#chat-notify')) { toggleChatNotify(); return; }
     if (e.target.closest('#export')) { exportBackup(); return; }
     if (e.target.closest('#import')) { document.getElementById('import-file').click(); return; }
     if (e.target.closest('#reset')) { resetAll(); return; }

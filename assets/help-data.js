@@ -139,10 +139,14 @@ const HELP = {
   <tr><td>Ask before deleting</td><td>On asks first.</td></tr>
 </table>
 
+<h2>Chats</h2>
+<p><strong>Desktop notifications</strong> asks the browser for permission. When it is on, a new group message can raise a notification while Yoph Suite is in the background. Turn it off here at any time.</p>
+
 <h2>Assistant</h2>
 <table>
   <tr><th>Setting</th><th>What it does</th></tr>
   <tr><td>File access</td><td><strong>Off</strong> turns the assistant off. <strong>Read</strong> allows files, planner, calendar and help. <strong>Read and write</strong> also allows changes.</td></tr>
+  <tr><td>Chat access</td><td><strong>Never</strong> stops Yoph AI from reading group chats. <strong>Ask</strong> shows a popup each time it wants to read one. <strong>Allow</strong> lets it read them without asking. This is separate from file access and does not change the assistant inside a group chat.</td></tr>
   <tr><td>Provider</td><td>Built-in, or your own.</td></tr>
   <tr><td>API key</td><td>For your own provider; stays in this browser.</td></tr>
   <tr><td>Endpoint</td><td>Custom provider only.</td></tr>
@@ -302,7 +306,7 @@ const HELP = {
 <p>Choose <strong>+</strong>. Pick a name and icon, then add people by username or send a join link. The creator is admin: they add or remove people, make the link and delete the group. Members can leave. <strong>People</strong> shows the admin, members and count.</p>
 
 <h2>Messages</h2>
-<p>New messages appear while the page is open. Messages from one person within five minutes are grouped. Click a message to reply; the quote stays with your reply. A mention of <code>@yourusername</code> can raise a desktop notification when the page is not focused. Allow notifications at the foot of the chat list; mute a group from its header or <strong>⋯</strong> menu.</p>
+<p>New messages appear while the page is open. Messages from one person within five minutes are grouped. Click a message to reply; the quote stays with your reply. A new message can raise a desktop notification while Yoph Suite is in the background. Turn notifications on in Settings → Chats, or accept the prompt the first time you open Chats. Mute a group from its header or <strong>⋯</strong> menu.</p>
 <p>Type <code>@</code> to list people; choose one to fill it in. Type <code>@yophai</code> to summon the assistant. It reads the last 50 messages, replies in the group and uses the file access of the person who summoned it. Group replies are plain text, without Markdown. You can keep writing while it answers. See <a href="help.html#/ai">Yoph AI</a>.</p>
 
 <h2>Switching chats</h2>
@@ -344,7 +348,7 @@ const HELP = {
           icon: 'paint',
           summary: 'Tools, layers, canvas size and saving.',
           body: `
-<p>Paint opens your drawings as thumbnails. <strong>New</strong> opens a blank canvas.</p>
+<p>Paint opens your drawings as thumbnails. <strong>New</strong> opens a blank canvas. Draw with a mouse, pen or finger; on a touchscreen the canvas keeps touch input for drawing instead of scrolling.</p>
 
 <h2>Tools</h2>
 <table>
@@ -376,9 +380,9 @@ const HELP = {
           slug: 'ai',
           title: 'Yoph AI',
           icon: 'ai',
-          summary: 'An assistant that can read your files, planner, calendar and help library.',
+          summary: 'An assistant that can read your files, planner, calendar, help library and group chats.',
           body: `
-<p>Yoph AI answers with Markdown and can use your files, planner, calendar and the built-in help library.</p>
+<p>Yoph AI answers with Markdown and can use your files, planner, calendar, the built-in help library and group chats when you allow it.</p>
 
 <h2>What it can do</h2>
 <ul>
@@ -387,6 +391,7 @@ const HELP = {
   <li>Add, move and complete planner tasks.</li>
   <li>Add, move and delete calendar events, including rescheduling a week.</li>
   <li>Explain how an app works by reading its help article.</li>
+  <li>Read group chats when Chat access allows it.</li>
 </ul>
 
 <h2>File access</h2>
@@ -397,11 +402,14 @@ const HELP = {
   <tr><td>Read and write</td><td>It can also create, change and delete them. It cannot rename or delete system folders.</td></tr>
 </table>
 
+<h2>Chat access</h2>
+<p>Chat access is separate from file access. <strong>Never</strong> stops Yoph AI from reading group chats. <strong>Ask</strong> shows a popup each time it wants to read one. <strong>Allow</strong> lets it read them without asking. This affects Yoph AI outside the Chats app. The assistant summoned with <code>@yophai</code> inside a group always sees that group and is not changed by this setting.</p>
+
 <h2>Help answers</h2>
 <p>Ask how a feature works, where a control lives or what a setting does. Yoph AI searches the same help library as the Help page and answers from the matching articles. If the help does not cover it, it says so.</p>
 
 <h2>Chats</h2>
-<p>A chat is saved with the first message and stays in the sidebar, titled from that message. Click one to continue it. The <strong>×</strong> deletes the chat; files it made stay. A shared chat opens read only or editable.</p>
+<p>These are assistant conversations, not group chats. A chat is saved with the first message and stays in the sidebar, titled from that message. Click one to continue it. The <strong>×</strong> deletes the chat; files it made stay. A shared chat opens read only or editable.</p>
 
 <h2>Providers and keys</h2>
 <p>The built-in Yoph AI uses Yoph's server key; there is nothing to paste. It has a daily limit. With your own provider, add its key in Settings; the key stays in this browser.</p>
@@ -515,7 +523,7 @@ const HELP = {
 </ul>
 
 <h2>What leaves the browser</h2>
-<p>Your files, account settings and shares go to Yoph's server so they can sync and be shared. When you use Yoph AI, the message, any files it reads and any help article it looks up are sent to the model that answers: through Yoph's server for the built-in assistant, or directly to the provider you chose. Nothing else is sent.</p>
+<p>Your files, account settings and shares go to Yoph's server so they can sync and be shared. When you use Yoph AI, the message, any files it reads, any help article it looks up and, if Chat access allows it, the group chats it reads are sent to the model that answers: through Yoph's server for the built-in assistant, or directly to the provider you chose. Nothing else is sent.</p>
 
 <h2>Sharing</h2>
 <p>A view share is read only; an edit share can read and change. A link works for anyone who has it. See <a href="help.html#/sharing">Sharing</a>.</p>
@@ -552,11 +560,19 @@ const HELP = {
 <h2>A page looks out of date</h2>
 <p>Hard refresh with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> (<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> on a Mac). Assets are versioned, so this only matters after an update.</p>
 
+<h2>No desktop notifications</h2>
+<ul>
+  <li>Turn them on in Settings → Chats. The browser may block them until you allow the site.</li>
+  <li>They appear only while Yoph Suite is in the background, and muted groups stay quiet.</li>
+  <li>The first time you open Chats, it asks once; choose <strong>Not now</strong> and the switch in Settings is still there.</li>
+</ul>
+
 <h2>The assistant does not answer</h2>
 <ul>
   <li>Check <strong>File access</strong> in Settings. <strong>Off</strong> turns the assistant off.</li>
   <li>The built-in assistant has a daily limit. Try again tomorrow or use your own provider.</li>
   <li>If you added your own key, check the status chip and the model name.</li>
+  <li>For questions about group chats outside the Chats app, check <strong>Chat access</strong>.</li>
   <li>It needs a connection; it is the only part that cannot work from the local copy.</li>
 </ul>
 

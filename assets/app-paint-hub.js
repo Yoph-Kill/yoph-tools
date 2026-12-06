@@ -38,7 +38,7 @@
     const path = `${DIR}/${name}.yophpaint`;
     await VFS.write(path, JSON.stringify({
       app: 'yoph-paint', version: 1, width: 1200, height: 800, strokes: [], savedAt: new Date().toISOString(),
-    }));
+    }), { quiet: true });
     location.href = 'paint-canvas.html?doc=' + encodeURIComponent(path);
   }
 
