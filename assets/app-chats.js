@@ -115,7 +115,7 @@
           ${groupAvatar(chat.icon, 38, chat.name)}
           <span class="chats-row-text">
             <span class="chats-row-top"><b>${esc(chat.name)}</b><small>${last ? when(last.at) : ''}</small></span>
-            <span class="chats-row-preview">${muted ? UI.icon('notificationsOff', 12) : ''}${esc(preview)}</span>
+            <span class="chats-row-preview">${muted ? UI.icon('notificationsOff', 12) : ''}<span>${esc(preview)}</span></span>
           </span>
         </button>`;
       }).join('');
@@ -220,7 +220,10 @@
     closeMentions();
     document.getElementById('chats-shell').classList.add('thread-open');
     if (!(options && options.keepUrl)) {
-      try { history.replaceState(null, '', 'chats.html?group=' + encodeURIComponent(chat.path)); } catch (_) {}
+      const current = new URLSearchParams(location.search).get('group');
+      if (current !== chat.path) {
+        try { history.pushState({ chatsGroup: chat.path }, '', 'chats.html?group=' + encodeURIComponent(chat.path)); } catch (_) {}
+      }
     }
     renderMain();
     try {
@@ -244,14 +247,17 @@
     }
   }
 
-  function closeChat() {
+  function closeChat(options) {
     state.current = null;
     state.info = null;
     state.replyTo = null;
     closeMentions();
     document.getElementById('chats-shell').classList.remove('thread-open');
     if (blankHome) el('chats-blank').innerHTML = blankHome;
-    try { history.replaceState(null, '', 'chats.html'); } catch (_) {}
+    if (!(options && options.keepUrl)) {
+      if (history.state && history.state.chatsGroup) history.back();
+      else try { history.replaceState(null, '', 'chats.html'); } catch (_) {}
+    }
     renderMain();
     renderList();
   }
@@ -1026,6 +1032,11 @@
       renderList();
     });
     document.addEventListener('cloud-changed', () => { refreshAll().catch(() => {}); });
+    window.addEventListener('popstate', () => {
+      const group = new URLSearchParams(location.search).get('group');
+      if (group) openChat(group, { keepUrl: true });
+      else closeChat({ keepUrl: true });
+    });
     initNotifications();
   }
 
