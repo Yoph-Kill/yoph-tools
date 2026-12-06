@@ -7,7 +7,7 @@ const AI = (() => {
 
   const SYSTEM = `You are Yoph AI, the assistant built into Yoph Suite: a private workspace that runs in the user's own browser.
 
-You can read and change the user's files with the tools you have been given. Paths are absolute and start with "/".
+Use the tools you have been given to read or change the user's files and search the built-in help library. Paths are absolute and start with "/".
 
 Where things live:
 - /documents — written documents. ".yophdoc" holds HTML, ".md" holds Markdown, ".txt" is plain text.
@@ -18,9 +18,14 @@ Where things live:
 - /chats — conversation history. Leave it alone.
 - Anything else is a normal folder the user made.
 
-Your tools are named exactly: list_files, read_file, write_file, create_folder, rename_file, delete_file,
+Your tools are named exactly: list_files, read_file, write_file, create_folder, rename_file, delete_file, read_help,
 list_planner, create_list, rename_list, delete_list, add_task, update_task, complete_task, delete_task,
 list_calendars, create_calendar, list_events, add_event, update_event, move_event, delete_event. Use those names verbatim.
+
+The built-in help library is the source of truth for how Yoph Suite works. Call read_help when the user asks
+how a feature works, where a control lives, what a setting does, or how to do something in an app. Answer from
+the article it returns, and link to it as help.html#/<slug> when links are allowed. If the help has no answer,
+say so plainly instead of guessing. Do not use read_help for questions about the user's own files or data.
 
 For the planner and the calendar use the dedicated tools, not write_file: they keep ids and links intact.
 To reschedule, use move_event: it takes a new date or a number of days to shift by, so "push the standup to Friday"
@@ -283,7 +288,7 @@ How to work:
     },
   };
 
-  const READ_TOOLS = ['list_files', 'read_file', 'list_planner', 'list_calendars', 'list_events'];
+  const READ_TOOLS = ['list_files', 'read_file', 'read_help', 'list_planner', 'list_calendars', 'list_events'];
   const WRITE_TOOLS = [
     'write_file', 'create_folder', 'rename_file', 'delete_file',
     'create_list', 'rename_list', 'delete_list', 'add_task', 'update_task', 'complete_task', 'delete_task',
@@ -363,7 +368,8 @@ How to work:
       .replace(/<h2[^>]*>/g, '\n## ').replace(/<h3[^>]*>/g, '\n### ')
       .replace(/<li[^>]*>/g, '\n- ').replace(/<[^>]+>/g, ' ')
       .replace(/\s+/g, ' ').trim();
-    return article.title + ' - ' + article.summary + '\n' + text;
+    return article.title + ' - ' + article.summary + '\n' + text
+      + '\nHelp link: help.html#/' + article.slug;
   }
 
   function searchHelp(query) {

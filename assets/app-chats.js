@@ -13,7 +13,16 @@
     timer: 0,
     mention: null,
     replyTo: null,
+    infoLoading: false,
+    loading: false,
+    opening: false,
+    polling: false,
+    refreshing: false,
+    openToken: 0,
   };
+  const INFO_TTL = 60 * 1000;
+  const infoCache = new Map();
+  const infoRequests = new Map();
 
   const el = id => document.getElementById(id);
   const me = () => Cloud.user || { id: '', username: '', displayName: 'You', avatar: {} };
@@ -85,6 +94,55 @@
 
   function handleError(err) {
     UI.toast(err && err.message ? err.message : 'Something went wrong.');
+  }
+
+  function cachedInfo(chat) {
+    const hit = chat && infoCache.get(chat.id);
+    if (!hit) return null;
+    if (Date.now() - hit.at > INFO_TTL) {
+      infoCache.delete(chat.id);
+      return null;
+    }
+    return hit.info;
+  }
+
+  function rememberInfo(chat, info) {
+    if (chat && info) infoCache.set(chat.id, { info, at: Date.now() });
+  }
+
+  function loadInfo(chat) {
+    if (infoRequests.has(chat.id)) return infoRequests.get(chat.id);
+    const request = Chats.members(chat)
+      .then(info => {
+        rememberInfo(chat, info);
+        return info;
+      })
+      .finally(() => infoRequests.delete(chat.id));
+    infoRequests.set(chat.id, request);
+    return request;
+  }
+
+  function listSignature(chats) {
+    return (chats || []).map(chat => [
+      chat.id, chat.name, chat.icon && chat.icon.color, chat.icon && chat.icon.emoji,
+      chat.updatedAt, chat.seq, chat.lastMessage && chat.lastMessage.id,
+    ].join(':')).join('|');
+  }
+
+  function chatSignature(chat) {
+    if (!chat) return '';
+    return [
+      chat.id, chat.name, chat.icon && chat.icon.color, chat.icon && chat.icon.emoji,
+      chat.updatedAt, chat.seq, (chat.messages || []).length,
+      chat.lastMessage && chat.lastMessage.id,
+    ].join(':');
+  }
+
+  function markActive() {
+    const path = state.current && state.current.path;
+    document.querySelectorAll('#chats-list .chats-row').forEach(row => {
+      row.classList.toggle('on', Boolean(path) && row.dataset.path === path);
+    });
   }
 
   /* list ---------------------------------------------------------------- */
@@ -213,8 +271,13 @@
       UI.toast('That chat is no longer here.');
       return;
     }
+    const token = ++state.openToken;
+    const info = cachedInfo(chat);
     state.current = chat;
-    state.info = null;
+    state.info = info;
+    state.infoLoading = !info;
+    state.loading = !(chat.messages && chat.messages.length);
+    state.opening = true;
     state.stick = true;
     state.replyTo = null;
     closeMentions();
@@ -226,30 +289,40 @@
       }
     }
     renderMain();
-    try {
-      const info = await Chats.members(chat);
-      if (state.current && state.current.id === chat.id) {
-        state.info = info;
-        renderMain();
-      }
-    } catch (err) {
-      handleError(err);
-    }
-    try {
-      const fresh = await Chats.refresh(chat, { initial: true });
-      if (fresh && state.current && state.current.id === fresh.id) {
-        state.current = fresh;
-        state.stick = true;
-        renderMain();
-      }
-    } catch (err) {
+    markActive();
+
+    const infoPromise = loadInfo(chat).catch(err => {
       if (!err || err.code !== 401) handleError(err);
+      return null;
+    });
+    const refreshPromise = Chats.refresh(chat, { initial: !(chat.messages && chat.messages.length) })
+      .catch(err => {
+        if (!err || err.code !== 401) handleError(err);
+        return null;
+      });
+
+    try {
+      const [freshInfo, fresh] = await Promise.all([infoPromise, refreshPromise]);
+      if (token !== state.openToken || !state.current || state.current.id !== chat.id) return;
+      if (freshInfo) state.info = freshInfo;
+      if (fresh) state.current = fresh;
+      state.infoLoading = false;
+      state.loading = false;
+      state.stick = true;
+      renderMain();
+      markActive();
+    } finally {
+      if (token === state.openToken) state.opening = false;
     }
   }
 
   function closeChat(options) {
+    state.openToken += 1;
+    state.opening = false;
     state.current = null;
     state.info = null;
+    state.infoLoading = false;
+    state.loading = false;
     state.replyTo = null;
     closeMentions();
     document.getElementById('chats-shell').classList.remove('thread-open');
@@ -272,15 +345,29 @@
     }
     blank.hidden = true;
     thread.hidden = false;
+    renderHead();
+    renderReply();
+    renderMessages();
+  }
 
+  function renderHead() {
     const chat = state.current;
+    if (!chat) return;
     const info = state.info;
+    const infoPending = !info && state.infoLoading;
+    const infoMissing = !info && !state.infoLoading;
     el('chats-avatar').innerHTML = groupAvatar(chat.icon, 42, chat.name);
     el('chats-name').textContent = chat.name;
-    const admin = info && info.admin ? Cloud.nameOf(info.admin) : (chat.adminName || 'Admin');
-    const count = info ? info.count : 1;
-    el('chats-meta').textContent = count + (count === 1 ? ' person' : ' people') + ' · Admin ' + admin
-      + (count < Chats.MIN_MEMBERS ? ' · add someone to start' : '');
+    if (infoPending) {
+      el('chats-meta').textContent = 'Loading group…';
+    } else if (infoMissing) {
+      el('chats-meta').textContent = 'Group details unavailable';
+    } else {
+      const admin = info.admin ? Cloud.nameOf(info.admin) : (chat.adminName || 'Admin');
+      const count = info.count;
+      el('chats-meta').textContent = count + (count === 1 ? ' person' : ' people') + ' · Admin ' + admin
+        + (count < Chats.MIN_MEMBERS ? ' · add someone to start' : '');
+    }
 
     const muted = Chats.isMuted(chat.id);
     const mute = el('chats-mute');
@@ -288,17 +375,18 @@
     mute.title = muted ? 'Unmute notifications' : 'Mute notifications';
     mute.setAttribute('aria-label', mute.title);
 
-    const canTalk = Boolean(info) && count >= Chats.MIN_MEMBERS;
+    const canTalk = Boolean(info) && info.count >= Chats.MIN_MEMBERS;
     const input = el('chats-input');
     input.disabled = !canTalk;
-    input.placeholder = count < Chats.MIN_MEMBERS
-      ? 'Add someone to start chatting.'
-      : 'Message the group…';
+    input.placeholder = infoPending
+      ? 'Loading group…'
+      : infoMissing
+        ? 'Group details unavailable'
+        : info.count < Chats.MIN_MEMBERS
+          ? 'Add someone to start chatting.'
+          : 'Message the group…';
     el('chats-send').disabled = !canTalk;
     el('chats-file').disabled = !canTalk;
-
-    renderReply();
-    renderMessages();
   }
 
   function renderReply() {
@@ -465,9 +553,12 @@
     const messages = (chat.messages || []).filter(message => message.kind !== 'typing');
     const typing = state.aiBusy && state.aiChat === chat.id;
     if (!messages.length && !typing) {
-      box.innerHTML = `<div class="chats-messages-empty">${UI.icon('chat', 22)}<div>No messages yet. Say hello, or use <b>@YophAI</b> to bring in the assistant.</div></div>`;
+      box.innerHTML = state.loading
+        ? `<div class="chats-messages-empty">${UI.icon('chat', 22)}<div>Loading messages…</div></div>`
+        : `<div class="chats-messages-empty">${UI.icon('chat', 22)}<div>No messages yet. Say hello, or use <b>@YophAI</b> to bring in the assistant.</div></div>`;
       return;
     }
+    const previousTop = box.scrollTop;
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
     let html = messages.map((message, index) => {
       if (message.kind === 'system') {
@@ -501,6 +592,7 @@
     }
     box.innerHTML = html;
     if (state.stick || atBottom) scrollBottom();
+    else box.scrollTop = previousTop;
   }
 
   /* actions ------------------------------------------------------------- */
@@ -612,8 +704,10 @@
     const chat = state.current;
     if (!chat) return box.close();
     const info = await Chats.members(chat);
+    rememberInfo(chat, info);
     state.info = info;
-    renderMain();
+    state.infoLoading = false;
+    renderHead();
     const adminName = info.admin ? Cloud.nameOf(info.admin) : (chat.adminName || 'Admin');
     const adminUser = info.admin && info.admin.username ? '@' + info.admin.username : '';
     box.body.innerHTML = `
@@ -726,7 +820,7 @@
     if (pick === 'people') return openPeople();
     if (pick === 'mute') {
       Chats.setMuted(chat.id, !muted);
-      renderMain();
+      renderHead();
       renderList();
       UI.toast(muted ? 'Notifications unmuted.' : 'Chat muted.');
       return;
@@ -838,38 +932,63 @@
 
   /* refresh ------------------------------------------------------------- */
   async function refreshAll() {
-    const beforeId = state.current && state.current.id;
-    state.chats = await Chats.list();
-    if (beforeId) {
-      const fresh = state.chats.find(chat => chat.id === beforeId);
-      if (!fresh) {
-        state.current = null;
-        state.info = null;
-        state.replyTo = null;
-        document.getElementById('chats-shell').classList.remove('thread-open');
-        try { history.replaceState(null, '', 'chats.html'); } catch (_) {}
-      } else {
-        state.current = fresh;
-        if (!state.info) {
-          Chats.members(fresh).then(info => {
-            if (state.current && state.current.id === fresh.id) {
-              state.info = info;
-              renderMain();
-            }
-          }).catch(() => {});
+    if (state.refreshing || state.opening) return;
+    state.refreshing = true;
+    try {
+      const beforeId = state.current && state.current.id;
+      const beforeList = listSignature(state.chats);
+      const beforeCurrent = chatSignature(state.current);
+      state.chats = await Chats.list();
+      let currentChanged = false;
+      if (beforeId && state.current && state.current.id === beforeId) {
+        const fresh = state.chats.find(chat => chat.id === beforeId);
+        if (!fresh) {
+          state.current = null;
+          state.info = null;
+          state.infoLoading = false;
+          state.loading = false;
+          state.replyTo = null;
+          document.getElementById('chats-shell').classList.remove('thread-open');
+          try { history.replaceState(null, '', 'chats.html'); } catch (_) {}
+          currentChanged = true;
+        } else {
+          state.current = fresh;
+          currentChanged = chatSignature(fresh) !== beforeCurrent;
+          if (!state.info && !state.infoLoading) {
+            state.infoLoading = true;
+            renderHead();
+            loadInfo(fresh).then(info => {
+              if (state.current && state.current.id === fresh.id) {
+                state.info = info;
+                state.infoLoading = false;
+                renderHead();
+              }
+            }).catch(() => {
+              if (state.current && state.current.id === fresh.id) {
+                state.infoLoading = false;
+                renderHead();
+              }
+            });
+          }
         }
       }
+      checkNotifications(state.chats);
+      if (beforeList !== listSignature(state.chats)) renderList();
+      if (currentChanged) {
+        renderMain();
+        markActive();
+      }
+    } finally {
+      state.refreshing = false;
     }
-    checkNotifications(state.chats);
-    renderList();
-    renderMain();
   }
 
   async function pollCurrent() {
-    if (!state.current) return;
-    const chat = state.current;
-    const before = chat.seq + ':' + chat.messages.length + ':' + chat.messages.filter(message => message.pending || message.failed).length;
+    if (!state.current || state.polling || state.opening) return;
+    state.polling = true;
     try {
+      const chat = state.current;
+      const before = chatSignature(chat) + ':' + chat.messages.filter(message => message.pending || message.failed).length;
       const fresh = await Chats.refresh(chat);
       if (!fresh) {
         UI.toast('This chat was removed, or you no longer have access.');
@@ -877,21 +996,33 @@
         await refreshAll();
         return;
       }
-      const after = fresh.seq + ':' + fresh.messages.length + ':' + fresh.messages.filter(message => message.pending || message.failed).length;
-      if (before !== after || !state.info) {
+      if (!state.current || state.current.id !== chat.id) return;
+      const after = chatSignature(fresh) + ':' + fresh.messages.filter(message => message.pending || message.failed).length;
+      if (before !== after) {
         state.current = fresh;
         renderMessages();
         renderList();
-        if (!state.info) {
-          const info = await Chats.members(fresh);
+      }
+      if (!state.info && !state.infoLoading) {
+        state.infoLoading = true;
+        renderHead();
+        loadInfo(fresh).then(info => {
           if (state.current && state.current.id === fresh.id) {
             state.info = info;
-            renderMain();
+            state.infoLoading = false;
+            renderHead();
           }
-        }
+        }).catch(() => {
+          if (state.current && state.current.id === fresh.id) {
+            state.infoLoading = false;
+            renderHead();
+          }
+        });
       }
     } catch (err) {
       if (err && err.code === 401) return;
+    } finally {
+      state.polling = false;
     }
   }
 

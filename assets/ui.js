@@ -267,15 +267,14 @@ const UI = (() => {
 
   /* navigation ----------------------------------------------------------- */
   /* core: shown in the phone rail. The rest stay in the rail on desktop and
-   * get a button on the Home screen on phones, so ten icons never crowd a
-   * 360px strip. */
+   * get a button on the Home screen on phones, so the top strip stays roomy. */
   const NAV = [
     ['index.html', 'Home', 'home', true],
     ['word.html', 'Word', 'word', true],
     ['planner.html', 'Planner', 'planner', true],
     ['calendar.html', 'Calendar', 'calendar', true],
     ['chats.html', 'Chats', 'chat', true],
-    ['paint.html', 'Paint', 'paint', true],
+    ['paint.html', 'Paint', 'paint', false],
     ['ai.html', 'Yoph AI', 'ai', true],
   ];
   const NAV_BOTTOM = [
