@@ -298,6 +298,7 @@ const UI = (() => {
     ['chats', 'chats.html', 'Chats', 'chat'],
     ['forms', 'forms.html', 'Forms', 'quiz'],
     ['converter', 'converter.html', 'Converter', 'sync'],
+    ['translate', 'translate.html', 'Translate', 'translate'],
     ['timeline', 'timeline.html', 'Timeline', 'timeline'],
     ['paint', 'paint.html', 'Paint', 'paint'],
     ['ai', 'ai.html', 'Yoph AI', 'ai'],

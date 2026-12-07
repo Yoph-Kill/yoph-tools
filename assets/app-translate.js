@@ -124,7 +124,6 @@
   }
 
   UI.boot({ active: 'translate' }).then(() => {
-    document.getElementById('back').innerHTML = UI.icon('back');
     document.getElementById('swap').innerHTML = UI.icon('swap');
     copyButton.innerHTML = UI.icon('copy', 15) + 'Copy';
     translateButton.textContent = 'Translate';

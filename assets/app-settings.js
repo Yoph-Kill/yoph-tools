@@ -50,7 +50,7 @@
       row({
         keys: 'sidebar rail apps order choose customise customize navigation menu appearance',
         label: 'Sidebar apps',
-        desc: 'Choose and order the six apps in the desktop rail. Home, Files, Help, Settings and Account stay fixed.',
+        desc: 'Drag to order the six apps in the desktop rail. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed.',
         control: `<span class="chip">${UI.railApps().length} apps</span><button class="btn outline sm" id="rail-apps" type="button">Change</button>`,
       }) +
       row({
@@ -388,12 +388,13 @@
     const apps = UI.railAppChoices();
     const byId = Object.fromEntries(apps.map(app => [app.id, app]));
     let chosen = UI.railApps();
+    let dragState = null;
     const scrim = document.createElement('div');
     scrim.className = 'scrim';
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
       <h2>Sidebar apps</h2>
       <div class="body">
-        <p class="hint" style="margin-bottom:12px">Choose six apps and put them in order. This changes the desktop rail only; the phone rail stays the same. Home, Files, Help, Settings and Account stay fixed.</p>
+        <p class="hint" style="margin-bottom:12px">Choose six apps and drag them into order. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed. This changes the desktop rail only; the phone rail stays the same.</p>
         <div class="rail-pick-head"><span>In the rail</span><span id="rail-pick-count"></span></div>
         <div class="rail-pick-list" id="rail-pick-selected"></div>
         <div class="rail-pick-head"><span>Other apps</span><span id="rail-pick-available-count"></span></div>
@@ -419,15 +420,13 @@
     const paint = () => {
       selectedHost.innerHTML = chosen.map((id, index) => {
         const app = byId[id];
-        return `<div class="rail-pick-item">
+        return `<div class="rail-pick-item" data-app="${id}">
           <span class="rail-pick-num">${index + 1}</span>
+          <button class="rail-pick-btn handle" type="button" data-drag="${id}"
+            title="Drag to reorder" aria-label="Drag ${UI.esc(app.label)} to reorder. Press Up or Down to move it.">${UI.icon('drag', 16)}</button>
           <span class="rail-pick-ic">${UI.icon(app.ic)}</span>
           <span class="rail-pick-name">${UI.esc(app.label)}</span>
           <span class="rail-pick-actions">
-            <button class="rail-pick-btn" type="button" data-move="-1" data-app="${id}"
-              ${index === 0 ? 'disabled' : ''} title="Move up" aria-label="Move ${UI.esc(app.label)} up">↑</button>
-            <button class="rail-pick-btn" type="button" data-move="1" data-app="${id}"
-              ${index === chosen.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move ${UI.esc(app.label)} down">↓</button>
             <button class="rail-pick-btn" type="button" data-remove="${id}"
               title="Remove" aria-label="Remove ${UI.esc(app.label)}">${UI.icon('close', 14)}</button>
           </span>
@@ -439,7 +438,7 @@
             <span class="rail-pick-ic">${UI.icon(app.ic)}</span>
             <span class="rail-pick-name">${UI.esc(app.label)}</span>
             <button class="rail-pick-btn add" type="button" data-add="${app.id}"
-              title="Add" aria-label="Add ${UI.esc(app.label)}">${UI.icon('plus', 16)}</button>
+              title="Pin" aria-label="Pin ${UI.esc(app.label)}">${UI.icon('plus', 16)}</button>
           </div>`).join('')
         : '<div class="hint">Every app is in the rail.</div>';
       count.textContent = chosen.length + ' of 6';
@@ -447,17 +446,90 @@
       ok.disabled = chosen.length !== 6;
     };
 
-    scrim.querySelector('.body').addEventListener('click', event => {
-      const move = event.target.closest('[data-move]');
-      if (move) {
-        const index = chosen.indexOf(move.dataset.app);
-        const next = index + Number(move.dataset.move);
-        if (index !== -1 && next >= 0 && next < chosen.length) {
-          [chosen[index], chosen[next]] = [chosen[next], chosen[index]];
-          paint();
-        }
-        return;
+    const numberItems = () => {
+      selectedHost.querySelectorAll('.rail-pick-item').forEach((item, index) => {
+        const number = item.querySelector('.rail-pick-num');
+        if (number) number.textContent = index + 1;
+      });
+    };
+
+    function startDrag(event, handle) {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      const item = handle.closest('.rail-pick-item');
+      if (!item) return;
+      event.preventDefault();
+      dragState = { item, handle, pointerId: event.pointerId, order: chosen.slice() };
+      try { handle.setPointerCapture(event.pointerId); } catch (_) {}
+      item.classList.add('is-dragging');
+      document.body.classList.add('rail-dragging');
+      document.addEventListener('pointermove', onDragMove, { passive: false });
+      document.addEventListener('pointerup', onDragEnd);
+      document.addEventListener('pointercancel', onDragCancel);
+    }
+
+    function onDragMove(event) {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+      event.preventDefault();
+      const items = [...selectedHost.querySelectorAll('.rail-pick-item')].filter(item => item !== dragState.item);
+      const before = items.find(item => {
+        const box = item.getBoundingClientRect();
+        return event.clientY < box.top + box.height / 2;
+      });
+      if (before) {
+        if (dragState.item.nextElementSibling !== before) selectedHost.insertBefore(dragState.item, before);
+      } else if (selectedHost.lastElementChild !== dragState.item) {
+        selectedHost.appendChild(dragState.item);
       }
+      numberItems();
+    }
+
+    function stopDrag() {
+      if (!dragState) return;
+      dragState.item.classList.remove('is-dragging');
+      document.body.classList.remove('rail-dragging');
+      document.removeEventListener('pointermove', onDragMove);
+      document.removeEventListener('pointerup', onDragEnd);
+      document.removeEventListener('pointercancel', onDragCancel);
+      try { dragState.handle.releasePointerCapture(dragState.pointerId); } catch (_) {}
+      dragState = null;
+    }
+
+    function onDragEnd(event) {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+      const order = dragState.order;
+      stopDrag();
+      const next = [...selectedHost.querySelectorAll('.rail-pick-item')].map(item => item.dataset.app);
+      const changed = next.some((id, index) => id !== order[index]);
+      chosen = next;
+      if (changed) paint();
+      else numberItems();
+    }
+
+    function onDragCancel(event) {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+      stopDrag();
+      paint();
+    }
+
+    selectedHost.addEventListener('pointerdown', event => {
+      const handle = event.target.closest('[data-drag]');
+      if (handle) startDrag(event, handle);
+    });
+
+    selectedHost.addEventListener('keydown', event => {
+      const handle = event.target.closest('[data-drag]');
+      if (!handle || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      event.preventDefault();
+      const id = handle.dataset.drag;
+      const index = chosen.indexOf(id);
+      const next = index + (event.key === 'ArrowUp' ? -1 : 1);
+      if (index === -1 || next < 0 || next >= chosen.length) return;
+      [chosen[index], chosen[next]] = [chosen[next], chosen[index]];
+      paint();
+      selectedHost.querySelector(`[data-drag="${id}"]`)?.focus();
+    });
+
+    scrim.querySelector('.body').addEventListener('click', event => {
       const remove = event.target.closest('[data-remove]');
       if (remove) {
         chosen = chosen.filter(id => id !== remove.dataset.remove);

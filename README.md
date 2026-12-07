@@ -78,7 +78,7 @@ A visitor's own key is stored in `localStorage` under `yoph.ai.key` and never le
 | `confirmDelete` | `on` \| `off` | Deletes ask first |
 | `hideDone` | `on` \| `off` | Planner hides completed tasks |
 | `weekStart` | `mon` \| `sun` | First column of the calendar |
-| `railApps` | comma-separated app ids | Six apps in the desktop rail, in order |
+| `railApps` | comma-separated app ids | Six pinned apps in the desktop rail, in drag order |
 | `aiProvider` | provider id | `builtin`, `google`, `openai`, … |
 | `aiModel`, `aiBase` | text | Model and endpoint for your own provider |
 | `aiAccess` | `off` \| `read` \| `write` | What the assistant may do |
