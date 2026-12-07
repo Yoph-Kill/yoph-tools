@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#ffffff">
 <title>Form — Yoph Suite</title>
 <script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=81">
+<link rel="stylesheet" href="assets/site.css?v=82">
 </head>
-<body>
+<body class="form-editor-body">
 <div class="app">
   <nav class="rail"></nav>
   <main class="main">
@@ -66,5 +66,6 @@
 <script src="assets/form-store.js?v=2"></script>
 <script src="assets/form-share.js?v=1"></script>
 <script src="assets/app-form-editor.js?v=3"></script>
+<script src="assets/viewport.js?v=1"></script>
 </body>
 </html>

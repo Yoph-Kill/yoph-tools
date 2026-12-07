@@ -23,7 +23,8 @@ settings.html       every preference in one page
 help.html           help library            help-*.html        redirects to #/slug
 signin.html         sign in                 signup.html        create an account
 share.html          landing page for a share link
-assets/             site.css, ui.js (shell, theme, preferences), vfs.js (tree),
+assets/             site.css, ui.js (shell, theme, preferences), viewport.js
+                    (phone keyboard and safe-area sizing), vfs.js (tree),
                     cloud.js (session, transport, VFS adapter, shares),
                     ai.js (assistant loop, tools, assistant chat store),
                     chat-store.js (group chats),
