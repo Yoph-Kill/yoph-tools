@@ -437,8 +437,9 @@ const UI = (() => {
 
   /* shortcuts ------------------------------------------------------------ */
   const GO = {
-    h: 'index.html', w: 'word.html', p: 'planner.html', c: 'calendar.html', t: 'timeline.html',
-    d: 'paint.html', a: 'ai.html', f: 'files.html', s: 'settings.html', '?': 'help.html#/shortcuts',
+    h: 'index.html', w: 'word.html', t: 'text.html', p: 'planner.html', c: 'calendar.html',
+    l: 'timeline.html', d: 'paint.html', m: 'chats.html', a: 'ai.html', f: 'files.html',
+    r: 'forms.html', s: 'settings.html', '?': 'help.html#/shortcuts',
   };
   let goArmed = 0;
   function onShortcut(e) {

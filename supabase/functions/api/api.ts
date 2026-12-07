@@ -12,6 +12,7 @@ import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archi
 type Ctx = { user: UserRow; session: { session_id: string }; token: string };
 
 const MODES = ['view', 'edit'];
+const FORM_APP = 'yoph-form';
 const SWEEP_EVERY_MS = 60 * 60 * 1000;      // look for idle accounts hourly
 const SWEEP_BATCH = 2;                      // and move at most two per look
 
@@ -234,6 +235,115 @@ export function createApi(db: Db, env: Env) {
     return { id, rev: 1, path, updatedAt: nowIso() };
   }
 
+  /* ------------------------------------------------------------------ forms */
+  function formFromRow(row: any) {
+    let raw: any = {};
+    try { raw = JSON.parse(String(row.content || '{}')); } catch { raw = {}; }
+    if (!raw || typeof raw !== 'object') raw = {};
+    const questions = Array.isArray(raw.questions) ? raw.questions.slice(0, 100).map((item: any, index: number) => {
+      const type = item && item.type === 'text' ? 'text' : 'choice';
+      const options = type === 'choice' && Array.isArray(item && item.options)
+        ? item.options.map((option: unknown) => String(option || '').trim().slice(0, 160)).filter(Boolean).slice(0, 30)
+        : [];
+      return {
+        id: String(item && item.id || 'q' + (index + 1)).slice(0, 40),
+        type,
+        label: String(item && item.label || 'Question ' + (index + 1)).slice(0, 300),
+        required: Boolean(item && item.required),
+        multiple: type === 'choice' && Boolean(item && item.multiple),
+        options,
+        placeholder: String(item && item.placeholder || '').slice(0, 200),
+        multiline: Boolean(item && item.multiline),
+      };
+    }) : [];
+    const responses = Array.isArray(raw.responses) ? raw.responses.slice(-5000).map((item: any) => {
+      const answers: Record<string, string | string[]> = {};
+      const source = item && item.answers && typeof item.answers === 'object' ? item.answers : {};
+      for (const [key, value] of Object.entries(source)) {
+        if (Array.isArray(value)) answers[String(key)] = value.map(entry => String(entry || '').slice(0, 500)).filter(Boolean).slice(0, 30);
+        else answers[String(key)] = String(value == null ? '' : value).slice(0, 5000);
+      }
+      const person = item && item.user && typeof item.user === 'object' ? item.user : null;
+      return {
+        id: String(item && item.id || newId('r')).slice(0, 40),
+        at: String(item && item.at || nowIso()),
+        user: person && person.username ? {
+          id: String(person.id || ''), username: String(person.username || '').slice(0, 24),
+          displayName: String(person.displayName || person.username || '').slice(0, 40),
+          avatar: person.avatar && typeof person.avatar === 'object' ? {
+            color: String(person.avatar.color || '#dd7e6b').slice(0, 20),
+            emoji: String(person.avatar.emoji || '?').slice(0, 4),
+          } : undefined,
+        } : null,
+        answers,
+      };
+    }) : [];
+    return {
+      app: FORM_APP,
+      version: 1,
+      id: String(raw.id || row.id),
+      title: String(raw.title || row.name || 'Untitled form').replace(/\.yophform$/i, '').slice(0, 120),
+      description: String(raw.description || '').slice(0, 2000),
+      accepting: raw.accepting !== false,
+      questions,
+      responses,
+      createdAt: Number(raw.createdAt) || Date.parse(row.created_at) || Date.now(),
+      updatedAt: Number(raw.updatedAt) || Date.parse(row.updated_at) || Date.now(),
+    };
+  }
+
+  function publicForm(form: any) {
+    return {
+      title: form.title,
+      description: form.description,
+      accepting: form.accepting,
+      questions: form.questions,
+      updatedAt: form.updatedAt,
+    };
+  }
+
+  function cleanAnswers(form: any, source: any) {
+    if (!form.accepting) throw new ApiError(403, 'This form is no longer accepting responses.');
+    const answers: Record<string, string | string[]> = {};
+    for (const question of form.questions) {
+      const raw = source && typeof source === 'object' ? source[question.id] : undefined;
+      if (question.type === 'text') {
+        const text = String(raw == null ? '' : raw).trim().slice(0, 5000);
+        if (question.required && !text) throw new ApiError(400, 'Please answer “' + question.label + '”.');
+        if (text) answers[question.id] = text;
+        continue;
+      }
+      const values = (Array.isArray(raw) ? raw : [raw])
+        .map(value => String(value == null ? '' : value).trim())
+        .filter(Boolean);
+      const unique = [...new Set(values)];
+      const chosen = question.multiple ? unique : unique.slice(0, 1);
+      if (question.required && !chosen.length) throw new ApiError(400, 'Please answer “' + question.label + '”.');
+      if (chosen.some(value => !question.options.includes(value))) {
+        throw new ApiError(400, 'One answer to “' + question.label + '” is not an option.');
+      }
+      if (chosen.length) answers[question.id] = question.multiple ? chosen : chosen[0];
+    }
+    return answers;
+  }
+
+  async function formRowForLink(token: string) {
+    const link = await store.formLinkByToken(token);
+    if (!link) throw new ApiError(404, 'That form link is no longer active.');
+    const row = await store.fileById(String(link.file_id));
+    if (!row || String(row.app || '') !== FORM_APP) throw new ApiError(404, 'That form is gone.');
+    return { link, row };
+  }
+
+  async function formRowForUser(user: UserRow, payload: any) {
+    const row = payload.fileId
+      ? await store.fileFor(user.id, String(payload.fileId))
+      : await store.fileForPath(user.id, String(payload.path || ''));
+    if (!row) throw new ApiError(404, 'That form is gone.');
+    if (String(row.app || '') !== FORM_APP) throw new ApiError(400, 'That file is not a form.');
+    return row;
+  }
+
   /* ------------------------------------------------------------------ chats */
 
   function chatMeta(row: any) {
@@ -351,7 +461,7 @@ export function createApi(db: Db, env: Env) {
       path: String(payload.file.path || '').slice(0, 300),
     } : null;
     if (!text && !file) throw new ApiError(400, 'A message needs some text or a file.');
-    if (kind === 'file' && !file) throw new ApiError(400, 'That file is missing.');
+    if (kind === 'file' && (!file || !file.token)) throw new ApiError(400, 'That file has no share link. Share it again.');
     const clientId = String(payload.clientId || '').slice(0, 80) || null;
     const saved = await store.insertChatMessage({
       id: newId('m'), file_id: String(row.id), client_id: clientId,
@@ -366,7 +476,7 @@ export function createApi(db: Db, env: Env) {
 
   /* ---------------------------------------------------------------- actions */
 
-  const publicRoutes: Record<string, (payload: any) => Promise<unknown>> = {
+  const publicRoutes: Record<string, (payload: any, token?: string) => Promise<unknown>> = {
     async health() {
       const moved = await sweep().catch(() => 0);
       return {
@@ -428,6 +538,37 @@ export function createApi(db: Db, env: Env) {
           avatar_color: share.avatar_color, avatar_emoji: share.avatar_emoji, created_at: share.created_at,
         }),
       };
+    },
+
+    /* A completion link returns the form, never its responses. */
+    async 'forms.public'(payload) {
+      const token = str(payload.token, 'Token', 200);
+      const { row } = await formRowForLink(token);
+      const form = formFromRow(row);
+      const owner = await store.userById(String(row.owner_id));
+      return { form: publicForm(form), owner: publicUser(owner) };
+    },
+
+    async 'forms.submit'(payload, token) {
+      const formToken = str(payload.token, 'Token', 200);
+      limit('form:' + formToken, 60, 60);
+      const { row } = await formRowForLink(formToken);
+      const form = formFromRow(row);
+      const answers = cleanAnswers(form, payload.answers);
+      let person = null;
+      if (token) {
+        try { person = publicUser((await ctxFor(token)).user); } catch { person = null; }
+      }
+      const response = { id: newId('r'), at: nowIso(), user: person, answers };
+      form.responses.push(response);
+      form.updatedAt = Date.now();
+      const content = JSON.stringify(form);
+      const size = byteLength(content);
+      if (size > LIMITS.fileBytes) throw new ApiError(413, 'This form is full. Ask the owner to start a new one.');
+      const used = await store.accountBytes(String(row.owner_id), String(row.id));
+      if (used + size > LIMITS.accountBytes) throw new ApiError(413, 'The owner’s account is full, so this response could not be saved.');
+      await store.updateContent(String(row.id), content, size, Number(row.rev) + 1);
+      return { ok: true, at: response.at };
     },
   };
 
@@ -627,6 +768,25 @@ export function createApi(db: Db, env: Env) {
       return { deleted, kept };
     },
 
+    async 'forms.get'(payload, ctx) {
+      const row = await formRowForUser(ctx.user, payload);
+      return { form: formFromRow(row), access: String(row.access || 'owner'), file: fileMeta(row) };
+    },
+
+    async 'forms.link'(payload, ctx) {
+      const row = await formRowForUser(ctx.user, payload);
+      if (String(row.owner_id) !== ctx.user.id) throw new ApiError(403, 'Only the owner can make a form link.');
+      const link = await store.upsertFormLink(String(row.id), ctx.user.id);
+      return { token: String(link.token) };
+    },
+
+    async 'forms.unlink'(payload, ctx) {
+      const row = await formRowForUser(ctx.user, payload);
+      if (String(row.owner_id) !== ctx.user.id) throw new ApiError(403, 'Only the owner can remove a form link.');
+      await store.deleteFormLink(String(row.id), ctx.user.id);
+      return { ok: true };
+    },
+
     async 'shares.create'(payload, ctx) {
       const fileId = String(payload.fileId || '');
       const row = await store.fileFor(ctx.user.id, fileId);
@@ -782,7 +942,7 @@ export function createApi(db: Db, env: Env) {
   async function handle(action: string, payload: any, token: string): Promise<unknown> {
     if (!action) throw new ApiError(400, 'Missing action.');
     const open = publicRoutes[action];
-    if (open) return open(payload);
+    if (open) return open(payload, token);
     const guarded = protectedRoutes[action];
     if (!guarded) throw new ApiError(404, 'Unknown action: ' + action);
     const ctx = await ctxFor(token);

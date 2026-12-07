@@ -529,17 +529,24 @@ const Chats = (() => {
     if (!meta || !meta.id) throw new Error('Save that file first, then share it.');
     if (meta.access && meta.access !== 'owner') throw new Error('Only the owner can share that file.');
     const data = await Cloud.createShare(meta.id, mode === 'edit' ? 'edit' : 'view');
-    if (!data || !data.link || !data.link.token) throw new Error('The link could not be made.');
+    if (!data || !data.link || !data.link.token) throw new Error('The link could not be made. Try sharing the file again.');
     const name = path.slice(path.lastIndexOf('/') + 1);
+    return sendFile(chat, {
+      name,
+      token: data.link.token,
+      mode: mode === 'edit' ? 'edit' : 'view',
+      path,
+    });
+  }
+
+  function sendFile(chat, file, options) {
+    const normal = normaliseFile(file);
+    if (!normal || !normal.token) throw new Error('That file has no share link. Share it again.');
     return append(chat, message(chat, {
       kind: 'file',
       text: '',
-      file: {
-        name,
-        token: data.link.token,
-        mode: mode === 'edit' ? 'edit' : 'view',
-        path,
-      },
+      file: normal,
+      replyTo: options && options.replyTo ? options.replyTo : '',
     }));
   }
 
@@ -670,7 +677,7 @@ const Chats = (() => {
   return {
     DIR, APP, MIN_MEMBERS, MAX_MESSAGES, COLORS, AI_COLOR, fileUrl, joinUrl,
     list, read, find, create, refresh, append, sendText, system, aiReply,
-    shareFile, members, addMember, removeMember, makeLink, join, leave, remove, retry,
+    shareFile, sendFile, members, addMember, removeMember, makeLink, join, leave, remove, retry,
     isMuted, setMuted, messagesOf, lastMessage, mentionsMe, mentionsAi, askAi,
   };
 })();

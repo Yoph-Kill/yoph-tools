@@ -18,13 +18,18 @@
     txt: 'text-editor.html?file=',
     yophpaint: 'paint-canvas.html?doc=',
     yophchat: 'ai.html?chat=',
+    yophform: 'form-responses.html?file=',
     ics: 'calendar.html',
     yophcal: 'calendar.html',
     yophtime: 'timeline.html',
   };
 
-  function openUrl(file) {
+  function openUrl(file, mode) {
     const ext = (String(file.name).split('.').pop() || '').toLowerCase();
+    if (ext === 'yophform') {
+      const base = mode === 'edit' ? 'form-editor.html?file=' : 'form-responses.html?file=';
+      return base + encodeURIComponent(file.path);
+    }
     const base = EXT[ext];
     if (!base) return 'files.html';
     if (!base.includes('=')) return base;
@@ -51,7 +56,7 @@
     const list = await Cloud.call('files.list');
     const file = (list.files || []).find(entry => entry.id === added.fileId);
     if (!file) throw new Error('The file was added but has not appeared yet. Try again.');
-    location.replace(openUrl(file));
+    location.replace(openUrl(file, added.mode));
   }
 
   (async () => {

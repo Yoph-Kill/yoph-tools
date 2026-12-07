@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Form — Yoph Suite</title>
+<script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.dataset.motion='full';r.dataset.text='normal';r.dataset.density='comfortable';r.dataset.docfont='serif'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=80">
+</head>
+<body class="form-public-body">
+<main class="form-public-wrap">
+  <div class="form-public-card" id="form-card">
+    <a class="form-public-brand" href="index.html"><img src="Profile-Hero.png" alt="" width="24" height="24"><span>Yoph Suite</span></a>
+    <h1 id="form-title">Opening…</h1>
+    <p class="form-public-desc" id="form-description"></p>
+    <div class="form-public-owner" id="form-owner"></div>
+    <div class="form-public-identity" id="form-identity"></div>
+    <div class="auth-error" id="form-error" role="alert"></div>
+    <form id="form-answers" novalidate></form>
+    <div class="form-public-actions" id="form-actions" hidden>
+      <button class="btn primary" id="form-submit" type="button">Submit response</button>
+    </div>
+    <div class="form-public-success" id="form-success" hidden>
+      <div class="form-public-tick">✓</div>
+      <h2>Response sent</h2>
+      <p id="form-success-text">Thank you. The owner can see your answer.</p>
+    </div>
+    <p class="form-public-foot">Made with <a href="index.html">Yoph Suite</a>.</p>
+  </div>
+</main>
+<script src="assets/cloud.js?v=75"></script>
+<script src="assets/app-form-public.js?v=1"></script>
+</body>
+</html>

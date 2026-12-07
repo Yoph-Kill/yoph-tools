@@ -214,6 +214,20 @@ export function makeStore(db: Db) {
       return one<FileRow>('select * from files where owner_id = $1 and path = $2', [ownerId, path]);
     },
 
+    async fileById(id: string) {
+      return one<FileRow>('select * from files where id = $1', [id]);
+    },
+
+    async fileForPath(userId: string, path: string) {
+      return one<any>(
+        `${GRANTED}
+         select f.*, coalesce(g.mode, case when f.owner_id = $1 then 'owner' end) as access
+           from files f left join granted g on g.id = f.id
+          where f.path = $2 and (f.owner_id = $1 or g.id is not null)`,
+        [userId, path],
+      );
+    },
+
     async pathOf(parentId: string | null): Promise<string> {
       if (!parentId) return '/';
       const rows = await db.query<{ name: string; depth: number }>(
@@ -388,8 +402,11 @@ export function makeStore(db: Db) {
         'select * from shares where file_id = $1 and target_user_id is null', [fileId],
       );
       if (existing) {
-        await db.query('update shares set mode = $2, revoked = false where id = $1', [existing.id, mode]);
-        return { id: existing.id, token: existing.token || newToken() };
+        /* Older rows can have no token. Make one and store it, or the chat
+           would show a share card whose link cannot be opened. */
+        const token = existing.token || newToken();
+        await db.query('update shares set mode = $2, revoked = false, token = $3 where id = $1', [existing.id, mode, token]);
+        return { id: existing.id, token };
       }
       const id = newId('s');
       const token = newToken();
@@ -406,6 +423,31 @@ export function makeStore(db: Db) {
 
     async leaveShare(fileId: string, userId: string) {
       await db.query('delete from shares where file_id = $1 and target_user_id = $2', [fileId, userId]);
+    },
+
+    /* ----------------------------------------------------------- form links */
+    async formLinkFor(fileId: string) {
+      return one<any>('select * from form_links where file_id = $1', [fileId]);
+    },
+
+    async formLinkByToken(token: string) {
+      return one<any>('select * from form_links where token = $1', [token]);
+    },
+
+    async upsertFormLink(fileId: string, ownerId: string) {
+      const existing = await this.formLinkFor(fileId);
+      if (existing) return existing;
+      const id = newId('fl');
+      const token = newToken();
+      await db.query(
+        'insert into form_links (id, file_id, owner_id, token) values ($1, $2, $3, $4)',
+        [id, fileId, ownerId, token],
+      );
+      return { id, file_id: fileId, owner_id: ownerId, token };
+    },
+
+    async deleteFormLink(fileId: string, ownerId: string) {
+      await db.query('delete from form_links where file_id = $1 and owner_id = $2', [fileId, ownerId]);
     },
 
     /* ----------------------------------------------------------- chat messages */

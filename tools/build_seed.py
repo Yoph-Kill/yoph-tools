@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DIRS = ["/data", "/documents", "/drawings"]
+DIRS = ["/data", "/documents", "/drawings", "/Forms"]
 
 
 def main():

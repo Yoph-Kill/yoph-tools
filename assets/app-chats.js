@@ -448,10 +448,11 @@
     if (message.kind === 'file') {
       const file = message.file || {};
       const mode = file.mode === 'edit' ? 'Can edit' : 'Can view';
+      const token = file.token || '';
       return `${quote}<div class="chats-file-card">
         <span class="ic">${UI.icon(iconFor(file.name || ''))}</span>
-        <span class="grow"><b>${esc(file.name || 'Shared file')}</b><small>${mode} · share link</small></span>
-        <a class="btn sm outline" href="${esc(Chats.fileUrl(file.token || ''))}" target="_blank" rel="noopener">Open</a>
+        <span class="grow"><b>${esc(file.name || 'Shared file')}</b><small>${mode} · ${token ? 'Share link' : 'No link'}</small></span>
+        ${token ? `<a class="btn sm outline" href="${esc(Chats.fileUrl(token))}" target="_blank" rel="noopener">Open</a><button class="btn sm ghost" data-copy-file="${esc(token)}" type="button">Copy link</button>` : '<span class="badge">No link</span>'}
       </div>`;
     }
     return `<div class="chats-bubble">${quote}${formatText(message.text)}</div>`;
@@ -510,18 +511,54 @@
   }
 
   /* actions ------------------------------------------------------------- */
+  function shareTokenFrom(text) {
+    const value = String(text || '').trim();
+    if (!value || /\s/.test(value)) return '';
+    try {
+      const url = new URL(value, location.href);
+      if (url.origin !== location.origin) return '';
+      if (!/\/share\.html$/.test(url.pathname)) return '';
+      return url.searchParams.get('t') || '';
+    } catch (_) { return ''; }
+  }
+
   async function send() {
     if (!state.current || !state.info || state.info.count < Chats.MIN_MEMBERS) return;
     const input = el('chats-input');
     const text = input.value.trim();
     if (!text) return;
-    const replyTo = state.replyTo ? state.replyTo.id : '';
+    const replyMessage = state.replyTo;
+    const replyTo = replyMessage ? replyMessage.id : '';
+    const shareToken = shareTokenFrom(text);
+    if (shareToken) {
+      try {
+        const peek = await Cloud.peekShare(shareToken);
+        closeMentions();
+        state.replyTo = null;
+        input.value = '';
+        input.style.height = '';
+        state.stick = true;
+        state.current = Chats.sendFile(state.current, {
+          name: peek.file.name,
+          token: shareToken,
+          mode: peek.mode,
+          path: peek.file.path,
+        }, { replyTo });
+        renderMain();
+        renderList();
+        input.focus();
+      } catch (err) {
+        UI.toast(err.message || 'That share link is not active.');
+      }
+      return;
+    }
     closeMentions();
     state.replyTo = null;
     input.value = '';
     input.style.height = '';
     state.stick = true;
-    const summon = Chats.mentionsAi(text);
+    const replyToAi = Boolean(replyMessage && (replyMessage.kind === 'ai' || replyMessage.authorId === 'ai'));
+    const summon = Chats.mentionsAi(text) || replyToAi;
     state.current = Chats.sendText(state.current, text, { replyTo });
     renderMain();
     renderList();
@@ -1046,6 +1083,14 @@
       state.stick = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
     });
     el('chats-messages').addEventListener('click', event => {
+      const copy = event.target.closest('[data-copy-file]');
+      if (copy) {
+        event.preventDefault();
+        const url = Chats.fileUrl(copy.dataset.copyFile);
+        if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => UI.toast('Share link copied.'), () => UI.toast('Could not copy the link.'));
+        else UI.toast('Copy is not available in this browser.');
+        return;
+      }
       if (event.target.closest('a, button, .chats-file-card')) return;
       const selection = window.getSelection && String(window.getSelection()).trim();
       if (selection) return;

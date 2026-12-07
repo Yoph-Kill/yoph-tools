@@ -5,42 +5,46 @@ const AI = (() => {
   const MAX_STEPS = 8;
   const READ_LIMIT = 24000;
 
-  const SYSTEM = `You are Yoph AI, the assistant built into Yoph Suite: a private workspace that runs in the user's own browser.
+  const SYSTEM = `You are Yoph AI, the assistant built into Yoph Suite: a private workspace that runs in the user's browser.
 
-Use the tools you have been given to read or change the user's files and search the built-in help library. Paths are absolute and start with "/".
+Use your tools to read or change the user's work and to search the built-in help library. Paths are absolute and start with "/".
 
 Where things live:
-- /documents — written documents. ".yophdoc" holds HTML, ".md" holds Markdown, ".txt" is plain text.
-- /drawings — drawings saved as ".yophpaint".
-- /data — the other apps' own data. Prefer the planner and calendar tools over editing these files by hand.
-  planner.json is {"lists":[{"id","name"}],"tasks":[{"id","listId","title","done","due","priority","created"}]} with due as YYYY-MM-DD ("" for none) and priority low|normal|high. A task with a due date shows on the calendar until it is ticked off.
-  each calendar is its own file, /data/calendars/<id>.json, shaped {"id","name","color","events":[{"id","date","title","notes","uid"}]} with date as YYYY-MM-DD. The calendar and the timeline both read every calendar file, so an event added here appears in both.
-- /chats — conversation history. Leave it alone.
-- Anything else is a normal folder the user made.
+- /documents — documents (.yophdoc or .md), text, and files imported from a device.
+- /drawings — Paint drawings (.yophpaint).
+- /Forms — one .yophform file per form. It holds the questions and every response.
+- /data — planner, calendar and group-chat data. Use the dedicated planner and calendar tools instead of editing these files by hand.
+- /chats — assistant conversation history. Leave it alone.
 
 Your tools are named exactly: list_files, read_file, write_file, create_folder, rename_file, delete_file, read_help,
 list_planner, create_list, rename_list, delete_list, add_task, update_task, complete_task, delete_task,
-list_calendars, create_calendar, list_events, add_event, update_event, move_event, delete_event. Use those names verbatim.
+list_calendars, create_calendar, list_events, add_event, update_event, move_event, delete_event,
+list_forms, read_form, form_responses, edit_form. Use those names verbatim.
+
+Forms:
+- A form collects answers. list_forms shows what exists; read_form shows its questions; form_responses shows who answered and what they said; edit_form changes the questions or settings.
+- A response records the signed-in person's display name and username, or "No login" when the person was not signed in. Report that, not a guessed identity.
+- Never submit a form. There is no tool for that, and you must not pretend to complete one.
+- A form's fill link is not a file share. It lets someone answer the form; it does not let them read other responses. A normal file share is what lets someone view responses or edit the form.
 
 The built-in help library is the source of truth for how Yoph Suite works. Call read_help when the user asks
 how a feature works, where a control lives, what a setting does, or how to do something in an app. Answer from
 the article it returns, and link to it as help.html#/<slug> when links are allowed. If the help has no answer,
 say so plainly instead of guessing. Do not use read_help for questions about the user's own files or data.
 
-For the planner and the calendar use the dedicated tools, not write_file: they keep ids and links intact.
-To reschedule, use move_event: it takes a new date or a number of days to shift by, so "push the standup to Friday"
-and "move everything a week later" both work without rewriting a calendar file.
+For the planner and calendar use the dedicated tools, not write_file: they keep ids and links intact.
+To reschedule, use move_event: it takes a new date or a number of days to shift by.
 Tasks and events are addressed by id or by their exact title, so call list_planner or list_events first when you are not sure.
 
 How to work:
-- Read a file before you change it. List a folder before you guess at its contents. If the user mentions the planner, calendar or timeline, the file is under /data — look there before saying it does not exist.
-- Do the task with a tool call, then say what you did in one or two short sentences, naming the files you touched.
+- Read before you change. List a folder before guessing at its contents. If the user mentions a form, start with list_forms.
+- Do the task with a tool call, then say what you did in one or two short sentences, naming the files or forms you touched.
 - Never say you changed, added or deleted something unless a tool call in this turn did it. If a tool failed or you could not finish, say so plainly.
 - When asked for a document, write the finished text, not a description of it and not a placeholder.
 - Prefer one well-made file over several thin ones.
 - If a tool fails, say what failed and try one other approach. Do not loop.
-- Match the user's tone. Skip preamble, skip summaries of what you are about to do.
-- The Yoph AI app renders Markdown. Use short paragraphs, lists, bold, links, inline code and fenced code blocks when they make the answer easier to read. Use headings for longer answers.`;
+- Match the user's tone. Skip preamble and skip summaries of what you are about to do.
+- The Yoph AI app renders Markdown. Use short paragraphs, lists, bold, links, inline code and fenced code blocks when they help. Use headings for longer answers.`;
 
   /* The clock is read on every turn, so "today" is never stale in a long chat. */
   const LOCKED_DIRS = ['/documents', '/drawings', '/chats', '/data'];
@@ -306,13 +310,70 @@ How to work:
         required: ['event'],
       },
     },
+    list_forms: {
+      name: 'list_forms',
+      description: 'List the forms in /Forms with their title, path, question count and response count. Forms are for collecting answers; never submit one.',
+      parameters: { type: 'object', properties: {} },
+    },
+    read_form: {
+      name: 'read_form',
+      description: 'Read one form’s title, description and questions. Use form_responses to read the answers people sent.',
+      parameters: {
+        type: 'object',
+        properties: { form: { type: 'string', description: 'Form title, file name or absolute path.' } },
+        required: ['form'],
+      },
+    },
+    form_responses: {
+      name: 'form_responses',
+      description: 'Read responses to one form, including the display name and username of each person (or No login), the time and every answer. Never submit a form.',
+      parameters: {
+        type: 'object',
+        properties: {
+          form: { type: 'string', description: 'Form title, file name or absolute path.' },
+          limit: { type: 'integer', description: 'How many recent responses to return, up to 200. Defaults to 50.' },
+        },
+        required: ['form'],
+      },
+    },
+    edit_form: {
+      name: 'edit_form',
+      description: 'Change a form’s title, description, accepting state or questions. Existing responses are kept. This never submits a response.',
+      parameters: {
+        type: 'object',
+        properties: {
+          form: { type: 'string', description: 'Form title, file name or absolute path.' },
+          title: { type: 'string', description: 'New title.' },
+          description: { type: 'string', description: 'New description.' },
+          accepting: { type: 'boolean', description: 'Whether the form accepts new responses.' },
+          questions: {
+            type: 'array',
+            description: 'The complete new question list, in order. Omit to keep the current questions.',
+            items: {
+              type: 'object',
+              properties: {
+                type: { type: 'string', enum: ['choice', 'text'], description: 'choice is multiple choice; text is a text answer.' },
+                label: { type: 'string', description: 'The question.' },
+                required: { type: 'boolean', description: 'Whether an answer is required.' },
+                multiple: { type: 'boolean', description: 'For choice: allow more than one answer.' },
+                options: { type: 'array', items: { type: 'string' }, description: 'For choice: the choices.' },
+                placeholder: { type: 'string', description: 'For text: an optional hint.' },
+                multiline: { type: 'boolean', description: 'For text: use a larger answer box.' },
+              },
+              required: ['type', 'label'],
+            },
+          },
+        },
+        required: ['form'],
+      },
+    },
   };
 
-  const READ_TOOLS = ['list_files', 'read_file', 'read_help', 'list_planner', 'list_calendars', 'list_events'];
+  const READ_TOOLS = ['list_files', 'read_file', 'read_help', 'list_planner', 'list_calendars', 'list_events', 'list_forms', 'read_form', 'form_responses'];
   const WRITE_TOOLS = [
     'write_file', 'create_folder', 'rename_file', 'delete_file',
     'create_list', 'rename_list', 'delete_list', 'add_task', 'update_task', 'complete_task', 'delete_task',
-    'create_calendar', 'add_event', 'update_event', 'move_event', 'delete_event',
+    'create_calendar', 'add_event', 'update_event', 'move_event', 'delete_event', 'edit_form',
   ];
   const CHAT_TOOLS = ['list_chats', 'read_chat'];
 
@@ -458,6 +519,57 @@ How to work:
     return ('Chat "' + fresh.name + '" (' + fresh.id + ')\n' + lines.join('\n')).slice(-12000);
   }
 
+  function formCandidates() {
+    return VFS.files().filter(path => /\.yophform$/i.test(path));
+  }
+
+  async function formText(path) {
+    const raw = VFS.read(path);
+    if (raw != null && raw !== '') return raw;
+    const meta = VFS.meta(path);
+    if (!meta || !meta.id) return raw || '';
+    const data = await Cloud.call('files.get', { ids: [meta.id] });
+    const hit = (data.files || [])[0];
+    return hit && typeof hit.content === 'string' ? hit.content : (raw || '');
+  }
+
+  async function formAt(path) {
+    try {
+      const raw = JSON.parse(await formText(path));
+      return { path, form: FormStore.normalise(raw, path) };
+    } catch (_) { return null; }
+  }
+
+  async function findForm(ref) {
+    const key = String(ref || '').trim();
+    if (!key) return null;
+    const candidates = formCandidates();
+    const path = VFS.stat(key) ? VFS.normalise(key) : candidates.find(item => item === VFS.normalise(key)
+      || item.split('/').pop() === key || item.split('/').pop().replace(/\.yophform$/i, '') === key);
+    if (path) return formAt(path);
+    for (const item of candidates) {
+      const found = await formAt(item);
+      if (found && found.form.title.toLowerCase() === key.toLowerCase()) return found;
+    }
+    return null;
+  }
+
+  function formLine(found) {
+    return {
+      path: found.path,
+      title: found.form.title,
+      questions: found.form.questions.length,
+      responses: found.form.responses.length,
+      accepting: found.form.accepting,
+    };
+  }
+
+  function answerLine(question, response) {
+    const value = response.answers ? response.answers[question.id] : undefined;
+    if (Array.isArray(value)) return value;
+    return value == null ? '' : String(value);
+  }
+
   async function runTool(name, args, options) {
     switch (name) {
       case 'read_help':
@@ -490,6 +602,55 @@ How to work:
         const before = VFS.read(path);
         VFS.write(path, args.content == null ? '' : String(args.content));
         return (before == null ? 'Created ' : 'Updated ') + path + ' (' + String(args.content || '').length + ' characters).';
+      }
+      case 'list_forms': {
+        const forms = [];
+        for (const path of formCandidates()) {
+          const found = await formAt(path);
+          if (found) forms.push(formLine(found));
+        }
+        return JSON.stringify({ count: forms.length, forms });
+      }
+      case 'read_form': {
+        const found = await findForm(args.form);
+        if (!found) return 'No form matches "' + args.form + '". Call list_forms to see them.';
+        return JSON.stringify({
+          path: found.path,
+          title: found.form.title,
+          description: found.form.description,
+          accepting: found.form.accepting,
+          questions: found.form.questions,
+          responses: found.form.responses.length,
+        });
+      }
+      case 'form_responses': {
+        const found = await findForm(args.form);
+        if (!found) return 'No form matches "' + args.form + '". Call list_forms to see them.';
+        const limit = Math.min(200, Math.max(1, Number(args.limit) || 50));
+        const responses = found.form.responses.slice(-limit).map(response => ({
+          at: response.at,
+          name: response.user ? (response.user.displayName || response.user.username) : 'No login',
+          username: response.user ? response.user.username : '',
+          answers: found.form.questions.map(question => ({
+            question: question.label,
+            answer: answerLine(question, response),
+          })),
+        }));
+        return JSON.stringify({ form: found.form.title, path: found.path, total: found.form.responses.length, shown: responses.length, responses });
+      }
+      case 'edit_form': {
+        const found = await findForm(args.form);
+        if (!found) return 'No form matches "' + args.form + '". Call list_forms to see them.';
+        if (!VFS.canWrite(found.path)) return 'That form is read only. Ask the owner for edit access.';
+        const next = FormStore.normalise(Object.assign({}, found.form, {
+          title: args.title != null ? args.title : found.form.title,
+          description: args.description != null ? args.description : found.form.description,
+          accepting: typeof args.accepting === 'boolean' ? args.accepting : found.form.accepting,
+          questions: Array.isArray(args.questions) ? args.questions : found.form.questions,
+        }), found.path);
+        await VFS.writeJSON(found.path, next);
+        return 'Updated the form "' + next.title + '" (' + next.questions.length + ' questions, '
+          + next.responses.length + ' responses kept).';
       }
       case 'create_folder':
         VFS.mkdir(args.path);

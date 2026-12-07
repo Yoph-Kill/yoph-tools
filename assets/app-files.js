@@ -8,12 +8,17 @@
 
   const HIDDEN = ['/data'];
   const TEXT = /\.(txt|md|json|js|css|html|py|yophdoc|csv|log|yophchat|ics|yophcal|yophtime)$/i;
-  const SYSTEM_DIRS = ['/', '/documents', '/drawings', '/chats'];
+  const IMAGE = /\.(png|jpe?g|webp|gif|bmp|svg)$/i;
+  const SYSTEM_DIRS = ['/', '/documents', '/drawings', '/chats', '/Forms'];
 
   const OPENERS = [
     {
       id: 'word', label: 'Word', icon: 'word', test: /\.(yophdoc|md)$/i,
       url: path => 'word-editor.html?doc=' + encodeURIComponent(path),
+    },
+    {
+      id: 'forms', label: 'Forms', icon: 'forum', test: /\.yophform$/i,
+      url: path => 'form-editor.html?file=' + encodeURIComponent(path),
     },
     {
       id: 'paint', label: 'Paint', icon: 'paint', test: /\.yophpaint$/i,
@@ -148,6 +153,7 @@
 
   function iconFor(name) {
     if (/\.yophpaint$/i.test(name)) return 'paint';
+    if (/\.yophform$/i.test(name)) return 'forum';
     if (/\.(yophdoc|md)$/i.test(name)) return 'word';
     if (/\.yophchat$/i.test(name)) return 'ai';
     if (/\.txt$/i.test(name)) return 'text';
@@ -173,6 +179,13 @@
   function download(path) {
     const body = VFS.read(path);
     if (body == null) return;
+    if (/^data:[^,]+,/i.test(body)) {
+      const a = document.createElement('a');
+      a.href = body;
+      a.download = base(path);
+      a.click();
+      return;
+    }
     const blob = new Blob([body], { type: 'text/plain' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -197,6 +210,10 @@
   }
 
   function openInTool(path) {
+    if (/\.yophform$/i.test(path)) {
+      const target = VFS.canWrite(path) ? 'form-editor.html?file=' : 'form-responses.html?file=';
+      return void (location.href = target + encodeURIComponent(path));
+    }
     if (/\.yophpaint$/i.test(path)) return void (location.href = 'paint-canvas.html?doc=' + encodeURIComponent(path));
     if (/\.(yophdoc|md)$/i.test(path)) return void (location.href = 'word-editor.html?doc=' + encodeURIComponent(path));
     if (/\.txt$/i.test(path)) return void (location.href = 'text-editor.html?file=' + encodeURIComponent(path));
@@ -233,6 +250,14 @@
 
   function previewBody(path) {
     const body = VFS.read(path) || '';
+    if (/\.yophform$/i.test(path)) {
+      const form = VFS.readJSON(path, null);
+      if (!form) return '<div class="pv-empty">No preview for this form.</div>';
+      return `<div class="pv-body form-preview"><div class="form-preview-title">${UI.esc(form.title || 'Untitled form')}</div>
+        <div class="form-preview-meta">${(form.questions || []).length} questions · ${(form.responses || []).length} responses${form.accepting === false ? ' · Closed' : ''}</div>
+        ${(form.questions || []).map((question, index) => `<div class="form-preview-q"><b>${index + 1}.</b> ${UI.esc(question.label || 'Question')} <small>${UI.esc(question.type === 'text' ? 'Text' : (question.multiple ? 'Multiple choice' : 'Choice'))}</small></div>`).join('') || '<div class="muted">No questions yet.</div>'}</div>`;
+    }
+    if (IMAGE.test(path) && /^data:image\//i.test(body)) return `<div class="pv-body" style="padding:12px"><img src="${UI.esc(body)}" alt="" style="max-width:100%;height:auto;display:block;margin:auto"></div>`;
     if (/\.yophpaint$/i.test(path)) {
       const doc = VFS.readJSON(path, null);
       setTimeout(() => {

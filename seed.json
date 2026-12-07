@@ -3,7 +3,8 @@
 "dirs": [
 "/data",
 "/documents",
-"/drawings"
+"/drawings",
+"/Forms"
 ],
 "files": {}
 }

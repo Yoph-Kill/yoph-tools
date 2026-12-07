@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Responses — Yoph Suite</title>
+<script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=80">
+</head>
+<body>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
+
+    <div class="page-head">
+      <a class="btn icon" href="forms.html" title="All forms" id="back"></a>
+      <h1 id="title">Responses</h1>
+      <span class="chip" id="count">0</span>
+      <div class="grow"></div>
+      <div class="row" style="gap:4px">
+        <button class="btn icon" id="edit" title="Edit form"></button>
+        <button class="btn icon" id="try" title="Try form"></button>
+        <button class="btn icon" id="share" title="Share"></button>
+        <button class="btn icon" id="export" title="Export CSV"></button>
+      </div>
+    </div>
+
+    <div class="form-responses" id="responses"></div>
+
+  </main>
+</div>
+
+<script src="assets/vfs.js?v=65"></script>
+<script src="assets/cloud.js?v=75"></script>
+<script src="assets/share.js?v=67"></script>
+<script src="assets/icons.js?v=65"></script>
+<script src="assets/ui.js?v=76"></script>
+<script src="assets/chat-notify.js?v=1"></script>
+<script src="assets/form-store.js?v=2"></script>
+<script src="assets/form-share.js?v=1"></script>
+<script src="assets/app-form-responses.js?v=2"></script>
+</body>
+</html>

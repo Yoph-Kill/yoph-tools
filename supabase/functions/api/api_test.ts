@@ -11,6 +11,7 @@ import { ApiError, type Db, type Env } from './lib.ts';
 const MIGRATIONS = [
   new URL('../../migrations/20261201000000_yoph_cloud.sql', import.meta.url),
   new URL('../../migrations/20261204000000_chat_messages.sql', import.meta.url),
+  new URL('../../migrations/20261205000000_form_links.sql', import.meta.url),
 ];
 
 type Caller = { call: (action: string, body?: Record<string, unknown>) => Promise<any> };
@@ -537,4 +538,65 @@ Deno.test('chat system and AI messages keep their own identity', async () => {
   equal(ai.message.kind, 'ai', 'AI messages are marked');
   equal(ai.message.authorId, 'ai', 'with the AI identity');
   equal(ai.message.avatar.color, '#dd7e6b', 'and the accent colour');
+});
+
+Deno.test('forms: a fill link accepts answers without exposing the responses', async () => {
+  const world = await makeWorld();
+  const owner = await newUser(world, 'formowner');
+  const guest = await newUser(world, 'formguest');
+  const folder = await owner.call('files.mkdir', { name: 'Forms', parentId: '' });
+  const content = JSON.stringify({
+    app: 'yoph-form', version: 1, title: 'Feedback', description: 'Tell us.',
+    accepting: true,
+    questions: [{ id: 'q1', type: 'text', label: 'Your name', required: true }],
+    responses: [],
+  });
+  const made = await owner.call('files.put', {
+    files: [{ name: 'feedback.yophform', parentId: folder.file.id, app: 'yoph-form', content }],
+  });
+  const fileId = made.files[0].id;
+
+  const link = await owner.call('forms.link', { fileId });
+  assert(link.token, 'the owner gets a fill token');
+  const again = await owner.call('forms.link', { fileId });
+  equal(again.token, link.token, 'asking again reuses the same token');
+
+  const pub = await world.caller().call('forms.public', { token: link.token });
+  equal(pub.form.title, 'Feedback', 'the public form shows its title');
+  equal(pub.form.questions.length, 1, 'with its questions');
+  assert(pub.form.responses === undefined, 'the public form never exposes responses');
+
+  const missing = await world.caller().call('forms.submit', { token: link.token, answers: {} });
+  equal(missing.error.code, 400, 'a required answer is enforced');
+
+  const anon = await world.caller().call('forms.submit', { token: link.token, answers: { q1: 'Ada' } });
+  assert(!anon.error, 'a signed-out person can answer: ' + JSON.stringify(anon));
+  const signed = await guest.call('forms.submit', { token: link.token, answers: { q1: 'Grace' } });
+  assert(!signed.error, 'a signed-in person can answer: ' + JSON.stringify(signed));
+
+  const got = await owner.call('forms.get', { fileId });
+  equal(got.form.responses.length, 2, 'the owner sees both responses');
+  equal(got.form.responses[0].user, null, 'the signed-out response has no account');
+  equal(got.form.responses[1].user.username, 'formguest', 'the signed-in response keeps its author');
+
+  const stranger = await guest.call('forms.get', { fileId });
+  equal(stranger.error.code, 404, 'a fill link is not a file share');
+
+  const share = await owner.call('shares.create', { fileId, mode: 'view' });
+  await guest.call('shares.accept', { token: share.link.token });
+  const shared = await guest.call('forms.get', { fileId });
+  equal(shared.access, 'view', 'a normal file share opens the responses read only');
+  equal(shared.form.responses.length, 2, 'with both answers');
+});
+
+Deno.test('shares.create repairs a tokenless link from an older row', async () => {
+  const world = await makeWorld();
+  const owner = await newUser(world, 'repairer');
+  const made = await owner.call('files.put', { files: [{ name: 'old.txt', parentId: '', content: 'old' }] });
+  const fileId = made.files[0].id;
+  await world.pg.query("insert into shares (id, file_id, owner_id, mode, token) values ('old-share', $1, $2, 'view', null)", [fileId, owner.user.id]);
+  const link = await owner.call('shares.create', { fileId, mode: 'view' });
+  assert(link.link.token, 'the existing row gets a token');
+  const peek = await world.caller().call('shares.peek', { token: link.link.token });
+  equal(peek.file.name, 'old.txt', 'the repaired token resolves to the file');
 });

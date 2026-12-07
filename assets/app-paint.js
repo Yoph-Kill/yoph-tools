@@ -392,7 +392,17 @@
 
   /* save ----------------------------------------------------------------- */
   async function save() {
-    if (!path || readOnly) return;
+    if (readOnly) return;
+    if (!path && !dirty) return;
+    if (!path) {
+      let name = nameInput.value.trim() || 'Untitled drawing';
+      let n = 2;
+      while (VFS.stat(`${DIR}/${name}.yophpaint`)) name = `${nameInput.value.trim() || 'Untitled drawing'} ${n++}`;
+      path = `${DIR}/${name}.yophpaint`;
+      nameInput.value = name;
+      history.replaceState(null, '', '?doc=' + encodeURIComponent(path));
+      document.title = name + ' — Yoph Suite';
+    }
     await VFS.write(path, JSON.stringify({
       app: 'yoph-paint', version: 2,
       width: canvas.width, height: canvas.height,
@@ -407,7 +417,13 @@
 
   async function rename(next) {
     const clean = next.trim();
-    if (!clean || !path) return;
+    if (!clean) return;
+    if (!path) {
+      nameInput.value = clean;
+      document.title = clean + ' — Yoph Suite';
+      mark();
+      return;
+    }
     const target = `${DIR}/${clean}.yophpaint`;
     if (target === path) return;
     if (VFS.stat(target)) {
@@ -451,30 +467,29 @@
     const params = new URLSearchParams(location.search);
     let requested = params.get('doc');
     if (requested && !VFS.stat(requested) && Cloud.waitForPath) await Cloud.waitForPath(requested, 20000);
-    if (!requested || !VFS.stat(requested)) {
-      let name = 'Untitled drawing';
-      let n = 2;
-      while (VFS.stat(`${DIR}/${name}.yophpaint`)) name = `Untitled drawing ${n++}`;
-      requested = `${DIR}/${name}.yophpaint`;
-      await VFS.write(requested, JSON.stringify({
-        app: 'yoph-paint', version: 2, width: 1200, height: 800,
-        layers: [{ id: uid(), name: 'Layer 1', visible: true, strokes: [] }],
-        savedAt: new Date().toISOString(),
-      }), { quiet: true });
-      history.replaceState(null, '', '?doc=' + encodeURIComponent(requested));
+    if (requested && !VFS.stat(requested)) {
+      UI.toast('That drawing could not be found. Starting a new one.');
+      requested = '';
     }
 
-    path = requested;
-    readOnly = !VFS.canWrite(path);
-    load(VFS.readJSON(path, null));
-    if (readOnly) {
-      stateChip.textContent = 'Read only';
-      stateChip.classList.add('accent');
-      document.body.classList.add('doc-readonly');
-      ['#save', '#resize'].forEach(sel => { const el = document.querySelector(sel); if (el) el.disabled = true; });
-      nameInput.readOnly = true;
+    path = requested || null;
+    if (path) {
+      readOnly = !VFS.canWrite(path);
+      load(VFS.readJSON(path, null));
+      if (readOnly) {
+        stateChip.textContent = 'Read only';
+        stateChip.classList.add('accent');
+        document.body.classList.add('doc-readonly');
+        ['#save', '#resize'].forEach(sel => { const el = document.querySelector(sel); if (el) el.disabled = true; });
+        nameInput.readOnly = true;
+      }
+      nameInput.value = path.split('/').pop().replace(/\.yophpaint$/, '');
+    } else {
+      load({ width: 1200, height: 800, layers: [{ id: uid(), name: 'Layer 1', visible: true, strokes: [] }] });
+      nameInput.value = 'Untitled drawing';
+      stateChip.textContent = 'Not saved';
+      stateChip.classList.remove('accent');
     }
-    nameInput.value = path.split('/').pop().replace(/\.yophpaint$/, '');
     document.title = nameInput.value + ' — Yoph Suite';
     renderLayers();
     replay();

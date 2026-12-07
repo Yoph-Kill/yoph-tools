@@ -6,6 +6,8 @@
     ['planner.html', 'Planner', 'planner', 'Tasks in lists.'],
     ['calendar.html', 'Calendar', 'calendar', 'Events by month.'],
     ['chats.html', 'Chats', 'chat', 'Group messages and shared files.'],
+    ['forms.html', 'Forms', 'forum', 'Ask questions and collect answers.'],
+    ['converter.html', 'Converter', 'sync', 'Convert files without uploading them.'],
     ['timeline.html', 'Timeline', 'timeline', 'Dates in order.'],
     ['paint.html', 'Paint', 'paint', 'Drawings, exported as PNG.'],
     ['ai.html', 'Yoph AI', 'ai', 'Assistant for your files.'],
@@ -22,6 +24,7 @@
     '.md': ['word', 'Markdown'],
     '.txt': ['text', 'Text'],
     '.yophpaint': ['paint', 'Drawing'],
+    '.yophform': ['forum', 'Form'],
   };
 
   function kindOf(path) {
@@ -32,6 +35,7 @@
   function linkFor(path) {
     const ext = path.slice(path.lastIndexOf('.')).toLowerCase();
     if (ext === '.yophpaint') return 'paint-canvas.html?doc=' + encodeURIComponent(path);
+    if (ext === '.yophform') return (VFS.canWrite(path) ? 'form-editor.html?file=' : 'form-responses.html?file=') + encodeURIComponent(path);
     if (ext === '.txt') return 'text-editor.html?file=' + encodeURIComponent(path);
     return 'word-editor.html?doc=' + encodeURIComponent(path);
   }
@@ -48,7 +52,7 @@
     if (more) more.innerHTML = MORE.map(card).join('');
 
     const items = [];
-    for (const dir of ['/documents', '/drawings']) {
+    for (const dir of ['/documents', '/drawings', '/Forms']) {
       for (const entry of VFS.children(dir)) {
         if (entry.dir) continue;
         const kind = kindOf(entry.path);

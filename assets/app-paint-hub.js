@@ -30,16 +30,9 @@
       .sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
   }
 
-  async function create() {
-    const base = 'Untitled drawing';
-    let name = base;
-    let n = 2;
-    while (VFS.stat(`${DIR}/${name}.yophpaint`)) name = `${base} ${n++}`;
-    const path = `${DIR}/${name}.yophpaint`;
-    await VFS.write(path, JSON.stringify({
-      app: 'yoph-paint', version: 1, width: 1200, height: 800, strokes: [], savedAt: new Date().toISOString(),
-    }), { quiet: true });
-    location.href = 'paint-canvas.html?doc=' + encodeURIComponent(path);
+  function create() {
+    /* No file is made until the first stroke or an explicit Save. */
+    location.href = 'paint-canvas.html';
   }
 
   function render() {
