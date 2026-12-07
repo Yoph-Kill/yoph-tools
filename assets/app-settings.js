@@ -50,7 +50,7 @@
       row({
         keys: 'sidebar rail apps order choose customise customize navigation menu appearance',
         label: 'Sidebar apps',
-        desc: 'Drag to order the six apps in the desktop rail. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed.',
+        desc: 'Choose which apps are on the sidebar.',
         control: `<span class="chip">${UI.railApps().length} apps</span><button class="btn outline sm" id="rail-apps" type="button">Change</button>`,
       }) +
       row({
