@@ -15,6 +15,7 @@
   let readOnly = false;
   let saveTimer = 0;
   let saveChain = Promise.resolve();
+  let dragState = null;
 
   const esc = UI.esc;
   const state = text => {
@@ -45,22 +46,23 @@
 
   function renderQuestions() {
     if (!form.questions.length) {
-      questionsHost.innerHTML = `<div class="empty form-empty">${UI.icon('forum')}<div>Add a multiple-choice or text question.</div></div>`;
+      questionsHost.innerHTML = `<div class="empty form-empty">${UI.icon('quiz')}<div>Add a multiple-choice or text question.</div></div>`;
       stats();
       return;
     }
     questionsHost.innerHTML = form.questions.map((question, index) => `
       <div class="form-q" data-qid="${esc(question.id)}">
         <div class="form-q-head">
-          <span class="form-q-num">${index + 1}</span>
+          <div class="form-q-lead">
+            <button class="form-q-handle" type="button" data-act="drag" title="Drag to reorder" aria-label="Drag question ${index + 1} to reorder. Press Up or Down to move it.">${UI.icon('drag', 18)}</button>
+            <span class="form-q-num">${index + 1}</span>
+          </div>
           <input class="input" data-field="label" value="${esc(question.label)}" aria-label="Question ${index + 1}">
           <select class="select" data-field="type" aria-label="Answer type">
             <option value="choice"${question.type === 'choice' ? ' selected' : ''}>Multiple choice</option>
             <option value="text"${question.type === 'text' ? ' selected' : ''}>Text answer</option>
           </select>
           <div class="form-q-tools">
-            <button class="btn icon sm" data-act="up" title="Move up" ${index === 0 ? 'disabled' : ''}>${UI.icon('left', 15)}</button>
-            <button class="btn icon sm" data-act="down" title="Move down" ${index === form.questions.length - 1 ? 'disabled' : ''}>${UI.icon('right', 15)}</button>
             <button class="btn icon sm" data-act="remove" title="Delete question">${UI.icon('trash', 15)}</button>
           </div>
         </div>
@@ -112,6 +114,104 @@
     markDirty();
   }
 
+  function questionCards() {
+    return Array.from(questionsHost.querySelectorAll('.form-q'));
+  }
+
+  function refreshQuestionLabels() {
+    questionCards().forEach((card, index) => {
+      const number = card.querySelector('.form-q-num');
+      if (number) number.textContent = index + 1;
+      const handle = card.querySelector('[data-act="drag"]');
+      if (handle) handle.setAttribute('aria-label', `Drag question ${index + 1} to reorder. Press Up or Down to move it.`);
+      const label = card.querySelector('[data-field="label"]');
+      if (label) label.setAttribute('aria-label', `Question ${index + 1}`);
+    });
+  }
+
+  function reorderFromCards() {
+    const byId = new Map(form.questions.map(question => [question.id, question]));
+    form.questions = questionCards()
+      .map(card => byId.get(card.dataset.qid))
+      .filter(Boolean);
+  }
+
+  function moveQuestion(question, offset) {
+    const index = form.questions.indexOf(question);
+    const next = index + offset;
+    if (index < 0 || next < 0 || next >= form.questions.length) return;
+    [form.questions[index], form.questions[next]] = [form.questions[next], form.questions[index]];
+    renderQuestions();
+    markDirty();
+    questionCards()[next]?.querySelector('[data-act="drag"]')?.focus();
+  }
+
+  function startDrag(event, handle) {
+    if (readOnly || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    const card = handle.closest('.form-q');
+    if (!card) return;
+    event.preventDefault();
+    dragState = {
+      card,
+      handle,
+      pointerId: event.pointerId,
+      order: form.questions.map(question => question.id),
+    };
+    try { handle.setPointerCapture(event.pointerId); } catch (_) {}
+    card.classList.add('is-dragging');
+    document.body.classList.add('form-dragging');
+    document.addEventListener('pointermove', onDragMove, { passive: false });
+    document.addEventListener('pointerup', onDragEnd);
+    document.addEventListener('pointercancel', onDragCancel);
+  }
+
+  function onDragMove(event) {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    event.preventDefault();
+    const cards = questionCards().filter(card => card !== dragState.card);
+    const before = cards.find(card => {
+      const box = card.getBoundingClientRect();
+      return event.clientY < box.top + box.height / 2;
+    });
+    if (before) {
+      if (dragState.card.nextElementSibling !== before) questionsHost.insertBefore(dragState.card, before);
+    } else if (questionsHost.lastElementChild !== dragState.card) {
+      questionsHost.appendChild(dragState.card);
+    }
+    refreshQuestionLabels();
+  }
+
+  function stopDrag() {
+    if (!dragState) return;
+    dragState.card.classList.remove('is-dragging');
+    document.body.classList.remove('form-dragging');
+    document.removeEventListener('pointermove', onDragMove);
+    document.removeEventListener('pointerup', onDragEnd);
+    document.removeEventListener('pointercancel', onDragCancel);
+    try { dragState.handle.releasePointerCapture(dragState.pointerId); } catch (_) {}
+    dragState = null;
+  }
+
+  function onDragEnd(event) {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    const order = dragState.order;
+    stopDrag();
+    reorderFromCards();
+    const changed = form.questions.some((question, index) => question.id !== order[index]);
+    if (changed) {
+      renderQuestions();
+      markDirty();
+    } else {
+      refreshQuestionLabels();
+    }
+  }
+
+  function onDragCancel(event) {
+    if (!dragState || event.pointerId !== dragState.pointerId) return;
+    stopDrag();
+    renderQuestions();
+  }
+
   function wireQuestions() {
     questionsHost.addEventListener('input', event => {
       if (event.target.matches('input, textarea')) updateFromField(event);
@@ -119,23 +219,33 @@
     questionsHost.addEventListener('change', event => {
       if (event.target.matches('input, select')) updateFromField(event);
     });
+    questionsHost.addEventListener('pointerdown', event => {
+      const handle = event.target.closest('[data-act="drag"]');
+      if (handle) return startDrag(event, handle);
+      const head = event.target.closest('.form-q-head');
+      if (head && !event.target.closest('input, select, textarea, button, label')) {
+        const grip = head.querySelector('[data-act="drag"]');
+        if (grip) startDrag(event, grip);
+      }
+    });
+    questionsHost.addEventListener('keydown', event => {
+      const handle = event.target.closest('[data-act="drag"]');
+      if (!handle || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      const question = questionFor(handle);
+      if (!question) return;
+      event.preventDefault();
+      moveQuestion(question, event.key === 'ArrowUp' ? -1 : 1);
+    });
     questionsHost.addEventListener('click', event => {
       const button = event.target.closest('[data-act]');
       if (!button) return;
+      const act = button.dataset.act;
+      if (act === 'drag') return;
       const question = questionFor(button);
       if (!question) return;
       const index = form.questions.indexOf(question);
-      const act = button.dataset.act;
       if (act === 'remove') {
         form.questions.splice(index, 1);
-        renderQuestions();
-        markDirty();
-      } else if (act === 'up' && index > 0) {
-        [form.questions[index - 1], form.questions[index]] = [form.questions[index], form.questions[index - 1]];
-        renderQuestions();
-        markDirty();
-      } else if (act === 'down' && index < form.questions.length - 1) {
-        [form.questions[index + 1], form.questions[index]] = [form.questions[index], form.questions[index + 1]];
         renderQuestions();
         markDirty();
       } else if (act === 'add-option') {

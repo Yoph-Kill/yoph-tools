@@ -200,7 +200,7 @@
     if (item.kind === 'paint') return 'paint';
     if (item.kind === 'image') return 'image';
     if (item.kind === 'audio') return 'volumeOff';
-    if (item.kind === 'form') return 'forum';
+    if (item.kind === 'form') return 'quiz';
     if (item.kind === 'chat') return 'ai';
     if (item.kind === 'doc' || item.kind === 'md' || item.kind === 'html') return 'word';
     if (item.kind === 'text' || item.kind === 'json' || item.kind === 'csv') return 'text';

@@ -39,7 +39,7 @@
       : all;
     const host = document.getElementById('forms');
     if (!list.length) {
-      host.innerHTML = `<div class="empty">${UI.icon('forum')}<div>${all.length ? 'No matching forms.' : 'No forms yet. Create one to collect answers.'}</div></div>`;
+      host.innerHTML = `<div class="empty">${UI.icon('quiz')}<div>${all.length ? 'No matching forms.' : 'No forms yet. Create one to collect answers.'}</div></div>`;
       return;
     }
     host.innerHTML = list.map(item => {
@@ -47,7 +47,7 @@
       const count = form.responses.length;
       const questions = form.questions.length;
       return `<div class="doc-row" data-path="${esc(item.path)}">
-        <div class="ic">${UI.icon('forum')}</div>
+        <div class="ic">${UI.icon('quiz')}</div>
         <div class="grow" role="button" tabindex="0">
           <div class="title truncate">${esc(form.title)}</div>
           <div class="meta truncate">${questions} ${questions === 1 ? 'question' : 'questions'} · ${count} ${count === 1 ? 'response' : 'responses'}${item.sharedBy ? ' · Shared by ' + esc(item.sharedBy) : ''}${form.accepting ? '' : ' · Closed'}</div>

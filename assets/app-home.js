@@ -6,7 +6,7 @@
     ['planner.html', 'Planner', 'planner', 'Tasks in lists.'],
     ['calendar.html', 'Calendar', 'calendar', 'Events by month.'],
     ['chats.html', 'Chats', 'chat', 'Group messages and shared files.'],
-    ['forms.html', 'Forms', 'forum', 'Ask questions and collect answers.'],
+    ['forms.html', 'Forms', 'quiz', 'Ask questions and collect answers.'],
     ['converter.html', 'Converter', 'sync', 'Convert files without uploading them.'],
     ['timeline.html', 'Timeline', 'timeline', 'Dates in order.'],
     ['paint.html', 'Paint', 'paint', 'Drawings, exported as PNG.'],
@@ -24,7 +24,7 @@
     '.md': ['word', 'Markdown'],
     '.txt': ['text', 'Text'],
     '.yophpaint': ['paint', 'Drawing'],
-    '.yophform': ['forum', 'Form'],
+    '.yophform': ['quiz', 'Form'],
   };
 
   function kindOf(path) {

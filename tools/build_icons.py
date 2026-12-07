@@ -31,7 +31,7 @@ WANTED = {
     'arrowForward': 'arrow_forward', 'play': 'play_arrow', 'star': 'star', 'info': 'info',
     'group': 'group', 'personAdd': 'person_add', 'notifications': 'notifications',
     'notificationsOff': 'notifications_off', 'logout': 'logout', 'volumeOff': 'volume_off',
-    'attachFile': 'attach_file', 'moreVert': 'more_vert', 'forum': 'forum',
+    'attachFile': 'attach_file', 'moreVert': 'more_vert', 'forum': 'forum', 'quiz': 'quiz',
     'warning': 'warning', 'storage': 'database', 'hide': 'visibility_off', 'show': 'visibility',
 }
 

@@ -279,14 +279,14 @@ const HELP = {
         {
           slug: 'forms',
           title: 'Forms',
-          icon: 'forum',
+          icon: 'quiz',
           summary: 'Build a form, share a fill link and read responses.',
           body: `
 <p>Forms collects answers without spreadsheets or another service. Every form and all of its responses live together in one file in the <strong>Forms</strong> folder. Forms is on Home, not in the rail.</p>
 
 <p>Open <strong>Forms</strong> on Home and press <strong>New form</strong>. Give it a title and description, then add questions. A blank form is not saved until it has a title, a description or a question.</p>
 
-<p><strong>Multiple choice</strong> shows radio buttons, or tick boxes when <strong>Allow more than one answer</strong> is on. <strong>Text answer</strong> gives a single-line field or a larger box. <strong>Required</strong> stops a response until that question is answered. Use the arrows to reorder questions and the bin to remove one.</p>
+<p><strong>Multiple choice</strong> shows radio buttons, or tick boxes when <strong>Allow more than one answer</strong> is on. <strong>Text answer</strong> gives a single-line field or a larger box. <strong>Required</strong> stops a response until that question is answered. Drag the grip beside a question to reorder it, or focus the grip and press Up or Down. Use the bin to remove one.</p>
 
 <h2>Two kinds of link</h2>
 <table>

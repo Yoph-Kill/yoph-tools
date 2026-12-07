@@ -17,7 +17,7 @@
       url: path => 'word-editor.html?doc=' + encodeURIComponent(path),
     },
     {
-      id: 'forms', label: 'Forms', icon: 'forum', test: /\.yophform$/i,
+      id: 'forms', label: 'Forms', icon: 'quiz', test: /\.yophform$/i,
       url: path => 'form-editor.html?file=' + encodeURIComponent(path),
     },
     {
@@ -153,7 +153,7 @@
 
   function iconFor(name) {
     if (/\.yophpaint$/i.test(name)) return 'paint';
-    if (/\.yophform$/i.test(name)) return 'forum';
+    if (/\.yophform$/i.test(name)) return 'quiz';
     if (/\.(yophdoc|md)$/i.test(name)) return 'word';
     if (/\.yophchat$/i.test(name)) return 'ai';
     if (/\.txt$/i.test(name)) return 'text';
