@@ -8,15 +8,14 @@
 <script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.dataset.motion='full';r.dataset.text='normal';r.dataset.density='comfortable';r.dataset.docfont='serif'}catch(e){}</script>
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=82">
+<link rel="stylesheet" href="assets/site.css?v=83">
 </head>
 <body class="form-public-body">
 <main class="form-public-wrap">
   <div class="form-public-card" id="form-card">
-    <a class="form-public-brand" href="index.html"><img src="Profile-Hero.png" alt="" width="24" height="24"><span>Yoph Suite</span></a>
+    <a class="form-public-brand" href="index.html" aria-label="Yoph Suite"><img src="Profile-Hero.png" alt="" width="40" height="40"></a>
     <h1 id="form-title">Opening…</h1>
     <p class="form-public-desc" id="form-description"></p>
-    <div class="form-public-owner" id="form-owner"></div>
     <div class="form-public-identity" id="form-identity"></div>
     <div class="auth-error" id="form-error" role="alert"></div>
     <form id="form-answers" novalidate></form>
@@ -32,7 +31,7 @@
   </div>
 </main>
 <script src="assets/cloud.js?v=75"></script>
-<script src="assets/app-form-public.js?v=1"></script>
+<script src="assets/app-form-public.js?v=2"></script>
 <script src="assets/viewport.js?v=1"></script>
 </body>
 </html>

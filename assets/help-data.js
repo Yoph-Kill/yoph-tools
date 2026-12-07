@@ -249,7 +249,7 @@ const HELP = {
   <tr><td>Fill link</td><td>Made in Forms with <strong>Share</strong>. Anyone can answer; it never shows responses. Signed-in people are recorded by name and username; others as <strong>No login</strong>.</td></tr>
   <tr><td>File share</td><td>Made here or in Files. <strong>Can view</strong> opens the form and its responses; <strong>Can edit</strong> also changes the form.</td></tr>
 </table>
-<p>Only the owner can make a fill link, and it cannot read other answers. <strong>Try</strong> previews the form without saving a test response. <strong>Responses</strong> lists each answer and person, with CSV export. Turn off <strong>Accepting responses</strong> to close the form; deleting the form deletes its responses. Export long-running forms before the 1 MB limit.</p>
+<p>Only the owner can make a fill link, and it cannot read other answers. <strong>Try</strong> previews the form without saving a test response. <strong>Responses</strong> lists each answer and person, with CSV export and a bin to delete a single response. Turn off <strong>Accepting responses</strong> to close the form; deleting the form deletes its responses. Export long-running forms before the 1 MB limit.</p>
 `,
         },
         {

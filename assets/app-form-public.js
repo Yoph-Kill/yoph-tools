@@ -6,7 +6,6 @@
   const preview = params.get('preview') || '';
   const title = document.getElementById('form-title');
   const description = document.getElementById('form-description');
-  const owner = document.getElementById('form-owner');
   const identity = document.getElementById('form-identity');
   const error = document.getElementById('form-error');
   const answersHost = document.getElementById('form-answers');
@@ -40,8 +39,7 @@
       return;
     }
     if (Cloud.signedIn && Cloud.user) {
-      identity.innerHTML = Cloud.avatar(Cloud.user, 22) + '<span>Responding as <b>' + esc(Cloud.nameOf(Cloud.user))
-        + '</b> <small>@' + esc(Cloud.user.username) + '</small></span>';
+      identity.innerHTML = Cloud.avatar(Cloud.user, 22) + '<span>Responding as <b>' + esc(Cloud.nameOf(Cloud.user)) + '</b></span>';
       return;
     }
     identity.innerHTML = 'You are not signed in. Your response will be recorded as <b>No login</b>.';
@@ -52,10 +50,6 @@
     title.textContent = form.title || 'Form';
     description.textContent = form.description || '';
     description.hidden = !form.description;
-    if (form.owner) {
-      owner.innerHTML = 'Shared by ' + Cloud.avatar(form.owner, 20) + ' ' + esc(Cloud.nameOf(form.owner));
-      owner.hidden = false;
-    }
     identityLine();
 
     if (!form.accepting && !preview) {
@@ -145,7 +139,6 @@
         ? await Cloud.call('forms.get', { fileId: preview })
         : await Cloud.call('forms.public', { token }, { anonymous: !Cloud.signedIn });
       form = data.form;
-      form.owner = data.owner || null;
       if (!form) throw new Error('That form could not be read.');
       render();
     } catch (err) {

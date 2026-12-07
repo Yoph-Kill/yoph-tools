@@ -38,7 +38,8 @@
     const total = form.responses.length;
     count.textContent = total + (total === 1 ? ' response' : ' responses');
     count.classList.toggle('accent', total > 0);
-    document.getElementById('edit').hidden = !FormStore.canEdit(path);
+    const canEdit = FormStore.canEdit(path);
+    document.getElementById('edit').hidden = !canEdit;
     document.getElementById('export').disabled = !total;
     if (!total) {
       host.innerHTML = `<div class="empty">${UI.icon('monitoring')}<div>No responses yet. Share the fill link to start collecting answers.</div></div>`;
@@ -58,6 +59,7 @@
             <div class="form-response-meta">${esc(username)} · ${whenText(response.at)}</div>
           </div>
           <span class="form-response-number">#${responses.length - index}</span>
+          ${canEdit ? `<button class="btn icon form-response-delete" type="button" data-delete-response="${esc(response.id)}" title="Delete response" aria-label="Delete response">${UI.icon('trash', 18)}</button>` : ''}
         </header>
         <div class="form-response-answers">
           ${questions.map(question => `<div class="form-response-answer">
@@ -67,6 +69,28 @@
         </div>
       </article>`;
     }).join('');
+  }
+
+  async function deleteResponse(response) {
+    if (!form || !FormStore.canEdit(path)) return;
+    const who = response.user ? (response.user.displayName || response.user.username) : 'No login';
+    const ok = await UI.confirm({
+      title: 'Delete this response?',
+      body: 'The response from ' + esc(who) + ' will be deleted. This cannot be undone.',
+      confirm: 'Delete response',
+      danger: true,
+    });
+    if (!ok) return;
+    const previous = form.responses;
+    form.responses = previous.filter(item => item.id !== response.id);
+    try {
+      await FormStore.save(path, form);
+      render();
+      UI.toast('Response deleted.');
+    } catch (err) {
+      form.responses = previous;
+      UI.toast(err.message || 'The response could not be deleted.');
+    }
   }
 
   async function load() {
@@ -124,6 +148,12 @@
       if (form) FormShare.open(path, form);
     });
     document.getElementById('export').addEventListener('click', exportCsv);
+    host.addEventListener('click', event => {
+      const button = event.target.closest('[data-delete-response]');
+      if (!button || !form) return;
+      const response = form.responses.find(item => item.id === button.dataset.deleteResponse);
+      if (response) deleteResponse(response);
+    });
     document.addEventListener('cloud-changed', () => { load(); });
     await load();
   });

@@ -2517,6 +2517,9 @@ body.form-dragging { user-select: none; cursor: grabbing; }
 .form-response-name { font-weight: 600; font-size: 13.5px; }
 .form-response-meta { font-size: 12px; color: var(--dim); }
 .form-response-number { font-size: 12px; color: var(--dim); }
+.form-response-delete { flex: none; color: var(--dim); }
+.form-response-delete:hover { color: #c0392b; }
+[data-theme="dark"] .form-response-delete:hover { color: #f28b82; }
 .form-response-answers { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
 .form-response-answer { display: flex; flex-direction: column; gap: 3px; }
 .form-response-q { font-size: 11.5px; color: var(--dim); font-weight: 550; }
@@ -2534,11 +2537,10 @@ body.form-dragging { user-select: none; cursor: grabbing; }
   padding: 28px;
   box-shadow: var(--shadow);
 }
-.form-public-brand { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--dim); margin-bottom: 14px; }
-.form-public-brand img { border-radius: 6px; }
+.form-public-brand { display: inline-flex; margin-bottom: 14px; }
+.form-public-brand img { width: 40px; height: 40px; border-radius: 8px; }
 .form-public-card h1 { font-size: 26px; line-height: 1.2; margin-bottom: 8px; }
 .form-public-desc { font-size: 14px; color: var(--text-2); line-height: 1.6; margin-bottom: 12px; white-space: pre-wrap; }
-.form-public-owner { font-size: 12.5px; color: var(--dim); margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
 .form-public-identity {
   display: flex;
   align-items: center;
@@ -2551,7 +2553,6 @@ body.form-dragging { user-select: none; cursor: grabbing; }
   margin: 14px 0 4px;
 }
 .form-public-identity b { color: var(--text-2); font-weight: 600; }
-.form-public-identity small { color: var(--dim); }
 .form-public-q { padding: 16px 0; border-top: 1px solid var(--line); }
 .form-public-q:first-child { border-top: 0; }
 .form-public-label { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
