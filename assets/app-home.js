@@ -8,6 +8,7 @@
     ['chats.html', 'Chats', 'chat', 'Group messages and shared files.'],
     ['forms.html', 'Forms', 'quiz', 'Ask questions and collect answers.'],
     ['converter.html', 'Converter', 'sync', 'Convert files without uploading them.'],
+    ['translate.html', 'Translate', 'translate', 'Translate text between languages.'],
     ['timeline.html', 'Timeline', 'timeline', 'Dates in order.'],
     ['paint.html', 'Paint', 'paint', 'Drawings, exported as PNG.'],
     ['ai.html', 'Yoph AI', 'ai', 'Assistant for your files.'],

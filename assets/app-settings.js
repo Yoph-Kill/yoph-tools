@@ -48,6 +48,12 @@
         control: seg('theme', UI.theme.get(), [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]),
       }) +
       row({
+        keys: 'sidebar rail apps order choose customise customize navigation menu appearance',
+        label: 'Sidebar apps',
+        desc: 'Choose and order the six apps in the desktop rail. Home, Files, Help, Settings and Account stay fixed.',
+        control: `<span class="chip">${UI.railApps().length} apps</span><button class="btn outline sm" id="rail-apps" type="button">Change</button>`,
+      }) +
+      row({
         keys: 'time clock 24 hour am pm appearance',
         label: 'Clock',
         desc: 'How times are written across the suite.',
@@ -378,6 +384,103 @@
     });
   }
 
+  function railAppsPopup() {
+    const apps = UI.railAppChoices();
+    const byId = Object.fromEntries(apps.map(app => [app.id, app]));
+    let chosen = UI.railApps();
+    const scrim = document.createElement('div');
+    scrim.className = 'scrim';
+    scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
+      <h2>Sidebar apps</h2>
+      <div class="body">
+        <p class="hint" style="margin-bottom:12px">Choose six apps and put them in order. This changes the desktop rail only; the phone rail stays the same. Home, Files, Help, Settings and Account stay fixed.</p>
+        <div class="rail-pick-head"><span>In the rail</span><span id="rail-pick-count"></span></div>
+        <div class="rail-pick-list" id="rail-pick-selected"></div>
+        <div class="rail-pick-head"><span>Other apps</span><span id="rail-pick-available-count"></span></div>
+        <div class="rail-pick-list" id="rail-pick-available"></div>
+      </div>
+      <div class="actions">
+        <button class="btn ghost" data-close="1">Cancel</button>
+        <button class="btn primary" data-ok="1">Save apps</button>
+      </div>
+    </div>`;
+    document.body.appendChild(scrim);
+    const close = () => scrim.remove();
+    scrim.addEventListener('click', event => {
+      if (event.target === scrim || event.target.closest('[data-close]')) close();
+    });
+
+    const selectedHost = scrim.querySelector('#rail-pick-selected');
+    const availableHost = scrim.querySelector('#rail-pick-available');
+    const count = scrim.querySelector('#rail-pick-count');
+    const availableCount = scrim.querySelector('#rail-pick-available-count');
+    const ok = scrim.querySelector('[data-ok]');
+
+    const paint = () => {
+      selectedHost.innerHTML = chosen.map((id, index) => {
+        const app = byId[id];
+        return `<div class="rail-pick-item">
+          <span class="rail-pick-num">${index + 1}</span>
+          <span class="rail-pick-ic">${UI.icon(app.ic)}</span>
+          <span class="rail-pick-name">${UI.esc(app.label)}</span>
+          <span class="rail-pick-actions">
+            <button class="rail-pick-btn" type="button" data-move="-1" data-app="${id}"
+              ${index === 0 ? 'disabled' : ''} title="Move up" aria-label="Move ${UI.esc(app.label)} up">↑</button>
+            <button class="rail-pick-btn" type="button" data-move="1" data-app="${id}"
+              ${index === chosen.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move ${UI.esc(app.label)} down">↓</button>
+            <button class="rail-pick-btn" type="button" data-remove="${id}"
+              title="Remove" aria-label="Remove ${UI.esc(app.label)}">${UI.icon('close', 14)}</button>
+          </span>
+        </div>`;
+      }).join('');
+      const rest = apps.filter(app => !chosen.includes(app.id));
+      availableHost.innerHTML = rest.length
+        ? rest.map(app => `<div class="rail-pick-item is-available">
+            <span class="rail-pick-ic">${UI.icon(app.ic)}</span>
+            <span class="rail-pick-name">${UI.esc(app.label)}</span>
+            <button class="rail-pick-btn add" type="button" data-add="${app.id}"
+              title="Add" aria-label="Add ${UI.esc(app.label)}">${UI.icon('plus', 16)}</button>
+          </div>`).join('')
+        : '<div class="hint">Every app is in the rail.</div>';
+      count.textContent = chosen.length + ' of 6';
+      availableCount.textContent = rest.length + ' left';
+      ok.disabled = chosen.length !== 6;
+    };
+
+    scrim.querySelector('.body').addEventListener('click', event => {
+      const move = event.target.closest('[data-move]');
+      if (move) {
+        const index = chosen.indexOf(move.dataset.app);
+        const next = index + Number(move.dataset.move);
+        if (index !== -1 && next >= 0 && next < chosen.length) {
+          [chosen[index], chosen[next]] = [chosen[next], chosen[index]];
+          paint();
+        }
+        return;
+      }
+      const remove = event.target.closest('[data-remove]');
+      if (remove) {
+        chosen = chosen.filter(id => id !== remove.dataset.remove);
+        paint();
+        return;
+      }
+      const add = event.target.closest('[data-add]');
+      if (add && chosen.length < 6) {
+        chosen.push(add.dataset.add);
+        paint();
+      }
+    });
+
+    ok.addEventListener('click', () => {
+      if (chosen.length !== 6) return;
+      prefs.stage('railApps', chosen.join(','));
+      close();
+      UI.toast('Sidebar apps updated. Save changes to keep them.');
+    });
+
+    paint();
+  }
+
   async function toggleChatNotify() {
     if (typeof ChatNotify === 'undefined') return;
     const permission = ChatNotify.permission();
@@ -426,6 +529,7 @@
       return;
     }
 
+    if (e.target.closest('#rail-apps')) { railAppsPopup(); return; }
     if (e.target.closest('#chat-notify')) { toggleChatNotify(); return; }
     if (e.target.closest('#export')) { exportBackup(); return; }
     if (e.target.closest('#import')) { document.getElementById('import-file').click(); return; }

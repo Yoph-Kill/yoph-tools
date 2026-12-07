@@ -16,6 +16,7 @@ paint.html          drawing list           paint-canvas.html  the canvas
 planner.html        board of lists
 calendar.html       month grid
 chats.html          group chats
+translate.html      translate text with a free open API
 timeline.html       dated events on one line
 ai.html             chat with the assistant
 files.html          file manager
@@ -29,7 +30,7 @@ assets/             site.css, ui.js (shell, theme, preferences), viewport.js
                     ai.js (assistant loop, tools, assistant chat store),
                     chat-store.js (group chats),
                     paint-render.js, plan-store.js, cal-store.js,
-                    app-*.js (one per page, including app-text-hub.js and app-text.js),
+                    app-*.js (one per page, including app-text-hub.js, app-text.js and app-translate.js),
                     help-data.js, help.js, icons.js
 supabase/           the `api` edge function and its migration
 server/             optional Apps Script archive endpoint
@@ -77,6 +78,7 @@ A visitor's own key is stored in `localStorage` under `yoph.ai.key` and never le
 | `confirmDelete` | `on` \| `off` | Deletes ask first |
 | `hideDone` | `on` \| `off` | Planner hides completed tasks |
 | `weekStart` | `mon` \| `sun` | First column of the calendar |
+| `railApps` | comma-separated app ids | Six apps in the desktop rail, in order |
 | `aiProvider` | provider id | `builtin`, `google`, `openai`, … |
 | `aiModel`, `aiBase` | text | Model and endpoint for your own provider |
 | `aiAccess` | `off` \| `read` \| `write` | What the assistant may do |

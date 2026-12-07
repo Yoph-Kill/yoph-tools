@@ -18,7 +18,7 @@ STUB = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>{title} — Yoph Suite help</title>
 <link rel="canonical" href="help.html#/{slug}">
 <meta http-equiv="refresh" content="0; url=help.html#/{slug}">
@@ -26,6 +26,7 @@ STUB = """<!doctype html>
 </head>
 <body>
 <p>This page is now part of <a href="help.html#/{slug}">Help</a>.</p>
+<script src="assets/viewport.js?v=1"></script>
 </body>
 </html>
 """

@@ -98,6 +98,7 @@ const UI = (() => {
     aiBase: '',
     aiAccess: 'write',       // off | read | write
     aiChatAccess: 'never',   // never | ask | allow
+    railApps: 'word,planner,calendar,chats,paint,ai', // six desktop rail apps, in order
   };
   let staged = {};
 
@@ -273,8 +274,8 @@ const UI = (() => {
   })();
 
   /* navigation ----------------------------------------------------------- */
-  /* core: shown in the phone rail. The rest stay in the rail on desktop and
-   * get a button on the Home screen on phones, so the top strip stays roomy. */
+  /* The desktop rail has Home, six chosen apps and the fixed foot. The phone
+   * rail keeps the original core tools, whatever the desktop choice is. */
   const NAV = [
     ['index.html', 'Home', 'home', true],
     ['word.html', 'Word', 'word', true],
@@ -289,6 +290,20 @@ const UI = (() => {
     ['help.html', 'Help', 'help', false],
     ['settings.html', 'Settings', 'settings', false],
   ];
+  const RAIL_APPS = [
+    ['word', 'word.html', 'Word', 'word'],
+    ['text', 'text.html', 'Text', 'text'],
+    ['planner', 'planner.html', 'Planner', 'planner'],
+    ['calendar', 'calendar.html', 'Calendar', 'calendar'],
+    ['chats', 'chats.html', 'Chats', 'chat'],
+    ['forms', 'forms.html', 'Forms', 'quiz'],
+    ['converter', 'converter.html', 'Converter', 'sync'],
+    ['timeline', 'timeline.html', 'Timeline', 'timeline'],
+    ['paint', 'paint.html', 'Paint', 'paint'],
+    ['ai', 'ai.html', 'Yoph AI', 'ai'],
+  ];
+  const RAIL_DEFAULT = ['word', 'planner', 'calendar', 'chats', 'paint', 'ai'];
+  const RAIL_BY_ID = Object.fromEntries(RAIL_APPS.map(app => [app[0], app]));
   const ALIAS = { 'index.html': 'home', 'word-editor.html': 'word', 'paint-canvas.html': 'paint', 'text-editor.html': 'text', 'chats.html': 'chat' };
 
   function currentFile() {
@@ -301,20 +316,43 @@ const UI = (() => {
     return file.replace('.html', '');
   }
 
+  /* A saved choice is trusted only for known ids, and topped up from the
+     default order if a preference is old or malformed. */
+  function railApps() {
+    const saved = String(prefs.get('railApps') || '').split(',').filter(Boolean);
+    const chosen = [];
+    for (const id of saved) if (RAIL_BY_ID[id] && !chosen.includes(id)) chosen.push(id);
+    for (const id of RAIL_DEFAULT) if (chosen.length < 6 && !chosen.includes(id)) chosen.push(id);
+    return chosen.slice(0, 6);
+  }
+
+  let railHere = '';
   function railHTML(here) {
-    const item = ([href, label, ic, core]) => {
-      const on = ic === here ? ' on' : '';
-      return `<a class="nav-item${on}${core ? '' : ' nav-rest'}" href="${href}" title="${label}">${icon(ic)}<span>${label}</span></a>`;
+    const item = ([href, label, ic], extra = '') => {
+      const on = activeKey(href) === here ? ' on' : '';
+      return `<a class="nav-item${on}${extra ? ' ' + extra : ''}" href="${href}" title="${label}">${icon(ic)}<span>${label}</span></a>`;
     };
     const account = typeof Cloud !== 'undefined' && Cloud.signedIn
       ? `<a class="account-chip" href="settings.html#account" title="Account"><span class="face">${faceParts()}</span><span class="face-name">${esc(Cloud.nameOf(Cloud.user))}</span></a>`
       : '';
+    const desktop = item(['index.html', 'Home', 'home'], 'nav-desk')
+      + railApps().map(id => {
+        const app = RAIL_BY_ID[id];
+        return item([app[1], app[2], app[3]], 'nav-desk');
+      }).join('');
+    const mobile = NAV.filter(app => app[3]).map(app => item(app, 'nav-mob')).join('');
     return `<a class="brand" href="index.html"><img src="Profile-Hero.png" alt="" width="26" height="26"><span class="name">Yoph Suite</span></a>
-      ${NAV.map(item).join('')}
+      ${desktop}
+      ${mobile}
       <div class="spacer"></div>
       <div class="sep"></div>
       ${account}
-      ${NAV_BOTTOM.map(item).join('')}`;
+      ${NAV_BOTTOM.map(app => item(app, 'nav-rest')).join('')}`;
+  }
+
+  function refreshRail() {
+    const rail = document.querySelector('.rail');
+    if (rail && railHere) rail.innerHTML = railHTML(railHere);
   }
 
   /* feedback ------------------------------------------------------------- */
@@ -529,7 +567,12 @@ const UI = (() => {
       return null;
     }
     if (rail) {
+      railHere = here;
       rail.innerHTML = railHTML(here);
+      document.addEventListener('prefs-change', event => {
+        const key = event.detail && event.detail.key;
+        if (!key || key === 'railApps') refreshRail();
+      });
     }
     document.addEventListener('keydown', onShortcut);
     if (typeof VFS !== 'undefined') {
@@ -643,6 +686,7 @@ const UI = (() => {
     icon, boot, toast, dialog, prompt, choose, confirm, openSettings, prefs, dirty,
     theme, aiConfig, aiBuiltinKey: () => AI_BUILTIN_KEY, saveAIConfig, fmtBytes, fmtDate, fmtTime, esc, currentFile,
     providers: () => AI_PROVIDERS, activeKey,
+    railApps, railAppChoices: () => RAIL_APPS.map(([id, href, label, ic]) => ({ id, href, label, ic })),
     nav: () => NAV.concat(NAV_BOTTOM).map(([href, label, ic, core]) => ({ href, label, ic, core })),
   };
 })();

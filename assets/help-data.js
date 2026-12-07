@@ -15,7 +15,7 @@ const HELP = {
 
 <p>Most tools need an account; Help, shared links and form fill links do not. <a href="signup.html">Create an account</a> or <a href="signin.html">sign in</a>.</p>
 
-<p>On a computer the rail lists the main apps. Home adds Text, Timeline, Forms and Converter. On a phone the rail keeps the core tools; Home lists all apps.</p>
+<p>On a computer the rail lists Home and six apps you choose in Settings. Home adds every app, including Text, Translate, Timeline, Forms and Converter. On a phone the rail keeps the core tools; Home lists all apps.</p>
 
 <p>Planner, Calendar, Chats and Forms save as you work. Word and Text autosave can be turned off in Settings. Paint saves with Save. Blank new files are not saved until they have content.</p>
 
@@ -61,7 +61,7 @@ const HELP = {
   <tr><td><kbd>?</kbd></td><td>This page</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Close a dialog or sheet</td></tr>
 </table>
-<p>After <kbd>g</kbd>, press the second key within about a second. Converter has no shortcut.</p>
+<p>After <kbd>g</kbd>, press the second key within about a second. Converter and Translate have no shortcut.</p>
 
 <h2>Word and Text</h2>
 <table>
@@ -98,6 +98,7 @@ const HELP = {
 <table>
   <tr><th>Setting</th><th>What it does</th></tr>
   <tr><td>Theme</td><td>Light, Dark or System.</td></tr>
+  <tr><td>Sidebar apps</td><td>Choose and order six apps in the desktop rail; Home, Files, Help, Settings and Account stay fixed. The phone rail does not change.</td></tr>
   <tr><td>Clock</td><td>12 or 24 hour.</td></tr>
   <tr><td>Text size</td><td>Normal, Large or Larger.</td></tr>
   <tr><td>Density</td><td>Comfortable or Compact.</td></tr>
@@ -263,6 +264,19 @@ const HELP = {
 <p>Outputs: drawings and images → PNG, JPEG, WebP or one-page PDF; documents → HTML, text or Markdown; Markdown and text → HTML, text or Markdown; forms → CSV, JSON or an HTML table; assistant chats → HTML, text, Markdown or JSON; calendars → CSV or JSON; audio → WAV; PDF → PNG, JPEG or WebP of its first page.</p>
 
 <p>Unusual images use ImageMagick; PDFs use PDF.js. <strong>Save to Yoph Suite</strong> writes to <strong>Converted</strong>; <strong>Download</strong> saves to your device. Saving replaces a same-name file after asking. Results over 1 MB are refused.</p>
+`,
+        },
+        {
+          slug: 'translate',
+          title: 'Translate',
+          icon: 'translate',
+          summary: 'Translate text with the free MyMemory API.',
+          body: `
+<p>Translate is on Home, not in the rail or phone bar. Pick a source language or leave <strong>Detect language</strong>, pick a target, then type or paste up to 500 characters and press <strong>Translate</strong>. <kbd>Ctrl</kbd> + <kbd>Enter</kbd> also translates.</p>
+
+<p><strong>Swap</strong> exchanges the languages and the text. <strong>Copy</strong> copies the result; <strong>Clear</strong> empties both boxes. Nothing is saved in your account.</p>
+
+<p>The free MyMemory API does the work, so the text leaves the browser for that service. Do not paste private or sensitive text. The service has a daily limit; if it refuses, wait and try again.</p>
 `,
         },
         {

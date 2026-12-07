@@ -34,6 +34,7 @@ WANTED = {
     'attachFile': 'attach_file', 'moreVert': 'more_vert', 'forum': 'forum', 'quiz': 'quiz',
     'monitoring': 'monitoring',
     'warning': 'warning', 'storage': 'database', 'hide': 'visibility_off', 'show': 'visibility',
+    'translate': 'translate', 'swap': 'swap_horiz', 'copy': 'content_copy',
 }
 
 out, missing = {}, []
