@@ -32,6 +32,7 @@ WANTED = {
     'group': 'group', 'personAdd': 'person_add', 'notifications': 'notifications',
     'notificationsOff': 'notifications_off', 'logout': 'logout', 'volumeOff': 'volume_off',
     'attachFile': 'attach_file', 'moreVert': 'more_vert', 'forum': 'forum', 'quiz': 'quiz',
+    'monitoring': 'monitoring',
     'warning': 'warning', 'storage': 'database', 'hide': 'visibility_off', 'show': 'visibility',
 }
 

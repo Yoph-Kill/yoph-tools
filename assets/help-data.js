@@ -284,7 +284,7 @@ const HELP = {
           body: `
 <p>Forms collects answers without spreadsheets or another service. Every form and all of its responses live together in one file in the <strong>Forms</strong> folder. Forms is on Home, not in the rail.</p>
 
-<p>Open <strong>Forms</strong> on Home and press <strong>New form</strong>. Give it a title and description, then add questions. A blank form is not saved until it has a title, a description or a question.</p>
+<p>Open <strong>Forms</strong> on Home and press <strong>New form</strong>. Give it a title and description, then add questions. Forms save as you work; there is no Save button. A blank form is not saved until it has a title, a description or a question.</p>
 
 <p><strong>Multiple choice</strong> shows radio buttons, or tick boxes when <strong>Allow more than one answer</strong> is on. <strong>Text answer</strong> gives a single-line field or a larger box. <strong>Required</strong> stops a response until that question is answered. Drag the grip beside a question to reorder it, or focus the grip and press Up or Down. Use the bin to remove one.</p>
 
@@ -324,7 +324,7 @@ const HELP = {
           icon: 'ai',
           summary: 'An assistant that can read your files, planner, calendar, forms, help and group chats.',
           body: `
-<p>Yoph AI answers with Markdown and can use your files, planner, calendar, forms, the built-in help library and group chats when you allow it.</p>
+<p>Yoph AI answers with Markdown and can use your files, planner, calendar, forms, the built-in help library and group chats when you allow it. When it makes a document, it saves a <code>.yophdoc</code> in Documents. Ask for Markdown or plain text when you want a <code>.md</code> or <code>.txt</code> file instead.</p>
 
 <p>It can write a first draft, summarise or rewrite a document, find files and quote what they say, add or complete planner tasks, add or move calendar events, list and edit forms, explain an app from its help article, and read group chats when Chat access allows it.</p>
 

@@ -40,7 +40,8 @@ How to work:
 - Read before you change. List a folder before guessing at its contents. If the user mentions a form, start with list_forms.
 - Do the task with a tool call, then say what you did in one or two short sentences, naming the files or forms you touched.
 - Never say you changed, added or deleted something unless a tool call in this turn did it. If a tool failed or you could not finish, say so plainly.
-- When asked for a document, write the finished text, not a description of it and not a placeholder.
+- When asked for a document, always create a .yophdoc file in /documents. Do not create .md or .txt for a document unless the user explicitly asks for Markdown or plain text. A .yophdoc holds HTML, so write clean HTML elements such as h1, p, ul and strong rather than Markdown syntax.
+- Write the finished content, not a description of it and not a placeholder.
 - Prefer one well-made file over several thin ones.
 - If a tool fails, say what failed and try one other approach. Do not loop.
 - Match the user's tone. Skip preamble and skip summaries of what you are about to do.
@@ -82,7 +83,7 @@ How to work:
     },
     write_file: {
       name: 'write_file',
-      description: 'Create a file, or replace an existing file completely. Parent folders are created as needed. Content is always a string: to write JSON, pass the JSON text as a string.',
+      description: 'Create a file, or replace an existing file completely. Parent folders are created as needed. Content is always a string: to write JSON, pass the JSON text as a string. For a document, use a .yophdoc path in /documents unless the user explicitly asks for Markdown or plain text.',
       parameters: {
         type: 'object',
         properties: {

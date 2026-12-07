@@ -41,7 +41,7 @@
     document.getElementById('edit').hidden = !FormStore.canEdit(path);
     document.getElementById('export').disabled = !total;
     if (!total) {
-      host.innerHTML = `<div class="empty">${UI.icon('table')}<div>No responses yet. Share the fill link to start collecting answers.</div></div>`;
+      host.innerHTML = `<div class="empty">${UI.icon('monitoring')}<div>No responses yet. Share the fill link to start collecting answers.</div></div>`;
       return;
     }
     const questions = form.questions;
@@ -71,7 +71,7 @@
 
   async function load() {
     if (!path) {
-      host.innerHTML = `<div class="empty">${UI.icon('table')}<div>No form selected.</div></div>`;
+      host.innerHTML = `<div class="empty">${UI.icon('monitoring')}<div>No form selected.</div></div>`;
       return;
     }
     if (!VFS.stat(path) && typeof Cloud !== 'undefined' && Cloud.waitForPath) await Cloud.waitForPath(path, 20000);

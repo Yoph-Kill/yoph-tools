@@ -6,7 +6,6 @@
   const acceptingInput = document.getElementById('accepting');
   const questionsHost = document.getElementById('questions');
   const stateChip = document.getElementById('state');
-  const saveBtn = document.getElementById('save');
 
   let path = params.get('file') || '';
   let form = FormStore.blank();
@@ -374,7 +373,6 @@
       titleInput.readOnly = true;
       descriptionInput.readOnly = true;
       acceptingInput.disabled = true;
-      saveBtn.disabled = true;
       state('Read only');
     }
     renderAll();
@@ -383,9 +381,8 @@
   function wire() {
     document.getElementById('back').innerHTML = UI.icon('back');
     document.getElementById('try').innerHTML = UI.icon('play');
-    document.getElementById('responses').innerHTML = UI.icon('table');
+    document.getElementById('responses').innerHTML = UI.icon('monitoring');
     document.getElementById('share').innerHTML = UI.icon('share');
-    saveBtn.innerHTML = UI.icon('save') + 'Save';
     document.getElementById('add-choice').innerHTML = UI.icon('plus') + 'Multiple choice';
     document.getElementById('add-text').innerHTML = UI.icon('plus') + 'Text answer';
 
@@ -398,7 +395,6 @@
     acceptingInput.addEventListener('change', () => { form.accepting = acceptingInput.checked; markDirty(); });
     document.getElementById('add-choice').addEventListener('click', () => addQuestion('choice'));
     document.getElementById('add-text').addEventListener('click', () => addQuestion('text'));
-    saveBtn.addEventListener('click', () => queueSave());
     document.getElementById('try').addEventListener('click', tryForm);
     document.getElementById('responses').addEventListener('click', viewResponses);
     document.getElementById('share').addEventListener('click', shareForm);

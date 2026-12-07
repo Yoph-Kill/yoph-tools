@@ -1,4 +1,4 @@
-/* Forms home: pick a form, try it, share it or read its responses. */
+/* Forms home: open, rename, download or delete a form. */
 (() => {
   let query = '';
 
@@ -9,14 +9,27 @@
     location.href = (FormStore.canEdit(path) ? 'form-editor.html?file=' : 'form-responses.html?file=') + encodeURIComponent(path);
   }
 
-  function responses(path) {
-    location.href = 'form-responses.html?file=' + encodeURIComponent(path);
+  function download(path, item) {
+    const body = VFS.read(path) || JSON.stringify(item.form, null, 2);
+    const blob = new Blob([body], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = base(path);
+    a.click();
+    URL.revokeObjectURL(a.href);
   }
 
-  async function tryForm(path) {
-    const meta = VFS.meta(path);
-    if (!meta || !meta.id) return UI.toast('Save the form before trying it.');
-    location.href = 'form.html?preview=' + encodeURIComponent(meta.id);
+  async function rename(path, item) {
+    const current = item.name;
+    const next = await UI.prompt({ title: 'Rename', label: 'Name', value: current, confirm: 'Rename' });
+    if (!next) return;
+    const clean = String(next).replace(/[\\/:*?"<>|]/g, '').trim();
+    if (!clean || clean === current) return;
+    const target = FormStore.DIR + '/' + clean + '.yophform';
+    if (VFS.stat(target)) return UI.toast('Name already in use.');
+    await VFS.rename(path, target);
+    await FormStore.save(target, Object.assign({}, item.form, { title: clean }));
+    render();
   }
 
   async function remove(path, form) {
@@ -54,10 +67,9 @@
         </div>
         <div class="meta when" style="white-space:nowrap">${UI.fmtDate(item.mtime)}</div>
         <div class="actions">
-          <button class="btn icon sm" data-act="responses" title="Responses">${UI.icon('table')}</button>
-          <button class="btn icon sm" data-act="try" title="Try form">${UI.icon('play')}</button>
-          <button class="btn icon sm" data-act="share" title="Share">${UI.icon('share')}</button>
-          ${item.writable ? `<button class="btn icon sm" data-act="delete" title="Delete">${UI.icon('trash')}</button>` : ''}
+          ${item.writable ? `<button class="btn icon" data-act="rename" title="Rename">${UI.icon('edit')}</button>` : ''}
+          <button class="btn icon" data-act="download" title="Download">${UI.icon('download')}</button>
+          ${item.writable ? `<button class="btn icon" data-act="delete" title="Delete">${UI.icon('trash')}</button>` : ''}
         </div>
       </div>`;
     }).join('');
@@ -68,9 +80,8 @@
       if (!item) return;
       row.querySelector('.grow').addEventListener('click', () => open(path));
       row.querySelector('.grow').addEventListener('keydown', event => { if (event.key === 'Enter') open(path); });
-      row.querySelector('[data-act="responses"]')?.addEventListener('click', event => { event.stopPropagation(); responses(path); });
-      row.querySelector('[data-act="try"]')?.addEventListener('click', event => { event.stopPropagation(); tryForm(path); });
-      row.querySelector('[data-act="share"]')?.addEventListener('click', event => { event.stopPropagation(); FormShare.open(path, item.form); });
+      row.querySelector('[data-act="rename"]')?.addEventListener('click', event => { event.stopPropagation(); rename(path, item); });
+      row.querySelector('[data-act="download"]')?.addEventListener('click', event => { event.stopPropagation(); download(path, item); });
       row.querySelector('[data-act="delete"]')?.addEventListener('click', event => { event.stopPropagation(); remove(path, item.form); });
     });
   }
