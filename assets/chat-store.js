@@ -99,6 +99,7 @@ const Chats = (() => {
         color: /^#[0-9a-f]{6}$/i.test((raw.icon && raw.icon.color) || '') ? raw.icon.color : COLORS[0],
         emoji: String((raw.icon && raw.icon.emoji) || letterFor(raw.name)).slice(0, 4),
       },
+      background: /^#[0-9a-f]{6}$/i.test(String(raw.background || '')) ? String(raw.background) : '',
       adminId: String(raw.adminId || ''),
       adminName: String(raw.adminName || 'Admin').slice(0, 60),
       createdAt: Number(raw.createdAt) || now(),
@@ -125,6 +126,9 @@ const Chats = (() => {
         color: /^#[0-9a-f]{6}$/i.test(raw.icon.color || '') ? raw.icon.color : chat.icon.color,
         emoji: String(raw.icon.emoji || chat.icon.emoji).slice(0, 4),
       };
+    }
+    if (raw.background !== undefined) {
+      chat.background = /^#[0-9a-f]{6}$/i.test(String(raw.background || '')) ? String(raw.background) : '';
     }
     chat.adminId = String(raw.adminId || chat.adminId || '');
     chat.adminName = String(raw.adminName || chat.adminName || 'Admin').slice(0, 60);
@@ -172,6 +176,7 @@ const Chats = (() => {
     const hit = cache.get(key) || byPath.get(key);
     if (hit) return hit;
     if (key.startsWith('/')) {
+      if (key.startsWith('/chats/')) return null;
       const raw = VFS.readJSON(key, null);
       if (raw) {
         const chat = normaliseChat(raw, key);
@@ -201,7 +206,9 @@ const Chats = (() => {
     }
     try {
       const data = await Cloud.call('chats.list');
-      listCache = (data.chats || []).map(item => {
+      listCache = (data.chats || [])
+        .filter(item => !String((item && item.path) || '').startsWith('/chats/'))
+        .map(item => {
         const chat = cache.get(String(item.id)) || read(item.path) || normaliseChat(item, item.path);
         mergeMeta(chat, item);
         return chat;
@@ -278,6 +285,7 @@ const Chats = (() => {
       id: chat.id,
       name: chat.name,
       icon: chat.icon,
+      background: chat.background || '',
       adminId: chat.adminId,
       adminName: chat.adminName,
       createdAt: chat.createdAt,
@@ -294,6 +302,35 @@ const Chats = (() => {
         })
         : [],
     }, null, 2);
+  }
+
+  async function update(chat, patch) {
+    if (!chat || !chat.path) throw new Error('Open a chat first.');
+    const info = await members(chat);
+    if (!info.canManage) throw new Error('Only the admin can customise this chat.');
+    const fileId = chat.fileId || (VFS.meta(chat.path) || {}).id;
+    if (!fileId) throw new Error('This chat is still loading.');
+    const name = patch && patch.name !== undefined
+      ? String(patch.name).trim().slice(0, 80)
+      : chat.name;
+    if (!name) throw new Error('Give the chat a name.');
+    const icon = patch && patch.icon
+      ? {
+        color: /^#[0-9a-f]{6}$/i.test(String(patch.icon.color || '')) ? String(patch.icon.color) : chat.icon.color,
+        emoji: String(patch.icon.emoji || chat.icon.emoji || 'G').slice(0, 4),
+      }
+      : chat.icon;
+    const background = patch && patch.background !== undefined
+      ? (/^#[0-9a-f]{6}$/i.test(String(patch.background || '')) ? String(patch.background) : '')
+      : (chat.background || '');
+    const data = await Cloud.call('chats.update', { fileId, name, icon, background });
+    mergeMeta(chat, data && data.chat);
+    chat.name = name;
+    chat.icon = icon;
+    chat.background = background;
+    VFS.inject(chat.path, serialise(chat));
+    emit(chat);
+    return chat;
   }
 
   async function create({ name, icon, usernames }) {
@@ -676,7 +713,7 @@ const Chats = (() => {
 
   return {
     DIR, APP, MIN_MEMBERS, MAX_MESSAGES, COLORS, AI_COLOR, fileUrl, joinUrl,
-    list, read, find, create, refresh, append, sendText, system, aiReply,
+    list, read, find, create, update, refresh, append, sendText, system, aiReply,
     shareFile, sendFile, members, addMember, removeMember, makeLink, join, leave, remove, retry,
     isMuted, setMuted, messagesOf, lastMessage, mentionsMe, mentionsAi, askAi,
   };

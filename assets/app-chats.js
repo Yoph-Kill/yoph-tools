@@ -113,7 +113,7 @@
   function listSignature(chats) {
     return (chats || []).map(chat => [
       chat.id, chat.name, chat.icon && chat.icon.color, chat.icon && chat.icon.emoji,
-      chat.updatedAt, chat.seq, chat.lastMessage && chat.lastMessage.id,
+      chat.background, chat.updatedAt, chat.seq, chat.lastMessage && chat.lastMessage.id,
     ].join(':')).join('|');
   }
 
@@ -121,7 +121,7 @@
     if (!chat) return '';
     return [
       chat.id, chat.name, chat.icon && chat.icon.color, chat.icon && chat.icon.emoji,
-      chat.updatedAt, chat.seq, (chat.messages || []).length,
+      chat.background, chat.updatedAt, chat.seq, (chat.messages || []).length,
       chat.lastMessage && chat.lastMessage.id,
     ].join(':');
   }
@@ -253,10 +253,12 @@
     const blank = el('chats-blank');
     const thread = el('chats-thread');
     if (!state.current) {
+      el('chats-main').style.removeProperty('--chat-bg');
       blank.hidden = false;
       thread.hidden = true;
       return;
     }
+    el('chats-main').style.setProperty('--chat-bg', state.current.background || 'var(--bg)');
     blank.hidden = true;
     thread.hidden = false;
     renderHead();
@@ -762,6 +764,7 @@
       title: esc(chat.name),
       options: [
         { value: 'people', label: 'People and invite', icon: 'group' },
+        ...(canManage ? [{ value: 'customise', label: 'Customise chat', icon: 'settings' }] : []),
         { value: 'mute', label: muted ? 'Unmute notifications' : 'Mute notifications', icon: muted ? 'notifications' : 'notificationsOff' },
         canManage
           ? { value: 'delete', label: 'Delete chat', icon: 'trash', danger: true }
@@ -769,6 +772,7 @@
       ],
     });
     if (pick === 'people') return openPeople();
+    if (pick === 'customise') return customise();
     if (pick === 'mute') {
       Chats.setMuted(chat.id, !muted);
       renderHead();
@@ -807,6 +811,94 @@
         UI.toast('You left the chat.');
       } catch (err) { handleError(err); }
     }
+  }
+
+  /* customise ------------------------------------------------------------ */
+  async function customise() {
+    if (!state.current) return;
+    const chat = state.current;
+    if (!state.info || !state.info.canManage) return UI.toast('Only the admin can customise this chat.');
+    let icon = {
+      color: (chat.icon && chat.icon.color) || Chats.COLORS[0],
+      emoji: (chat.icon && chat.icon.emoji) || 'G',
+    };
+    let background = chat.background || '';
+    const box = openSheet(`<h2>Customise chat</h2>
+      <div class="acc-icon-pop">
+        <div id="chat-preview">${groupAvatar(icon, 64, chat.name)}</div>
+        <div class="avatar-pick" id="chat-colors">${Chats.COLORS.map(color => `<button type="button" data-colour="${color}" class="${color === icon.color ? 'on' : ''}" style="background:${color}" aria-label="${color}"></button>`).join('')}</div>
+        <input class="input emoji-pick" id="chat-emoji" maxlength="4" value="${esc(icon.emoji)}" aria-label="Chat icon emoji">
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label for="chat-name">Chat name</label>
+        <input class="input" id="chat-name" maxlength="80" value="${esc(chat.name)}" autofocus>
+      </div>
+      <div class="field">
+        <label for="chat-bg">Background colour</label>
+        <div class="chat-colour-row">
+          <input type="color" id="chat-bg" value="${background || '#f7f8fa'}">
+          <button class="btn sm ghost" id="chat-bg-default" type="button">Default</button>
+          <span class="hint" id="chat-bg-note">${background ? esc(background) : 'Theme default'}</span>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn ghost" data-close="1" type="button">Cancel</button>
+        <button class="btn primary" id="chat-customise-save" type="button">Save changes</button>
+      </div>`);
+
+    const name = box.root.querySelector('#chat-name');
+    const emoji = box.root.querySelector('#chat-emoji');
+    const bg = box.root.querySelector('#chat-bg');
+    const bgNote = box.root.querySelector('#chat-bg-note');
+    const letterFor = text => {
+      const found = String(text || '').match(/[\p{L}\p{N}]/u);
+      return found ? found[0].toUpperCase() : 'G';
+    };
+    const preview = () => {
+      icon.emoji = emoji.value || letterFor(name.value);
+      box.root.querySelector('#chat-preview').innerHTML = groupAvatar(icon, 64, name.value || chat.name);
+    };
+    box.root.querySelector('#chat-colors').addEventListener('click', event => {
+      const button = event.target.closest('[data-colour]');
+      if (!button) return;
+      icon.color = button.dataset.colour;
+      box.root.querySelectorAll('#chat-colors button').forEach(item => item.classList.toggle('on', item === button));
+      preview();
+    });
+    emoji.addEventListener('input', preview);
+    name.addEventListener('input', preview);
+    bg.addEventListener('input', () => {
+      background = bg.value;
+      bgNote.textContent = background;
+    });
+    box.root.querySelector('#chat-bg-default').addEventListener('click', () => {
+      background = '';
+      bg.value = '#f7f8fa';
+      bgNote.textContent = 'Theme default';
+    });
+
+    const save = box.root.querySelector('#chat-customise-save');
+    save.addEventListener('click', async () => {
+      const nextName = name.value.trim();
+      if (!nextName) {
+        name.focus();
+        return UI.toast('Give the chat a name.');
+      }
+      save.disabled = true;
+      save.textContent = 'Saving…';
+      try {
+        state.current = await Chats.update(chat, { name: nextName, icon, background });
+        box.close();
+        renderMain();
+        renderList();
+        UI.toast('Chat customised.');
+      } catch (err) {
+        save.disabled = false;
+        save.textContent = 'Save changes';
+        handleError(err);
+      }
+    });
+    name.focus();
   }
 
   /* new group ----------------------------------------------------------- */

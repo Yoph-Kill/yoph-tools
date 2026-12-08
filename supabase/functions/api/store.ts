@@ -470,7 +470,7 @@ export function makeStore(db: Db) {
              select * from chat_messages cm where cm.file_id = f.id
               order by cm.seq desc limit 1
            ) m on true
-          where f.type = 'file' and (f.app = 'yoph-chats' or f.path like '/data/chats/%')
+          where f.type = 'file' and (f.path like '/data/chats/%' or (f.app = 'yoph-chats' and f.path not like '/chats/%'))
             and (f.owner_id = $1 or g.id is not null)
           order by coalesce(m.created_at, f.updated_at) desc`,
         [userId],

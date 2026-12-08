@@ -2,7 +2,7 @@
  * the browser's own decoders, the same ImageMagick WASM build used by
  * Convert to it, and PDF.js when a PDF is opened. */
 (() => {
-  const LIMIT = 1024 * 1024;
+  const LIMIT = 10 * 1024 * 1024;
   const $ = id => document.getElementById(id);
   const drop = $('drop');
   const fileInput = $('file');
@@ -102,12 +102,6 @@
 
   function usedBytes() {
     return VFS.files().reduce((total, path) => total + bytesOf(VFS.read(path) || ''), 0);
-  }
-
-  function updateUsage() {
-    const used = usedBytes();
-    $('usage').textContent = formatBytes(used) + ' of 1 MB';
-    $('usage').classList.toggle('accent', used > LIMIT * 0.9);
   }
 
   function textOf(item) {
@@ -642,10 +636,10 @@
     if (!output) return;
     const stored = output.bytes ? dataUrlFor(output.bytes, output.mime) : output.text;
     const size = bytesOf(stored);
-    if (size > LIMIT) return UI.toast('That result is over the 1 MB account limit.');
+    if (size > LIMIT) return UI.toast('That result is over the 10 MB account limit.');
     const target = '/Converted/' + output.name.replace(/[\\/:*?"<>|]/g, '');
     const existing = VFS.stat(target) ? bytesOf(VFS.read(target) || '') : 0;
-    if (usedBytes() - existing + size > LIMIT) return UI.toast('Saving it would take the account over 1 MB. Delete a file first.');
+    if (usedBytes() - existing + size > LIMIT) return UI.toast('Saving it would take the account over 10 MB. Delete a file first.');
     if (!VFS.stat('/Converted')) await VFS.mkdir('/Converted');
     if (VFS.stat(target)) {
       const ok = await UI.confirm({
@@ -658,7 +652,6 @@
     }
     try {
       await VFS.write(target, stored);
-      updateUsage();
       UI.toast('Saved to ' + target);
     } catch (err) {
       UI.toast(err.message || 'Could not save the result.');

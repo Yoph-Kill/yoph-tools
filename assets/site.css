@@ -2187,8 +2187,19 @@ button[disabled] { cursor: not-allowed; }
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--bg);
+  background: var(--chat-bg, var(--bg));
 }
+.chat-colour-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chat-colour-row input[type="color"] {
+  width: 48px;
+  height: 36px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  cursor: pointer;
+}
+.chat-colour-row .hint { margin: 0; }
 .chats-blank {
   flex: 1;
   display: flex;

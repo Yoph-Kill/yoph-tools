@@ -391,7 +391,7 @@
     let done = 0;
     const next = async () => {
       for (const file of list) {
-        if (file.size > 400 * 1024) { UI.toast(file.name + ' is over 400 KB.'); continue; }
+        if (file.size > 10 * 1024 * 1024) { UI.toast(file.name + ' is over 10 MB.'); continue; }
         const path = join(targetDir, file.name);
         if (VFS.stat(path)) {
           const ok = await UI.confirm({ title: 'Replace ' + file.name + '?', body: 'That name is already here.', confirm: 'Replace', danger: true });

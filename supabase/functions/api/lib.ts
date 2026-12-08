@@ -21,9 +21,9 @@ export class ApiError extends Error {
 }
 
 export const LIMITS = {
-  fileBytes: 1024 * 1024,        // one document, drawing or chat
-  accountBytes: 1024 * 1024,     // everything an account owns, together
-  maxBody: 8 * 1024 * 1024,
+  fileBytes: 10 * 1024 * 1024,   // one document, drawing or chat
+  accountBytes: 10 * 1024 * 1024, // everything an account owns, together
+  maxBody: 12 * 1024 * 1024,
   sessionDays: 90,
   inlineBytes: 600 * 1024,       // text carried by one files.list reply
   inlineFile: 200 * 1024,

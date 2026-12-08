@@ -51,7 +51,7 @@
         keys: 'sidebar rail apps order choose customise customize navigation menu appearance',
         label: 'Sidebar apps',
         desc: 'Choose which apps are on the sidebar.',
-        control: `<span class="chip">${UI.railApps().length} apps</span><button class="btn outline sm" id="rail-apps" type="button">Change</button>`,
+        control: `<span class="chip">${UI.railApps().length} ${UI.railApps().length === 1 ? 'app' : 'apps'}</span><button class="btn outline sm" id="rail-apps" type="button">Change</button>`,
       }) +
       row({
         keys: 'time clock 24 hour am pm appearance',
@@ -394,7 +394,7 @@
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
       <h2>Sidebar apps</h2>
       <div class="body">
-        <p class="hint" style="margin-bottom:12px">Choose six apps and drag them into order. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed. This changes the desktop rail only; the phone rail stays the same.</p>
+        <p class="hint" style="margin-bottom:12px">Choose one to six apps and drag them into order. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed. This changes the desktop rail only; the phone rail stays the same.</p>
         <div class="rail-pick-head"><span>In the rail</span><span id="rail-pick-count"></span></div>
         <div class="rail-pick-list" id="rail-pick-selected"></div>
         <div class="rail-pick-head"><span>Other apps</span><span id="rail-pick-available-count"></span></div>
@@ -428,7 +428,7 @@
           <span class="rail-pick-name">${UI.esc(app.label)}</span>
           <span class="rail-pick-actions">
             <button class="rail-pick-btn" type="button" data-remove="${id}"
-              title="Remove" aria-label="Remove ${UI.esc(app.label)}">${UI.icon('close', 14)}</button>
+              title="Remove" aria-label="Remove ${UI.esc(app.label)}"${chosen.length === 1 ? ' disabled' : ''}>${UI.icon('close', 14)}</button>
           </span>
         </div>`;
       }).join('');
@@ -443,7 +443,7 @@
         : '<div class="hint">Every app is in the rail.</div>';
       count.textContent = chosen.length + ' of 6';
       availableCount.textContent = rest.length + ' left';
-      ok.disabled = chosen.length !== 6;
+      ok.disabled = chosen.length < 1;
     };
 
     const numberItems = () => {
@@ -532,6 +532,7 @@
     scrim.querySelector('.body').addEventListener('click', event => {
       const remove = event.target.closest('[data-remove]');
       if (remove) {
+        if (chosen.length <= 1) return UI.toast('Keep at least one app in the rail.');
         chosen = chosen.filter(id => id !== remove.dataset.remove);
         paint();
         return;
@@ -544,7 +545,7 @@
     });
 
     ok.addEventListener('click', () => {
-      if (chosen.length !== 6) return;
+      if (chosen.length < 1) return;
       prefs.stage('railApps', chosen.join(','));
       close();
       UI.toast('Sidebar apps updated. Save changes to keep them.');

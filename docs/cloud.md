@@ -65,6 +65,7 @@ const data = await res.json();
 | `shares.accept` | `token` | `{fileId, mode}` |
 | `shares.leave` | `fileId` | `{ok}` |
 | `chats.list` | – | `{chats[]}` with metadata and `lastMessage` |
+| `chats.update` | `fileId, name?, icon?, background?` | `{chat}`; admin only |
 | `chats.messages` | `fileId, after?, limit?` | `{chat, messages[], seq, hasMore}` |
 | `chats.send` | `fileId, clientId?, text?, file?, replyTo?` | `{message}` |
 | `chats.system` | `fileId, text` | `{message}` signed by System |
@@ -123,8 +124,8 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 
 ## Limits worth knowing
 
-- 1 MB per file, 1 MB per account, 8 MB per request body.
-- 400 KB per file in the Files uploader (client side). A chat message is capped at 4,000 characters.
+- 10 MB per file, 10 MB per account, 12 MB per request body.
+- 10 MB per file in the Files uploader (client side). A chat message is capped at 4,000 characters.
 - Usernames: 3–24 characters, lowercase letters, numbers, dots, dashes or underscores. Passwords: at least 8 characters.
 - Login is limited to 10 tries per username per minute; registration to 8.
 - Sessions stay until sign out. Changing the password deletes the account's other sessions.

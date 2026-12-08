@@ -120,12 +120,12 @@ Deno.test('files: create, read, conflict and quota', async () => {
   });
   equal(fresh.files[0].rev, 2, 'a current write bumps the revision');
 
-  /* The 1 MB cap is per account, across every file. */
-  const big = 'x'.repeat(900 * 1024);
+  /* The 10 MB cap is per account, across every file. */
+  const big = 'x'.repeat(6 * 1024 * 1024);
   const first = await person.call('files.put', { files: [{ name: 'big.txt', parentId: '', content: big }] });
   assert(!first.files[0].error, 'the first big file fits');
   const second = await person.call('files.put', { files: [{ name: 'big2.txt', parentId: '', content: big }] });
-  assert(/full/.test(second.files[0].error || ''), 'the account is full at 1 MB: ' + JSON.stringify(second.files[0]));
+  assert(/full/.test(second.files[0].error || ''), 'the account is full at 10 MB: ' + JSON.stringify(second.files[0]));
 });
 
 Deno.test('deleting a folder deletes what is inside it', async () => {
@@ -478,6 +478,37 @@ Deno.test('chat messages append, list and reply without rewriting the file', asy
   const raw = await alice.call('files.get', { ids: [chat.id] });
   const saved = JSON.parse(raw.files[0].content);
   equal(saved.messages.length, 0, 'the chat file stays metadata only');
+
+  const updated = await alice.call('chats.update', {
+    fileId: chat.id, name: 'Renamed group', icon: { color: '#4db6ac', emoji: 'R' }, background: '#f2b880',
+  });
+  equal(updated.chat.name, 'Renamed group', 'the admin can rename the chat');
+  equal(updated.chat.background, '#f2b880', 'the background is stored');
+  const renamed = await alice.call('chats.list');
+  equal(renamed.chats[0].name, 'Renamed group', 'the list carries the new name');
+  equal(renamed.chats[0].background, '#f2b880', 'the list carries the background');
+  const deniedUpdate = await bob.call('chats.update', { fileId: chat.id, name: 'Not mine' });
+  equal(deniedUpdate.error.code, 403, 'a member cannot customise the chat');
+});
+
+Deno.test('assistant chats stay out of the group chat list', async () => {
+  const world = await makeWorld();
+  const owner = await newUser(world, 'assistantowner');
+  const chats = await owner.call('files.mkdir', { name: 'chats', parentId: '' });
+  const content = JSON.stringify({
+    app: 'yoph-chats', version: 2, id: 'ai_chat', title: 'Assistant chat',
+    icon: { color: '#dd7e6b', emoji: 'A' }, messages: [{ role: 'user', text: 'Hello' }],
+  });
+  const made = await owner.call('files.put', {
+    files: [{ name: 'assistant.yophchat', parentId: chats.file.id, app: 'yoph-chats', content }],
+  });
+  const file = made.files[0];
+  equal(file.path, '/chats/assistant.yophchat', 'the assistant chat lives in /chats');
+
+  const listed = await owner.call('chats.list');
+  equal(listed.chats.length, 0, 'the assistant chat is not a group chat');
+  const refused = await owner.call('chats.send', { fileId: file.id, text: 'wrong app' });
+  equal(refused.error.code, 404, 'group chat actions refuse an assistant chat');
 });
 
 Deno.test('a chat file without the app tag is still a chat', async () => {

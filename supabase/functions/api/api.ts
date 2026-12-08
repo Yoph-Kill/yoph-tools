@@ -183,7 +183,7 @@ export function createApi(db: Db, env: Env) {
   async function saveOne(user: UserRow, item: any) {
     const content = item && item.content == null ? '' : String(item.content);
     const size = byteLength(content);
-    if (size > LIMITS.fileBytes) return { id: (item && item.id) || null, error: 'That file is over 1 MB.' };
+    if (size > LIMITS.fileBytes) return { id: (item && item.id) || null, error: 'That file is over 10 MB.' };
 
     if (item && item.id) {
       const existing = await store.fileFor(user.id, String(item.id));
@@ -194,7 +194,7 @@ export function createApi(db: Db, env: Env) {
       }
       const used = await store.accountBytes(String(existing.owner_id), String(existing.id));
       if (used + size > LIMITS.accountBytes) {
-        return { id: existing.id, error: 'Your account is full (1 MB). Delete something to make room.' };
+        return { id: existing.id, error: 'Your account is full (10 MB). Delete something to make room.' };
       }
       const rev = Number(existing.rev) + 1;
       await store.updateContent(existing.id, content, size, rev);
@@ -216,7 +216,7 @@ export function createApi(db: Db, env: Env) {
          on the unique index, so a client that lost its ids catches up. */
       const used = await store.accountBytes(ownerId, twin.id);
       if (used + size > LIMITS.accountBytes) {
-        return { id: twin.id, error: 'Your account is full (1 MB). Delete something to make room.' };
+        return { id: twin.id, error: 'Your account is full (10 MB). Delete something to make room.' };
       }
       const rev = Number(twin.rev) + 1;
       await store.updateContent(twin.id, content, size, rev);
@@ -224,7 +224,7 @@ export function createApi(db: Db, env: Env) {
     }
     const used = await store.accountBytes(ownerId);
     if (used + size > LIMITS.accountBytes) {
-      return { id: null, error: 'Your account is full (1 MB). Delete something to make room.' };
+      return { id: null, error: 'Your account is full (10 MB). Delete something to make room.' };
     }
     const id = newId('f');
     await store.insertFile({
@@ -359,6 +359,7 @@ export function createApi(db: Db, env: Env) {
         color: /^#[0-9a-f]{6}$/i.test(String(icon.color || '')) ? String(icon.color) : '#dd7e6b',
         emoji: String(icon.emoji || 'G').slice(0, 4),
       },
+      background: /^#[0-9a-f]{6}$/i.test(String(parsed.background || '')) ? String(parsed.background) : '',
       adminId: String(parsed.adminId || row.owner_id || ''),
       adminName: String(parsed.adminName || row.owner_name || 'Admin').slice(0, 60),
       createdAt: Number(parsed.createdAt) || Date.parse(row.created_at) || Date.now(),
@@ -406,7 +407,8 @@ export function createApi(db: Db, env: Env) {
 
   async function chatFor(userId: string, fileId: unknown) {
     const row = await store.fileFor(userId, String(fileId || ''));
-    if (!row || (row.app !== 'yoph-chats' && !String(row.path || '').startsWith('/data/chats/'))) {
+    const path = String(row && row.path || '');
+    if (!row || path.startsWith('/chats/') || (row.app !== 'yoph-chats' && !path.startsWith('/data/chats/'))) {
       throw new ApiError(404, 'That chat is no longer here.');
     }
     return row;
@@ -871,6 +873,37 @@ export function createApi(db: Db, env: Env) {
       return {
         chats: rows.map(row => Object.assign(chatMeta(row), { lastMessage: lastMessageOut(row) })),
       };
+    },
+
+    async 'chats.update'(payload, ctx) {
+      const row = await chatFor(ctx.user.id, payload.fileId);
+      if (String(row.owner_id) !== ctx.user.id) {
+        throw new ApiError(403, 'Only the admin can customise this chat.');
+      }
+      let parsed: any = {};
+      try { parsed = JSON.parse(String(row.content || '{}')); } catch { parsed = {}; }
+      const name = payload.name === undefined
+        ? String(parsed.name || row.name || 'Group chat').slice(0, 80)
+        : String(payload.name || '').trim().slice(0, 80);
+      if (!name) throw new ApiError(400, 'Give the chat a name.');
+      const currentIcon = parsed.icon && typeof parsed.icon === 'object' ? parsed.icon : {};
+      const nextIcon = payload.icon && typeof payload.icon === 'object' ? payload.icon : currentIcon;
+      const icon = {
+        color: /^#[0-9a-f]{6}$/i.test(String(nextIcon.color || ''))
+          ? String(nextIcon.color)
+          : (/^#[0-9a-f]{6}$/i.test(String(currentIcon.color || '')) ? String(currentIcon.color) : '#dd7e6b'),
+        emoji: String(nextIcon.emoji || currentIcon.emoji || 'G').slice(0, 4),
+      };
+      const background = payload.background === undefined
+        ? (/^#[0-9a-f]{6}$/i.test(String(parsed.background || '')) ? String(parsed.background) : '')
+        : (/^#[0-9a-f]{6}$/i.test(String(payload.background || '')) ? String(payload.background) : '');
+      const next = Object.assign({}, parsed, {
+        app: 'yoph-chats', version: 2, id: parsed.id || row.id,
+        name, icon, background, updatedAt: Date.now(),
+      });
+      const content = JSON.stringify(next, null, 2);
+      await store.setFileContent(row.id, content);
+      return { chat: chatMeta(Object.assign({}, row, { content })) };
     },
 
     async 'chats.messages'(payload, ctx) {

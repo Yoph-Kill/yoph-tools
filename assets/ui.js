@@ -98,7 +98,7 @@ const UI = (() => {
     aiBase: '',
     aiAccess: 'write',       // off | read | write
     aiChatAccess: 'never',   // never | ask | allow
-    railApps: 'word,planner,calendar,chats,paint,ai', // six desktop rail apps, in order
+    railApps: 'word,planner,calendar,chats,paint,ai', // one to six desktop rail apps, in order
   };
   let staged = {};
 
@@ -317,13 +317,15 @@ const UI = (() => {
     return file.replace('.html', '');
   }
 
-  /* A saved choice is trusted only for known ids, and topped up from the
-     default order if a preference is old or malformed. */
+  /* A saved choice is trusted only for known ids. An empty or malformed
+     preference falls back to the default six; otherwise keep the chosen count. */
   function railApps() {
     const saved = String(prefs.get('railApps') || '').split(',').filter(Boolean);
     const chosen = [];
     for (const id of saved) if (RAIL_BY_ID[id] && !chosen.includes(id)) chosen.push(id);
-    for (const id of RAIL_DEFAULT) if (chosen.length < 6 && !chosen.includes(id)) chosen.push(id);
+    if (!chosen.length) {
+      for (const id of RAIL_DEFAULT) if (!chosen.includes(id)) chosen.push(id);
+    }
     return chosen.slice(0, 6);
   }
 

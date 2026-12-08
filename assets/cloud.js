@@ -240,7 +240,7 @@ const Cloud = (() => {
 
   function appFor(path) {
     const ext = path.toLowerCase().split('.').pop();
-    return { yophdoc: 'word', md: 'word', yophpaint: 'paint', yophform: 'yoph-form', yophchat: 'yoph-chats', ics: 'calendar', txt: 'text' }[ext] || '';
+    return { yophdoc: 'word', md: 'word', yophpaint: 'paint', yophform: 'yoph-form', yophchat: 'yoph-ai', ics: 'calendar', txt: 'text' }[ext] || '';
   }
 
   function makeAdapter() {

@@ -49,7 +49,7 @@ Chats reuses this system for membership. A group is a small JSON file in `/data/
 
 Messages are not kept in that file. Each one is a row in `chat_messages`, so a send writes one small row instead of rewriting the whole conversation. The page pulls messages after the last `seq` it has, sends optimistically, retries with a `clientId` so a lost reply does not duplicate, and keeps sending in order while Yoph AI is answering. Click a message to reply to it.
 
-The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 1 MB account limit and a 1 MB file limit. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
+The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 10 MB account limit and a 10 MB file limit. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
 
 ## The assistant
 
@@ -95,7 +95,7 @@ Each page sets the four `data-*` attributes in an inline script in `<head>`, bef
 - `/data` — planner, calendar and group-chat data, hidden in Files
 - `/data/chats` — group chat files, hidden in Files
 
-Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Text is deliberately Home-only: its list and editor have no rail icon, and Text is never the automatic choice for a file that has a dedicated app. A drawing exports as PNG from Files. An upload is stored as text and is refused above 400 KB.
+Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Text is deliberately Home-only: its list and editor have no rail icon, and Text is never the automatic choice for a file that has a dedicated app. A drawing exports as PNG from Files. An upload is stored as text and is refused above 10 MB.
 
 Chats is the exception to the file-app rule: a group chat is a hidden `/data/chats` file, so it has no Files row and no Open with entry. The Chats page reads it directly.
 

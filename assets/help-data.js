@@ -15,7 +15,7 @@ const HELP = {
 
 <p>Most tools need an account; Help, shared links and form fill links do not. <a href="signup.html">Create an account</a> or <a href="signin.html">sign in</a>.</p>
 
-<p>On a computer the rail lists Home and six apps you choose in Settings. Drag apps in Settings to order them; all apps except Files, Settings and Help can be pinned. On a phone the rail keeps the core tools; Home lists all apps.</p>
+<p>On a computer the rail lists Home and one to six apps you choose in Settings. Drag apps in Settings to order them; all apps except Files, Settings and Help can be pinned. On a phone the rail keeps the core tools; Home lists all apps.</p>
 
 <p>Planner, Calendar, Chats and Forms save as you work. Word and Text autosave can be turned off in Settings. Paint saves with Save. Blank new files are not saved until they have content.</p>
 
@@ -98,7 +98,7 @@ const HELP = {
 <table>
   <tr><th>Setting</th><th>What it does</th></tr>
   <tr><td>Theme</td><td>Light, Dark or System.</td></tr>
-  <tr><td>Sidebar apps</td><td>Drag to order six apps in the desktop rail. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed. The phone rail does not change.</td></tr>
+  <tr><td>Sidebar apps</td><td>Drag to order one to six apps in the desktop rail. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed. The phone rail does not change.</td></tr>
   <tr><td>Clock</td><td>12 or 24 hour.</td></tr>
   <tr><td>Text size</td><td>Normal, Large or Larger.</td></tr>
   <tr><td>Density</td><td>Comfortable or Compact.</td></tr>
@@ -202,6 +202,8 @@ const HELP = {
 <p>The paperclip shares a file as <strong>Can view</strong> or <strong>Can edit</strong>; the message becomes a file card with <strong>Open</strong> and <strong>Copy link</strong>. Pasting a Yoph share link makes the same card.</p>
 
 <p>Desktop notifications are in Settings → Chats. The bell mutes a group. Members can leave; the admin can remove people. Removing a chat from your list leaves everyone else's copy.</p>
+
+<p>The admin can open <strong>More</strong> → <strong>Customise chat</strong> to change the name, icon colour and emoji, and the message background colour. <strong>Default</strong> puts the background back to the theme.</p>
 `,
         },
         {
@@ -229,7 +231,7 @@ const HELP = {
 
 <p><strong>+</strong> adds a layer; click to draw, double-click to rename, the eye hides, the bin deletes. <strong>Clear</strong> removes the active layer's strokes. Undo and redo cover layer changes.</p>
 
-<p>Canvas sizes are 1200 × 800, 1600 × 1000, 1080 × 1080, 800 × 600 or a custom 100 to 4000 pixels. Strokes scale. A <code>.yophpaint</code> stores strokes; a new canvas saves only after drawing and Save. Export PNG in Files or Converter. Drawings count against the 1 MB account.</p>
+<p>Canvas sizes are 1200 × 800, 1600 × 1000, 1080 × 1080, 800 × 600 or a custom 100 to 4000 pixels. Strokes scale. A <code>.yophpaint</code> stores strokes; a new canvas saves only after drawing and Save. Export PNG in Files or Converter. Drawings count against the 10 MB account.</p>
 `,
         },
         {
@@ -250,7 +252,7 @@ const HELP = {
   <tr><td>Fill link</td><td>Made in Forms with <strong>Share</strong>. Anyone can answer; it never shows responses. Signed-in people are recorded by name and username; others as <strong>No login</strong>.</td></tr>
   <tr><td>File share</td><td>Made here or in Files. <strong>Can view</strong> opens the form and its responses; <strong>Can edit</strong> also changes the form.</td></tr>
 </table>
-<p>Only the owner can make a fill link, and it cannot read other answers. <strong>Try</strong> previews the form without saving a test response. <strong>Responses</strong> lists each answer and person, with CSV export and a bin to delete a single response. Turn off <strong>Accepting responses</strong> to close the form; deleting the form deletes its responses. Export long-running forms before the 1 MB limit.</p>
+<p>Only the owner can make a fill link, and it cannot read other answers. <strong>Try</strong> previews the form without saving a test response. <strong>Responses</strong> lists each answer and person, with CSV export and a bin to delete a single response. Turn off <strong>Accepting responses</strong> to close the form; deleting the form deletes its responses. Export long-running forms before the 10 MB limit.</p>
 `,
         },
         {
@@ -263,7 +265,7 @@ const HELP = {
 
 <p>Outputs: drawings and images → PNG, JPEG, WebP or one-page PDF; documents → HTML, text or Markdown; Markdown and text → HTML, text or Markdown; forms → CSV, JSON or an HTML table; assistant chats → HTML, text, Markdown or JSON; calendars → CSV or JSON; audio → WAV; PDF → PNG, JPEG or WebP of its first page.</p>
 
-<p>Unusual images use ImageMagick; PDFs use PDF.js. <strong>Save to Yoph Suite</strong> writes to <strong>Converted</strong>; <strong>Download</strong> saves to your device. Saving replaces a same-name file after asking. Results over 1 MB are refused.</p>
+<p>Unusual images use ImageMagick; PDFs use PDF.js. <strong>Save to Yoph Suite</strong> writes to <strong>Converted</strong>; <strong>Download</strong> saves to your device. Saving replaces a same-name file after asking. Results over 10 MB are refused.</p>
 `,
         },
         {
@@ -317,7 +319,7 @@ const HELP = {
 
 <p>Click a row to preview. Open, share, rename, download or delete from the buttons. Rename is for owned files; deleting a shared file removes it from your list. Drawings also export PNG. <strong>Open with…</strong> lists apps; double-click opens the default. <code>.txt</code> opens in Text, documents offer Word and Text, forms offer Forms.</p>
 
-<p><strong>New folder</strong> makes a folder; <strong>Upload</strong> adds text files, refusing anything over 400 KB. Drag rows or desktop files. System folders keep their names. An account holds 1 MB and one file can be up to 1 MB. Deleting here removes from the app; there is no bin.</p>
+<p><strong>New folder</strong> makes a folder; <strong>Upload</strong> adds text files, refusing anything over 10 MB. Drag rows or desktop files. System folders keep their names. An account holds 10 MB and one file can be up to 10 MB. Deleting here removes from the app; there is no bin.</p>
 `,
         },
       ],
@@ -399,7 +401,7 @@ const HELP = {
 <p>A name ending in <code>(conflict)</code> means two people saved before seeing each other's work. Keep one and delete the other.</p>
 
 <h2>Saving fails, or the account is full</h2>
-<p>An account holds about 1 MB. Delete drawings or large uploads; the uploader refuses files over 400 KB. Converter also refuses a result over the limit.</p>
+<p>An account holds 10 MB. Delete drawings or large uploads; the uploader refuses files over 10 MB. Converter also refuses a result over the limit.</p>
 
 <h2>A page looks out of date</h2>
 <p>Hard refresh with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> (<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> on a Mac). Assets are versioned, so this only matters after an update.</p>
