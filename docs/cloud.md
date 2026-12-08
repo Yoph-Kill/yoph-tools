@@ -1,13 +1,13 @@
 # Yoph Cloud
 
-`supabase/functions/api` is the backend: accounts, files, sharing, group chats, settings, the assistant and an optional cold archive. The browser holds a session token and a local cache; every call is one JSON action over HTTPS.
+`supabase/functions/api` is the backend: accounts, files, sharing, group chats, forms, settings, the assistant and an optional cold archive. The browser holds a session token and a local cache; every call is one JSON action over HTTPS.
 
 The site is static. `assets/cloud.js` has the project URL and calls the function at `/functions/v1/api`. Nothing else on the page talks to the database.
 
 ## Deploying it
 
 1. Link the project: `supabase link --project-ref <ref>`.
-2. Apply the schema: `supabase db push`. The migrations create `users`, `sessions`, `files`, `shares`, `chat_messages` and `meta`, with RLS on and no policies for `anon` or `authenticated`.
+2. Apply the schema: `supabase db push`. The migrations create `users`, `sessions`, `files`, `shares`, `chat_messages`, `form_links` and `meta`, with RLS on and no policies for `anon` or `authenticated`.
 3. Set the function's secrets:
    - `SUPABASE_DB_URL` — the Postgres connection string.
    - `GEMINI_API_KEY` — the built-in assistant. Without it, `ai.generate` returns 501.
@@ -24,7 +24,7 @@ The body is JSON and the session token travels in `Authorization: Bearer <token>
 ```js
 const res = await fetch(ENDPOINT, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+  headers: { 'Content-Type': 'text/plain;charset=utf-8', Authorization: 'Bearer ' + token },
   body: JSON.stringify({ action: 'files.list', content: true }),
 });
 const data = await res.json();
@@ -40,6 +40,8 @@ const data = await res.json();
 | `auth.register` | `username, password, displayName?, device?` | `{token, user}` |
 | `auth.login` | `username, password, device?` | `{token, user}` |
 | `shares.peek` | `token` (share token) | `{file, mode, owner}` |
+| `forms.public` | `token` (fill link) | `{form, owner}` without responses |
+| `forms.submit` | `token, answers[]` and optional bearer | `{ok, at}` |
 
 ### Signed-in actions
 
@@ -64,6 +66,9 @@ const data = await res.json();
 | `shares.revoke` | `shareId` | `{ok}` |
 | `shares.accept` | `token` | `{fileId, mode}` |
 | `shares.leave` | `fileId` | `{ok}` |
+| `forms.get` | `fileId` or `path` | `{form, access, file}` |
+| `forms.link` | `fileId` or `path` | `{token}`; owner only |
+| `forms.unlink` | `fileId` or `path` | `{ok}`; owner only |
 | `chats.list` | – | `{chats[]}` with metadata and `lastMessage` |
 | `chats.update` | `fileId, name?, icon?, background?` | `{chat}`; admin only |
 | `chats.messages` | `fileId, after?, limit?` | `{chat, messages[], seq, hasMore}` |
@@ -83,6 +88,7 @@ A `file` object is `{id, name, path, parentId, type, app, rev, size, updatedAt, 
 | `files` | file or folder | `parent_id` builds the tree, `path` is cached, `rev` counts writes, `owner_id` owns it |
 | `shares` | grant | `target_user_id` for a person, `token` for a link, never both |
 | `chat_messages` | group-chat message | one row per message, `seq` orders it, `file_id` points at the hidden chat file |
+| `form_links` | form fill link | `file_id` and `owner_id`, with one `token` per form |
 | `meta` | function note | daily assistant counts, last archive sweep |
 
 Files are stored as text in `content`. The browser asks for `content: true` on `files.list`; a file above 200 KB, or a reply above 600 KB, is fetched later with `files.get`.
@@ -108,6 +114,12 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 - An older chat file with a `messages` array is moved into the table the first time it is read, then the file is left with `messages: []`. The migration also does this once for every existing chat.
 - Deleting the chat file cascades to its messages. Account archive copies the messages for files the account owns and restores them with the files.
 
+## Forms
+
+- A form is a `.yophform` file with `app: 'yoph-form'`. Its JSON body holds questions, responses and the `accepting` flag. `forms.get` returns it to the owner or a file share; `forms.public` returns a copy without responses to a fill link.
+- `forms.link` upserts one token per form and `forms.unlink` removes it. A fill link is not a share, so it cannot read responses.
+- `forms.submit` appends one response and records the signed-in user when a bearer token is present. It refuses a closed form or one that would exceed the 10 MB file or 15 MB account limit.
+
 ## Co-editing
 
 - Writes carry `baseRev`. If the server has moved on, the reply is `{conflict: {rev}}`. The client keeps the server's text at the original path and saves its own text beside it as `name (conflict).ext`; an open Word or Text editor switches to that copy. Neither side is overwritten.
@@ -124,8 +136,8 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 
 ## Limits worth knowing
 
-- 10 MB per file, 10 MB per account, 12 MB per request body.
-- 10 MB per file in the Files uploader (client side). A chat message is capped at 4,000 characters.
+- 10 MB per file, 15 MB per account, 16 MB per request body.
+- 10 MB per file in the Files uploader (client side). A chat message is capped at 4,000 characters. Images are stored as data URLs so they preview and download unchanged.
 - Usernames: 3–24 characters, lowercase letters, numbers, dots, dashes or underscores. Passwords: at least 8 characters.
 - Login is limited to 10 tries per username per minute; registration to 8.
 - Sessions stay until sign out. Changing the password deletes the account's other sessions.
@@ -143,6 +155,8 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 | `assets/cloud.js` | session, transport, account and share calls, VFS adapter, local cache |
 | `assets/app-auth.js` | sign-in and create-account forms |
 | `assets/share.js` | share sheet for Files, Calendar and Timeline |
+| `assets/form-store.js`, `assets/form-share.js` | form model, CSV, fill links and public answers |
+| `assets/chat-store.js`, `assets/chat-notify.js`, `notify-sw.js` | group chats and background notifications |
 | `assets/app-share-page.js` | landing page for `share.html?t=…` |
 | `assets/app-account.js` | Account section of Settings |
-| `signin.html`, `signup.html`, `share.html` | the three pages outside the signed-in shell |
+| `signin.html`, `signup.html`, `share.html`, `form.html` | public pages outside the signed-in shell |

@@ -461,10 +461,14 @@
     if (message.kind === 'file') {
       const file = message.file || {};
       const mode = file.mode === 'edit' ? 'Can edit' : 'Can view';
-      const token = file.token || '';
+      const rawText = String(message.text || '');
+      const match = /share\.html\?t=([^\s&]+)/.exec(rawText);
+      const token = file.token || (match ? decodeURIComponent(match[1]) : '');
+      const cut = match ? rawText.lastIndexOf(' · ', match.index) : -1;
+      const label = file.name || (cut > 0 ? rawText.slice(0, cut).trim() : '');
       return `${quote}<div class="chats-file-card">
-        <span class="ic">${UI.icon(iconFor(file.name || ''))}</span>
-        <span class="grow"><b>${esc(file.name || 'Shared file')}</b><small>${mode} · ${token ? 'Share link' : 'No link'}</small></span>
+        <span class="ic">${UI.icon(iconFor(label || ''))}</span>
+        <span class="grow"><b>${esc(label || 'Shared file')}</b><small>${mode} · ${token ? 'Share link' : 'No link'}</small></span>
         ${token ? `<a class="btn sm outline" href="${esc(Chats.fileUrl(token))}" target="_blank" rel="noopener">Open</a><button class="btn sm ghost" data-copy-file="${esc(token)}" type="button">Copy link</button>` : '<span class="badge">No link</span>'}
       </div>`;
     }
@@ -483,7 +487,7 @@
     if (!messages.length && !typing) {
       box.innerHTML = state.loading
         ? `<div class="chats-messages-empty">${UI.icon('chat', 22)}<div>Loading messages…</div></div>`
-        : `<div class="chats-messages-empty">${UI.icon('chat', 22)}<div>No messages yet. Say hello, or use <b>@YophAI</b> to bring in the assistant.</div></div>`;
+        : `<div class="chats-messages-empty">${UI.icon('chat', 22)}<div>No messages yet. Say hello or use <b>@YophAI</b>.</div></div>`;
       return;
     }
     const previousTop = box.scrollTop;
@@ -613,7 +617,7 @@
       return;
     }
     const box = openSheet(`<h2>Share a file</h2>
-      <p class="section-desc">Pick a file and what people can do with it.</p>
+      <p class="section-desc">Pick a file and a permission.</p>
       <div class="chats-share-form">
         <div class="field">
           <label for="chats-file-pick">File</label>
@@ -647,10 +651,18 @@
       try {
         const mode = modes.querySelector('[data-mode].on');
         state.current = await Chats.shareFile(state.current, picked.value, mode ? mode.dataset.mode : 'view');
+        const shared = state.current.messages[state.current.messages.length - 1];
+        const link = shared && shared.file && shared.file.token ? Chats.fileUrl(shared.file.token) : '';
         box.close();
         state.stick = true;
         renderMessages();
         renderList();
+        if (link && navigator.clipboard) {
+          navigator.clipboard.writeText(link)
+            .then(() => UI.toast('File shared. Link copied.'), () => UI.toast('File shared. Copy the link from the card.'));
+        } else {
+          UI.toast(link ? 'File shared. Copy the link from the card.' : 'File shared.');
+        }
       } catch (err) {
         post.disabled = false;
         handleError(err);
@@ -675,7 +687,7 @@
     const adminName = info.admin ? Cloud.nameOf(info.admin) : (chat.adminName || 'Admin');
     const adminUser = info.admin && info.admin.username ? '@' + info.admin.username : '';
     box.body.innerHTML = `
-      <p class="section-desc">${info.count} ${info.count === 1 ? 'person' : 'people'}. Groups need at least ${Chats.MIN_MEMBERS}. Only the admin can add or remove people.</p>
+      <p class="section-desc">${info.count} ${info.count === 1 ? 'person' : 'people'}. A group needs at least ${Chats.MIN_MEMBERS}; only the admin can change members.</p>
       <div class="chats-people">
         <div class="chats-person">
           ${info.admin ? Cloud.avatar(info.admin, 30) : ''}
@@ -698,7 +710,7 @@
           <h3>Join link</h3>
           ${info.link
             ? `<div class="share-link"><input class="input" id="chats-link" readonly value="${esc(Chats.joinUrl(info.link.token))}"><button class="btn sm" id="chats-copy" type="button">Copy</button></div>`
-            : `<p class="section-desc">Make a link that adds anyone who opens it to this chat.</p><button class="btn sm outline" id="chats-make-link" type="button">Create join link</button>`}
+            : `<p class="section-desc">Anyone with this link can join.</p><button class="btn sm outline" id="chats-make-link" type="button">Create join link</button>`}
         </div>` : ''}
       <div class="actions"><button class="btn ghost" data-close="1" type="button">Done</button></div>`;
 
@@ -845,11 +857,10 @@
         <input class="input" id="chat-name" maxlength="80" value="${esc(chat.name)}" autofocus>
       </div>
       <div class="field">
-        <label>Background colour</label>
+        <label class="chat-bg-title">Background colour</label>
         <div class="chat-bg-pick" id="chat-bg-pick">
           ${Chats.BACKGROUNDS.map(item => `<button type="button" class="chat-bg-swatch${item.color ? '' : ' is-default'}${item.color === background ? ' on' : ''}" data-bg="${item.color}"${item.color ? ` style="--swatch:${item.color}"` : ''} aria-label="${esc(item.label)}" aria-pressed="${item.color === background}" title="${esc(item.label)}">${item.color ? '' : 'Default'}</button>`).join('')}
         </div>
-        <span class="hint" id="chat-bg-note">${background ? esc((Chats.BACKGROUNDS.find(item => item.color === background) || {}).label || background) : 'Default — your theme background'}</span>
       </div>
       <div class="actions">
         <button class="btn ghost" data-close="1" type="button">Cancel</button>
@@ -858,8 +869,6 @@
 
     const name = box.root.querySelector('#chat-name');
     const emoji = box.root.querySelector('#chat-emoji');
-    const bgNote = box.root.querySelector('#chat-bg-note');
-    const bgLabel = color => (Chats.BACKGROUNDS.find(item => item.color === color) || {}).label || color;
     const letterFor = text => {
       const found = String(text || '').match(/[\p{L}\p{N}]/u);
       return found ? found[0].toUpperCase() : 'G';
@@ -885,7 +894,6 @@
         item.classList.toggle('on', item === button);
         item.setAttribute('aria-pressed', String(item === button));
       });
-      bgNote.textContent = background ? bgLabel(background) : 'Default — your theme background';
     });
 
     const save = box.root.querySelector('#chat-customise-save');
@@ -929,7 +937,7 @@
       <div class="field">
         <label for="group-people">People by username</label>
         <input class="input" id="group-people" placeholder="@alex, @sam (optional)" autocapitalize="none" spellcheck="false">
-        <div class="hint">Add as many people as you like, or send a join link after creating it.</div>
+        <div class="hint">Add people now, or share a join link later.</div>
       </div>
       <div class="actions">
         <button class="btn ghost" data-close="1" type="button">Cancel</button>

@@ -1,6 +1,6 @@
 # Yoph Suite
 
-A workspace in the browser: documents, a plain text editor, a planner, a calendar, group chats, a timeline, a drawing board, a file manager and an assistant that can read and edit your files.
+A workspace in the browser: documents, plain text, a planner, a calendar, group chats, forms, a timeline, a drawing board, a converter, translation, a file manager and an assistant that can read and edit your work.
 
 Live: https://yoph-kill.github.io/yoph-tools/
 
@@ -16,6 +16,9 @@ paint.html          drawing list           paint-canvas.html  the canvas
 planner.html        board of lists
 calendar.html       month grid
 chats.html          group chats
+forms.html          form list              form-editor.html   the builder
+form.html           public form            form-responses.html responses
+converter.html      file converter
 translate.html      translate text with a free open API
 timeline.html       dated events on one line
 ai.html             chat with the assistant
@@ -28,11 +31,11 @@ assets/             site.css, ui.js (shell, theme, preferences), viewport.js
                     (phone keyboard and safe-area sizing), vfs.js (tree),
                     cloud.js (session, transport, VFS adapter, shares),
                     ai.js (assistant loop, tools, assistant chat store),
-                    chat-store.js (group chats),
+                    chat-store.js and chat-notify.js (group chats and notifications),
+                    form-store.js and form-share.js (forms and fill links),
                     paint-render.js, plan-store.js, cal-store.js,
-                    app-*.js (one per page, including app-text-hub.js, app-text.js and app-translate.js),
-                    help-data.js, help.js, icons.js
-supabase/           the `api` edge function and its migration
+                    app-*.js (one per page), help-data.js, help.js, icons.js
+supabase/           the `api` edge function, tests and migrations
 server/             optional Apps Script archive endpoint
 proxy/              legacy Gemini proxy, unused by the current client
 tools/              build_help.py, build_seed.py, build_icons.py
@@ -49,15 +52,15 @@ Chats reuses this system for membership. A group is a small JSON file in `/data/
 
 Messages are not kept in that file. Each one is a row in `chat_messages`, so a send writes one small row instead of rewriting the whole conversation. The page pulls messages after the last `seq` it has, sends optimistically, retries with a `clientId` so a lost reply does not duplicate, and keeps sending in order while Yoph AI is answering. Click a message to reply to it.
 
-The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 10 MB account limit and a 10 MB file limit. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
+The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 15 MB account limit and a 10 MB file limit. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
 
 ## The assistant
 
 `assets/ai.js` runs one loop over three provider shapes: Gemini (the built-in and Google), OpenAI-compatible, and Anthropic. The built-in provider calls `ai.generate` on the edge function, which holds `GEMINI_API_KEY`, so visitors need no key.
 
-The tools cover files (`list_files`, `read_file`, `write_file`, `create_folder`, `rename_file`, `delete_file`) and the planner and calendar. File access is a preference: `off`, `read` or `write`. Off turns the assistant off; read allows listing and reading; write also allows changes.
+The tools cover files, planner, calendar, forms, help and read-only group chats. File access is a preference: `off`, `read` or `write`. Off turns the assistant off; read allows listing and reading; write also allows changes. Chat access is separate: `never`, `ask` or `allow`; `@yophai` inside a group always sees that group.
 
-A visitor's own key is stored in `localStorage` under `yoph.ai.key` and never leaves the browser except to that provider. Provider, model, endpoint and access are account preferences, so they sync.
+A visitor's own key is stored in `localStorage` under `yoph.ai.key` and never leaves the browser except to that provider. Provider, model, endpoint, file access and chat access are account preferences, so they sync.
 
 ## Preferences
 
@@ -81,21 +84,24 @@ A visitor's own key is stored in `localStorage` under `yoph.ai.key` and never le
 | `railApps` | comma-separated app ids | One to six pinned apps in the desktop rail, in drag order |
 | `aiProvider` | provider id | `builtin`, `google`, `openai`, … |
 | `aiModel`, `aiBase` | text | Model and endpoint for your own provider |
-| `aiAccess` | `off` \| `read` \| `write` | What the assistant may do |
+| `aiAccess` | `off` \| `read` \| `write` | What the assistant may do with files and records |
+| `aiChatAccess` | `never` \| `ask` \| `allow` | Whether the assistant may read group chats outside Chats |
 
 Each page sets the four `data-*` attributes in an inline script in `<head>`, before the stylesheet, so the first paint is already right. Settings also owns export, restore and the account section.
 
 ## Files and storage
 
-`assets/vfs.js` keeps the tree in memory and hands writes to `Cloud.adapter()` when signed in. Signed out it falls back to the cookie store, which is only used for the seed. `seed.json` starts a new account with empty `/documents`, `/drawings` and `/data` folders and no files.
+`assets/vfs.js` keeps the tree in memory and hands writes to `Cloud.adapter()` when signed in. Signed out it falls back to the cookie store, which is only used for the seed. `seed.json` starts a new account with empty `/documents`, `/drawings`, `/Forms` and `/data` folders and no files.
 
 - `/documents` — `.yophdoc` (HTML), `.md` and `.txt`
 - `/drawings` — `.yophpaint` (vector strokes and layers)
+- `/Forms` — `.yophform` (questions and responses)
 - `/chats` — assistant conversations
+- `/Converted` — Converter output
 - `/data` — planner, calendar and group-chat data, hidden in Files
 - `/data/chats` — group chat files, hidden in Files
 
-Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Plain text opens in Text; formatted documents open in Word. A drawing exports as PNG from Files. An upload is stored as text and is refused above 10 MB.
+Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Plain text opens in Text; formatted documents open in Word. A drawing exports as PNG from Files. An upload is stored as text (images as data URLs) and is refused above 10 MB.
 
 Chats is the exception to the file-app rule: a group chat is a hidden `/data/chats` file, so it has no Files row and no Open with entry. The Chats page reads it directly.
 

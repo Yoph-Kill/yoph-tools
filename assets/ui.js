@@ -1,6 +1,6 @@
 /* Shared shell: navigation, theme, settings, dialogs, toasts. */
 const UI = (() => {
-  const VERSION = '1.5';
+  const VERSION = '2.0';
   /* Google's Material Symbols, filled, on their 960 grid. The one glyph the
    * set does not have - the assistant's sparkle - is drawn here on a 24 grid. */
   const SPARKLE = '<path d="M12 2.4l1.95 5.65L19.6 10l-5.65 1.95L12 17.6l-1.95-5.65L4.4 10l5.65-1.95z"/>';

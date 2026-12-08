@@ -34,7 +34,7 @@ const AccountSection = (() => {
     const me = Cloud.user || { displayName: '', username: '', avatar: {} };
     return `<section class="card" id="s-account" data-section="account">
       <h2>Account</h2>
-      <div class="section-desc">Signed in as <b>${UI.esc(me.displayName || me.username)}</b> (@${UI.esc(me.username || '')}). Your files and settings follow this account to every device.</div>
+      <div class="section-desc">Signed in as <b>${UI.esc(me.displayName || me.username)}</b> (@${UI.esc(me.username || '')}). Files and settings follow this account.</div>
       ${row({
         keys: 'display name nickname account profile',
         label: 'Display name',
@@ -112,7 +112,7 @@ const AccountSection = (() => {
         <div class="field"><label for="sec-current">Current password</label>
           <input class="input" id="sec-current" type="password" autocomplete="current-password"></div>
         <div class="danger-zone">
-          <div><b>Delete this account</b><div class="hint">Removes your files, drawings, chats and every share you made.</div></div>
+          <div><b>Delete this account</b><div class="hint">Deletes your files, drawings, chats and shares.</div></div>
           <button class="btn danger-soft sm" id="sec-delete" type="button">Delete…</button>
         </div>`,
     });

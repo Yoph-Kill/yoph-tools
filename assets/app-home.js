@@ -42,15 +42,14 @@
   }
 
   function render() {
-    const card = ([href, name, ic, desc]) => `
-      <a class="tool-card" href="${href}">
+    const card = ([href, name, ic, desc], extra) => `
+      <a class="tool-card${extra ? ' ' + extra : ''}" href="${href}">
         <div class="ic">${UI.icon(ic)}</div>
         <div class="name">${name}</div>
         <div class="desc">${desc}</div>
       </a>`;
-    document.getElementById('tools').innerHTML = TOOLS.map(card).join('');
-    const more = document.getElementById('more-tools');
-    if (more) more.innerHTML = MORE.map(card).join('');
+    document.getElementById('tools').innerHTML = TOOLS.map(item => card(item)).join('')
+      + MORE.map(item => card(item, 'secondary')).join('');
 
     const items = [];
     for (const dir of ['/documents', '/drawings', '/Forms']) {

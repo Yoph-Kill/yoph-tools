@@ -7,9 +7,18 @@
   const searchInput = document.getElementById('search');
 
   const HIDDEN = ['/data'];
-  const TEXT = /\.(txt|md|json|js|css|html|py|yophdoc|csv|log|yophchat|ics|yophcal|yophtime)$/i;
+  const TEXT = /\.(txt|md|json|js|css|html|py|csv|log|yophchat|ics|yophcal|yophtime)$/i;
+  const TEXT_UPLOAD = /\.(txt|md|json|js|css|html|py|csv|log|yophdoc|yophpaint|yophform|yophchat|ics|yophcal|yophtime)$/i;
   const IMAGE = /\.(png|jpe?g|webp|gif|bmp|svg)$/i;
   const SYSTEM_DIRS = ['/', '/documents', '/drawings', '/chats', '/Forms'];
+  const MAX_UPLOAD = 10 * 1024 * 1024;
+  const MIME = {
+    '.txt': 'text/plain', '.md': 'text/markdown', '.json': 'application/json',
+    '.csv': 'text/csv', '.log': 'text/plain', '.yophdoc': 'text/html',
+    '.yophpaint': 'application/json', '.yophform': 'application/json', '.yophchat': 'application/json',
+    '.ics': 'text/calendar', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.svg': 'image/svg+xml',
+  };
 
   const OPENERS = [
     {
@@ -49,6 +58,18 @@
   const base = path => path.slice(path.lastIndexOf('/') + 1);
   const extOf = name => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i).toLowerCase() : ''; };
   const hidden = path => HIDDEN.some(h => path === h || path.startsWith(h + '/'));
+
+  function readUpload(file) {
+    const text = TEXT_UPLOAD.test(file.name) || /^text\//i.test(file.type)
+      || /^(application\/(json|xml|javascript|x-yaml|yaml))$/i.test(file.type);
+    if (text) return file.text();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Could not read ' + file.name + '.'));
+      reader.readAsDataURL(file);
+    });
+  }
 
   function entries(path) {
     return VFS.children(path).filter(e => !hidden(e.path));
@@ -186,12 +207,13 @@
       a.click();
       return;
     }
-    const blob = new Blob([body], { type: 'text/plain' });
+    const blob = new Blob([body], { type: MIME[extOf(path)] || 'text/plain;charset=utf-8' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
+    a.href = url;
     a.download = base(path);
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
   /* A drawing exports as a PNG from here, which is the only place the suite
@@ -257,7 +279,7 @@
         <div class="form-preview-meta">${(form.questions || []).length} questions · ${(form.responses || []).length} responses${form.accepting === false ? ' · Closed' : ''}</div>
         ${(form.questions || []).map((question, index) => `<div class="form-preview-q"><b>${index + 1}.</b> ${UI.esc(question.label || 'Question')} <small>${UI.esc(question.type === 'text' ? 'Text' : (question.multiple ? 'Multiple choice' : 'Choice'))}</small></div>`).join('') || '<div class="muted">No questions yet.</div>'}</div>`;
     }
-    if (IMAGE.test(path) && /^data:image\//i.test(body)) return `<div class="pv-body" style="padding:12px"><img src="${UI.esc(body)}" alt="" style="max-width:100%;height:auto;display:block;margin:auto"></div>`;
+    if (IMAGE.test(path) && /^data:image\//i.test(body)) return `<div class="pv-body" style="padding:12px"><img src="${UI.esc(body)}" alt="${UI.esc(base(path))}" style="max-width:100%;height:auto;display:block;margin:auto"></div>`;
     if (/\.yophpaint$/i.test(path)) {
       const doc = VFS.readJSON(path, null);
       setTimeout(() => {
@@ -391,14 +413,20 @@
     let done = 0;
     const next = async () => {
       for (const file of list) {
-        if (file.size > 10 * 1024 * 1024) { UI.toast(file.name + ' is over 10 MB.'); continue; }
+        if (file.size > MAX_UPLOAD) { UI.toast(file.name + ' is over 10 MB.'); continue; }
         const path = join(targetDir, file.name);
         if (VFS.stat(path)) {
           const ok = await UI.confirm({ title: 'Replace ' + file.name + '?', body: 'That name is already here.', confirm: 'Replace', danger: true });
           if (!ok) continue;
         }
-        await VFS.write(path, await file.text());
-        done++;
+        try {
+          const content = await readUpload(file);
+          if (content.length > MAX_UPLOAD) { UI.toast(file.name + ' is too large once encoded.'); continue; }
+          await VFS.write(path, content);
+          done++;
+        } catch (err) {
+          UI.toast(err.message || 'Could not import ' + file.name + '.');
+        }
       }
       render();
       if (done) UI.toast(done === 1 ? 'Imported 1 file' : `Imported ${done} files`);

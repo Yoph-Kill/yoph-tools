@@ -85,12 +85,13 @@
 
       row.querySelector('[data-act="download"]').addEventListener('click', () => {
         const body = VFS.read(path) || '';
-        const blob = new Blob([body], { type: 'text/plain' });
+        const blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
+        const url = URL.createObjectURL(blob);
+        a.href = url;
         a.download = path.split('/').pop();
         a.click();
-        URL.revokeObjectURL(a.href);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
       });
 
       row.querySelector('[data-act="delete"]')?.addEventListener('click', async () => {

@@ -4,6 +4,9 @@
   const toc = document.getElementById('settings-toc');
   const searchInput = document.getElementById('settings-search');
   const prefs = UI.prefs;
+  const ACCOUNT_LIMIT = 15 * 1024 * 1024;
+  let savingSettings = false;
+  let leaveWarned = false;
 
   const seg = (name, value, options) => `<div class="segmented" data-seg="${name}">${options
     .map(([v, label]) => `<button type="button" data-value="${v}" class="${v === value ? ' on' : ''}">${label}</button>`)
@@ -50,19 +53,19 @@
       row({
         keys: 'sidebar rail apps order choose customise customize navigation menu appearance',
         label: 'Sidebar apps',
-        desc: 'Choose which apps are on the sidebar.',
-        control: `<span class="chip">${UI.railApps().length} ${UI.railApps().length === 1 ? 'app' : 'apps'}</span><button class="btn outline sm" id="rail-apps" type="button">Change</button>`,
+        desc: 'Pick up to six apps.',
+        control: `<button class="btn outline sm" id="rail-apps" type="button">Change</button>`,
       }) +
       row({
         keys: 'time clock 24 hour am pm appearance',
         label: 'Clock',
-        desc: 'How times are written across the suite.',
+        desc: 'Time format across the suite.',
         control: seg('time24', p.time24, [['off', '9:05 AM'], ['on', '09:05']]),
       }) +
       row({
         keys: 'text size larger zoom readability appearance',
         label: 'Text size',
-        desc: 'Scales the interface.',
+        desc: 'Scale the interface.',
         control: seg('text', p.text, [['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']]),
       }) +
       row({
@@ -91,25 +94,25 @@
       row({
         keys: 'autosave word documents writing',
         label: 'Word autosave',
-        desc: 'Saves documents shortly after you stop typing. Off adds a Save button.',
+        desc: 'Saves shortly after you stop typing. Off adds Save.',
         control: sw('wordAutosave', 'Word autosave', p.wordAutosave === 'on'),
       }) +
       row({
         keys: 'autosave text code writing',
         label: 'Text autosave',
-        desc: 'Saves text files shortly after you stop typing. Off adds a Save button.',
+        desc: 'Saves shortly after you stop typing. Off adds Save.',
         control: sw('textAutosave', 'Text autosave', p.textAutosave === 'on'),
       }) +
       row({
         keys: 'code colour color syntax highlight text writing',
         label: 'Code colours',
-        desc: 'Colours keywords, strings and comments in Text.',
+        desc: 'Colours code in Text.',
         control: sw('codeHighlight', 'Code colours', p.codeHighlight === 'on'),
       }) +
       row({
         keys: 'spellcheck spelling writing',
         label: 'Spellcheck',
-        desc: 'Underlines unknown words in Word and Text.',
+        desc: 'Underlines unknown words.',
         control: sw('spellcheck', 'Spellcheck', p.spellcheck === 'on'),
       }) +
       row({
@@ -134,7 +137,7 @@
       row({
         keys: 'notifications desktop alerts chat messages',
         label: 'Desktop notifications',
-        desc: 'New chat messages while Yoph Suite is in the background.',
+        desc: 'New messages while the suite is in the background.',
         control: `<span class="chip" id="chat-notify-state">${status}</span>
           <button class="btn outline sm" id="chat-notify" type="button" ${disabled ? 'disabled' : ''}>${action}</button>`,
       }));
@@ -158,19 +161,19 @@
       row({
         keys: 'ai chat access group chats assistant permissions',
         label: 'Chat access',
-        desc: 'Whether Yoph AI may read group chats outside the chat app. The assistant inside a chat always sees that chat.',
+        desc: 'Lets Yoph AI read group chats outside Chats.',
         control: seg('chatAccess', cfg.chatAccess, [['never', 'Never'], ['ask', 'Ask'], ['allow', 'Allow']]),
       }) +
       row({
         keys: 'ai provider service assistant',
         label: 'Provider',
-        desc: 'The service that answers.',
+        desc: 'Service that answers.',
         control: `<select class="select" id="ai-provider" style="width:220px">${options}</select>`,
       }) +
       row({
         keys: 'ai key api assistant',
         label: 'API key',
-        desc: own ? 'The API key of your own provider.' : 'API key for Yoph AI, not needed if using Yoph AI provider.',
+        desc: own ? 'Your provider key.' : 'Not needed for Yoph AI.',
         control: `<input class="input" id="ai-key" type="password" autocomplete="off" spellcheck="false"
             placeholder="${own ? 'Paste your key' : 'No key needed'}" ${own ? '' : 'disabled'}
             value="${cfg.key && own ? '••••••••••••' : ''}" style="width:220px">`,
@@ -186,7 +189,7 @@
       row({
         keys: 'ai model assistant',
         label: 'Model',
-        desc: own ? 'The model we query from your provider' : 'The model is fixed while the built-in assistant is in use.',
+        desc: own ? 'Model to use.' : 'Fixed for Yoph AI.',
         control: `<input class="input" id="ai-model" value="${UI.esc(cfg.model)}" spellcheck="false"
             style="width:220px" ${own ? '' : 'disabled'}>`,
       }) +
@@ -225,26 +228,26 @@
       row({
         keys: 'storage usage space data account',
         label: 'Storage used',
-        desc: 'Account storage used.',
+        desc: 'Space used by your files.',
         control: `<div class="hint" id="usage-text">Measuring…</div>`,
       }) +
       row({
         keys: 'backup export download data',
         label: 'Export a backup',
-        desc: 'Download files, folders and preferences as JSON.',
+        desc: 'Files and preferences as JSON.',
         control: `<button class="btn outline sm" id="export" type="button">${UI.icon('download')}Export</button>`,
       }) +
       row({
         keys: 'restore import backup data',
         label: 'Restore a backup',
-        desc: 'Writes a backup back; matching paths are replaced.',
+        desc: 'Replaces matching paths.',
         control: `<button class="btn outline sm" id="import" type="button">${UI.icon('upload')}Restore</button>
           <input type="file" id="import-file" accept="application/json,.json" hidden>`,
       }) +
       row({
         keys: 'reset delete everything data',
         label: 'Delete all data',
-        desc: "Signs out and clears this browser's copy and preferences.",
+        desc: 'Signs out and clears this browser.',
         control: `<button class="btn outline sm danger" id="reset" type="button">${UI.icon('reset')}Delete</button>`,
       }));
   }
@@ -272,7 +275,7 @@
       row({
         keys: 'reset preferences defaults about',
         label: 'Reset preferences',
-        desc: 'Resets most of your preferences.',
+        desc: 'Resets most preferences.',
         control: `<button class="btn outline sm" id="reset-prefs" type="button">Reset</button>`,
       }));
   }
@@ -300,7 +303,8 @@
       const list = await Cloud.call('files.list');
       const files = (list.files || []).filter(file => file.type !== 'folder');
       const bytes = files.reduce((total, file) => total + Number(file.size || 0), 0);
-      text.textContent = `${UI.fmtBytes(bytes)} in ${files.length} file${files.length === 1 ? '' : 's'}`;
+      const limit = UI.fmtBytes(ACCOUNT_LIMIT).replace('.0 MB', ' MB');
+      text.textContent = `${UI.fmtBytes(bytes)} out of ${limit} in ${files.length} file${files.length === 1 ? '' : 's'}`;
     } catch (err) {
       text.textContent = 'Could not measure it just now.';
     }
@@ -310,14 +314,26 @@
     const button = document.getElementById('save-settings');
     const hint = document.getElementById('save-hint');
     if (!button) return;
+    const pending = () => prefs.pending()
+      + (typeof AccountSection !== 'undefined' && AccountSection.pending ? AccountSection.pending() : 0);
     const paint = () => {
-      const count = prefs.pending() + (typeof AccountSection !== 'undefined' && AccountSection.pending ? AccountSection.pending() : 0);
+      const count = pending();
       hint.textContent = count ? `${count} change${count === 1 ? '' : 's'} not saved yet.` : 'Everything is saved.';
-      button.disabled = count === 0;
+      button.disabled = count === 0 || savingSettings;
     };
     paint();
     document.addEventListener('prefs-change', paint);
+    if (!leaveWarned) {
+      leaveWarned = true;
+      window.addEventListener('beforeunload', event => {
+        if (!savingSettings && !pending()) return;
+        event.preventDefault();
+        event.returnValue = savingSettings ? 'Settings are still saving.' : 'You have unsaved settings.';
+        return event.returnValue;
+      });
+    }
     button.addEventListener('click', async () => {
+      savingSettings = true;
       button.disabled = true;
       button.textContent = 'Saving…';
       try {
@@ -328,6 +344,7 @@
       } catch (err) {
         UI.toast(err.message);
       } finally {
+        savingSettings = false;
         button.textContent = 'Save changes';
         paint();
       }
@@ -394,7 +411,7 @@
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
       <h2>Sidebar apps</h2>
       <div class="body">
-        <p class="hint" style="margin-bottom:12px">Choose one to six apps and drag them into order. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed. This changes the desktop rail only; the phone rail stays the same.</p>
+        <p class="hint" style="margin-bottom:12px">Pick one to six apps and drag to reorder. Files, Settings and Help stay fixed. This changes the desktop rail only.</p>
         <div class="rail-pick-head"><span>In the rail</span><span id="rail-pick-count"></span></div>
         <div class="rail-pick-list" id="rail-pick-selected"></div>
         <div class="rail-pick-head"><span>Other apps</span><span id="rail-pick-available-count"></span></div>

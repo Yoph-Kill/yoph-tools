@@ -55,7 +55,7 @@ One family for UI, one for documents.
 
 ## Layout
 
-- Fixed rail (232px) on the left with the brand, the tools, then Files, Help, Settings pinned to the bottom. Under 980px it becomes a horizontal strip; there every core item gets an equal cell (`flex: 1 1 0`, icons only) so the six core tools fit on a 360px screen without scrolling. Paint joins the Home tiles on phones.
+- Fixed rail (232px) on the left with the brand, the tools, then Files, Help, Settings pinned to the bottom. Under 980px it becomes a horizontal strip; there every core item gets an equal cell (`flex: 1 1 0`, icons only) so the six core tools fit on a 360px screen without scrolling. Home keeps every tool; Files, Help and Settings join its grid on phones.
 - Settings and help are two-column shells: a 230-250px sticky side rail (section links, search field) and one content column. The side rail turns into wrapped chips under 760px.
 - Content is one column, max 1180px, with a single left edge. No centred marketing blocks inside tools.
 - Page headers are a small title plus actions on the right. No subtitles, no eyebrows, no breadcrumb theatre.

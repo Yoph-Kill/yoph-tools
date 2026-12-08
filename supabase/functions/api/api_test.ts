@@ -120,12 +120,12 @@ Deno.test('files: create, read, conflict and quota', async () => {
   });
   equal(fresh.files[0].rev, 2, 'a current write bumps the revision');
 
-  /* The 10 MB cap is per account, across every file. */
-  const big = 'x'.repeat(6 * 1024 * 1024);
+  /* The 15 MB cap is per account, across every file. */
+  const big = 'x'.repeat(8 * 1024 * 1024);
   const first = await person.call('files.put', { files: [{ name: 'big.txt', parentId: '', content: big }] });
   assert(!first.files[0].error, 'the first big file fits');
   const second = await person.call('files.put', { files: [{ name: 'big2.txt', parentId: '', content: big }] });
-  assert(/full/.test(second.files[0].error || ''), 'the account is full at 10 MB: ' + JSON.stringify(second.files[0]));
+  assert(/full/.test(second.files[0].error || ''), 'the account is full at 15 MB: ' + JSON.stringify(second.files[0]));
 });
 
 Deno.test('deleting a folder deletes what is inside it', async () => {

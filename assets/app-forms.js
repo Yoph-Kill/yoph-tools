@@ -13,10 +13,11 @@
     const body = VFS.read(path) || JSON.stringify(item.form, null, 2);
     const blob = new Blob([body], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
+    a.href = url;
     a.download = base(path);
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
   async function rename(path, item) {

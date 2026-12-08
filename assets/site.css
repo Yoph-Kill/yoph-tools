@@ -647,7 +647,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
   overflow: auto;
 }
 #canvas {
-  background: #ffffff;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #e4e7eb 25%, transparent 25%),
+    linear-gradient(-45deg, #e4e7eb 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e4e7eb 75%),
+    linear-gradient(-45deg, transparent 75%, #e4e7eb 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 0 9px, 9px -9px, -9px 0;
   border-radius: 0;
   cursor: crosshair;
   touch-action: none;
@@ -1403,6 +1410,15 @@ body.rail-dragging { user-select: none; cursor: grabbing; }
   .nav-item { flex: 1 1 0; justify-content: center; padding: 0; height: 44px; white-space: nowrap; border-radius: var(--r-md); }
   .nav-item span { display: none; }
   .nav-item svg { width: 22px; height: 22px; }
+  .rail .account-chip {
+    flex: 1 1 0;
+    justify-content: center;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: var(--r-md);
+  }
+  .rail .account-chip .face-name { display: none; }
   .main { padding: 14px 14px calc(40px + env(safe-area-inset-bottom)); }
   .chat { height: calc(var(--app-height, 100dvh) - var(--rail-h) - 54px); min-height: 320px; }
   .files-split { grid-template-columns: 1fr; }
@@ -1531,11 +1547,11 @@ body.rail-dragging { user-select: none; cursor: grabbing; }
 }
 
 /* home: the pages the phone rail leaves out */
-.tools.secondary { display: none; margin-top: 12px; }
-/* The phone rail leaves Paint, Timeline, Files, Help and Settings out, so Home
-   shows them as tiles there. This rule sits last so it wins over the base hide. */
-@media (max-width: 980px) { .tools.secondary { display: grid; } }
-.tools.secondary .tool-card .ic { background: var(--surface-2); color: var(--text-2); }
+.tools .tool-card.secondary { display: none; }
+/* The phone rail leaves Files, Help and Settings out, so Home shows them in
+   the same grid. Keeping one grid lets the last row fill instead of restarting. */
+@media (max-width: 980px) { .tools .tool-card.secondary { display: flex; } }
+.tools .tool-card.secondary .ic { background: var(--surface-2); color: var(--text-2); }
 
 /* files: one search box, a drop target, and rows you can drag */
 .files-bar .search { flex: 1 1 240px; max-width: 420px; }
@@ -2189,25 +2205,20 @@ button[disabled] { cursor: not-allowed; }
   min-height: 0;
   background: var(--chat-bg, var(--bg));
 }
+.chat-bg-title { display: block; padding-top: 10px; }
 .chat-bg-pick { display: flex; flex-wrap: wrap; gap: 8px; }
 .chat-bg-swatch {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 2px solid transparent;
-  border-radius: 10px;
+  border-radius: 50%;
   background: var(--swatch, var(--surface));
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
-  color: #1f1f1f;
-  font: inherit;
-  font-size: 10px;
-  font-weight: 600;
   cursor: pointer;
 }
 .chat-bg-swatch.on { border-color: var(--text); }
-.chat-bg-swatch.is-default { width: auto; min-width: 70px; padding: 0 10px; background: var(--surface-2); color: var(--text-2); }
+.chat-bg-swatch.is-default { width: auto; min-width: 70px; padding: 0 10px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 12px; font-weight: 600; }
 .chat-bg-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#chat-bg-note { display: block; margin-top: 6px; }
 .chats-blank {
   flex: 1;
   display: flex;

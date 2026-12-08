@@ -194,7 +194,7 @@ export function createApi(db: Db, env: Env) {
       }
       const used = await store.accountBytes(String(existing.owner_id), String(existing.id));
       if (used + size > LIMITS.accountBytes) {
-        return { id: existing.id, error: 'Your account is full (10 MB). Delete something to make room.' };
+        return { id: existing.id, error: 'Your account is full (15 MB). Delete something to make room.' };
       }
       const rev = Number(existing.rev) + 1;
       await store.updateContent(existing.id, content, size, rev);
@@ -216,7 +216,7 @@ export function createApi(db: Db, env: Env) {
          on the unique index, so a client that lost its ids catches up. */
       const used = await store.accountBytes(ownerId, twin.id);
       if (used + size > LIMITS.accountBytes) {
-        return { id: twin.id, error: 'Your account is full (10 MB). Delete something to make room.' };
+        return { id: twin.id, error: 'Your account is full (15 MB). Delete something to make room.' };
       }
       const rev = Number(twin.rev) + 1;
       await store.updateContent(twin.id, content, size, rev);
@@ -224,7 +224,7 @@ export function createApi(db: Db, env: Env) {
     }
     const used = await store.accountBytes(ownerId);
     if (used + size > LIMITS.accountBytes) {
-      return { id: null, error: 'Your account is full (10 MB). Delete something to make room.' };
+      return { id: null, error: 'Your account is full (15 MB). Delete something to make room.' };
     }
     const id = newId('f');
     await store.insertFile({

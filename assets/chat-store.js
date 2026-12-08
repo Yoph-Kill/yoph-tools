@@ -636,7 +636,9 @@ const Chats = (() => {
     if (!normal || !normal.token) throw new Error('That file has no share link. Share it again.');
     return append(chat, message(chat, {
       kind: 'file',
-      text: '',
+      /* The URL also rides in the text so the link survives servers that keep
+         the message text but drop the file object. */
+      text: normal.name + ' · ' + fileUrl(normal.token),
       file: normal,
       replyTo: options && options.replyTo ? options.replyTo : '',
     }));

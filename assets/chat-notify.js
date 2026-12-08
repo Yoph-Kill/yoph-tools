@@ -4,11 +4,14 @@ const ChatNotify = (() => {
   const MUTE_KEY = 'yoph.chats.muted';
   const NOTIFY_KEY = 'yoph.chats.notify';
   const PROMPT_KEY = 'yoph.chats.notifyPrompt';
-  const POLL_MS = 15000;
+  const POLL_MS = 10000;
 
   let timer = 0;
   let polling = false;
   let starting = false;
+  let checking = false;
+  let registration = null;
+  let workerTried = false;
 
   const supported = () => typeof Notification !== 'undefined';
   const permission = () => supported() ? Notification.permission : 'unsupported';
@@ -51,28 +54,53 @@ const ChatNotify = (() => {
     } catch (_) { return false; }
   }
 
-  function notify(chat, message, count) {
+  async function ensureWorker() {
+    if (workerTried || !('serviceWorker' in navigator)) return;
+    workerTried = true;
+    try {
+      registration = await navigator.serviceWorker.register('notify-sw.js');
+    } catch (_) {
+      registration = null;
+    }
+  }
+
+  async function notify(chat, message, count) {
     if (!enabled() || permission() !== 'granted') return;
     const text = message.kind === 'file' ? 'Shared a file' : String(message.text || '').slice(0, 180);
     const body = (count > 1 ? count + ' new messages · ' : '')
       + (message.authorName || 'Someone') + ': ' + text;
+    const url = new URL('chats.html?group=' + encodeURIComponent(chat.path || ''), location.href).href;
+    const icon = new URL('assets/icon-192.png', location.href).href;
+    if (registration) {
+      try {
+        await registration.showNotification(chat.name || 'Chats', {
+          body,
+          tag: 'yoph-chat-' + chat.id,
+          icon,
+          data: { url },
+        });
+        return;
+      } catch (_) { /* fall back to the page constructor */ }
+    }
     try {
       const note = new Notification(chat.name || 'Chats', {
         body,
         tag: 'yoph-chat-' + chat.id,
-        icon: 'assets/icon-192.png',
+        icon,
       });
       note.onclick = () => {
-        const url = 'chats.html?group=' + encodeURIComponent(chat.path || '');
-        const win = window.open(url, '_blank', 'noopener');
-        if (!win) location.href = url;
+        const win = window.open(url, '_blank');
+        if (win) win.opener = null;
+        else location.href = url;
         note.close();
       };
     } catch (_) { /* the browser may refuse without a user gesture */ }
   }
 
   async function check(chats) {
-    if (!Array.isArray(chats) || typeof Cloud === 'undefined' || !Cloud.signedIn) return;
+    if (checking || !Array.isArray(chats) || typeof Cloud === 'undefined' || !Cloud.signedIn) return;
+    checking = true;
+    try {
     const me = Cloud.user || {};
     const seen = readSeen();
     const background = document.hidden || !document.hasFocus();
@@ -115,6 +143,9 @@ const ChatNotify = (() => {
     }
 
     if (changed) saveSeen(seen);
+    } finally {
+      checking = false;
+    }
   }
 
   async function poll() {
@@ -137,6 +168,7 @@ const ChatNotify = (() => {
     starting = true;
     try {
       await Cloud.booted;
+      await ensureWorker();
       if (!Cloud.signedIn || timer) return;
       poll();
       timer = setInterval(poll, POLL_MS);
@@ -144,6 +176,18 @@ const ChatNotify = (() => {
       starting = false;
     }
   }
+
+  function nudge() {
+    if (!enabled() || permission() !== 'granted') return;
+    poll();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) nudge();
+  });
+  window.addEventListener('focus', nudge);
+  window.addEventListener('online', nudge);
+  window.addEventListener('pageshow', nudge);
 
   function stop() {
     clearInterval(timer);

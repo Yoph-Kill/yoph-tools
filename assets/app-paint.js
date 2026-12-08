@@ -62,8 +62,7 @@
   function composite(extra) {
     ensureCache();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(cache.below, 0, 0);
     const layer = activeLayer();
     if (layer && layer.visible !== false) {

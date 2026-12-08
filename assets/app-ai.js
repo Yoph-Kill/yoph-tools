@@ -123,7 +123,7 @@
     if (AI.needsKey()) {
       parts.push(`<div class="card" style="max-width:520px">
         <h2 style="font-size:15px">Connect Yoph AI</h2>
-        <p class="muted small" style="margin:8px 0 14px">Pick a provider and add your key in Settings.</p>
+        <p class="muted small" style="margin:8px 0 14px">Add a provider key in Settings.</p>
         <div class="row" style="gap:8px">
           <input class="input" id="key-inline" type="password" placeholder="Paste your API key" autocomplete="off">
           <button class="btn primary" id="key-save">Connect</button>

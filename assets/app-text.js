@@ -307,6 +307,10 @@
 
   async function start() {
     let requested = params.get('file');
+    if (requested && /\.yophdoc$/i.test(requested)) {
+      location.replace('word-editor.html?doc=' + encodeURIComponent(requested));
+      return;
+    }
     if (requested && !VFS.stat(requested) && typeof Cloud !== 'undefined' && Cloud.waitForPath) {
       await Cloud.waitForPath(requested, 20000);
     }
