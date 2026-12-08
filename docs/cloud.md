@@ -7,7 +7,7 @@ The site is static. `assets/cloud.js` has the project URL and calls the function
 ## Deploying it
 
 1. Link the project: `supabase link --project-ref <ref>`.
-2. Apply the schema: `supabase db push`. The migrations create `users`, `sessions`, `files`, `shares`, `chat_messages`, `form_links` and `meta`, with RLS on and no policies for `anon` or `authenticated`.
+2. Apply the schema: `supabase db push`. The migrations create `users`, `sessions`, `files`, `shares`, `chat_messages`, `form_links`, `admin_users`, `popups`, `popup_dismissals` and `meta`, with RLS on and no policies for `anon` or `authenticated`.
 3. Set the function's secrets:
    - `SUPABASE_DB_URL` — the Postgres connection string.
    - `GEMINI_API_KEY` — the built-in assistant. Without it, `ai.generate` returns 501.
@@ -37,8 +37,8 @@ const data = await res.json();
 | action | body | returns |
 | --- | --- | --- |
 | `health` | – | `{ok, service, backend, time, limits}` |
-| `auth.register` | `username, password, displayName?, device?` | `{token, user}` |
-| `auth.login` | `username, password, device?` | `{token, user}` |
+| `auth.register` | `username, password, displayName?, device?` | `{token, user, admin}` |
+| `auth.login` | `username, password, device?` | `{token, user, admin}` |
 | `shares.peek` | `token` (share token) | `{file, mode, owner}` |
 | `forms.public` | `token` (fill link) | `{form, owner}` without responses |
 | `forms.submit` | `token, answers[]` and optional bearer | `{ok, at}` |
@@ -47,7 +47,7 @@ const data = await res.json();
 
 | action | body | returns |
 | --- | --- | --- |
-| `auth.session` | – | `{user, serverTime}` |
+| `auth.session` | – | `{user, admin, serverTime}` |
 | `auth.logout` | – | `{ok}` |
 | `account.update` | `displayName?, avatarColor?, avatarEmoji?` | `{user}` |
 | `account.credentials` | `currentPassword, username?, password?` | `{user}` |
@@ -76,6 +76,21 @@ const data = await res.json();
 | `chats.system` | `fileId, text` | `{message}` signed by System |
 | `chats.ai` | `fileId, text` | `{message}` signed by Yoph AI |
 | `ai.generate` | `model, body` | Gemini's reply body |
+| `popup.current` | – | `{popup}` or `{popup: null}` for this account |
+| `popup.dismiss` | `id` | `{ok}`; records this account for the live popup |
+| `admin.users` | – | `{users[]}` with file, chat and last-seen counts |
+| `admin.files` | `userId` | `{user, files[]}`; any account |
+| `admin.file` | `fileId` | `{file, content}` |
+| `admin.chats` | `userId` | `{user, chats[]}`; group and assistant chats |
+| `admin.chat` | `fileId` | `{file, format, messages[]}` |
+| `admin.admins` | – | `{admins[]}`; includes the permanent owner |
+| `admin.admins.add` | `userId` or `username` | `{ok, user}` |
+| `admin.admins.remove` | `userId` | `{ok}`; the permanent owner cannot be removed |
+| `admin.popup.get` | – | `{popup, dismissed}` |
+| `admin.popup.save` | `title, body, newPopup?` | `{popup}`; edits the live one unless `newPopup` |
+| `admin.popup.delete` | – | `{ok}` |
+
+Every `admin.*` action requires an admin and is read only for other accounts. `admin.admins.*` and `admin.popup.*` change only the admin list and the popup.
 
 A `file` object is `{id, name, path, parentId, type, app, rev, size, updatedAt, createdAt, access, owner}`. `access` is `owner`, `edit` or `view`. `owner` is `{id, username, displayName, avatar:{color, emoji}}`.
 
@@ -89,6 +104,9 @@ A `file` object is `{id, name, path, parentId, type, app, rev, size, updatedAt, 
 | `shares` | grant | `target_user_id` for a person, `token` for a link, never both |
 | `chat_messages` | group-chat message | one row per message, `seq` orders it, `file_id` points at the hidden chat file |
 | `form_links` | form fill link | `file_id` and `owner_id`, with one `token` per form |
+| `admin_users` | extra admin | the permanent owner comes from `ADMIN_USER_ID`, not this table |
+| `popups` | popup | latest row is the live message; editing keeps its id |
+| `popup_dismissals` | dismissal | one row per account and popup |
 | `meta` | function note | daily assistant counts, last archive sweep |
 
 Files are stored as text in `content`. The browser asks for `content: true` on `files.list`; a file above 200 KB, or a reply above 600 KB, is fetched later with `files.get`.
@@ -113,6 +131,14 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 - `replyTo` stores the quoted message's id. `chats.system` and `chats.ai` set the author on the server, so a page cannot pretend an ordinary message came from the assistant.
 - An older chat file with a `messages` array is moved into the table the first time it is read, then the file is left with `messages: []`. The migration also does this once for every existing chat.
 - Deleting the chat file cascades to its messages. Account archive copies the messages for files the account owns and restores them with the files.
+
+## Admin and popups
+
+- `ADMIN_USER_ID` in `lib.ts` is the permanent admin. `admin_users` adds others; `admin.admins.add` accepts an id or a username, and `admin.admins.remove` cannot remove the permanent owner.
+- Admin reads are deliberately separate from sharing: `admin.files`, `admin.file`, `admin.chats` and `admin.chat` check `isAdmin` and never create a grant or a share. No admin route writes another account's files, settings or chats.
+- `admin.chats` includes group chats (`yoph-chats`, `/data/chats`) and assistant chats (`yoph-ai`, `/chats`). Group messages come from `chat_messages`; assistant messages are read from the chat file's JSON.
+- Only the latest popup is live. `admin.popup.save` edits it in place, so its id stays and existing dismissals still apply; `newPopup: true` deletes the old rows and creates a fresh id. `popup.current` returns the latest popup only if this account has not dismissed it.
+- The browser shows the popup once per browser session after sign-in, and only on signed-in app pages. Closing it records a dismissal with `popup.dismiss`.
 
 ## Forms
 

@@ -14,6 +14,8 @@
     ['ai.html', 'Yoph AI', 'ai', 'Assistant for your files.'],
   ];
 
+  const ADMIN = ['admin.html', 'Admin', 'shield', 'Accounts, chats and files, read only.'];
+
   const MORE = [
     ['files.html', 'Files', 'files', 'Every file you own.'],
     ['help.html', 'Help', 'help', 'How the suite works.'],
@@ -48,7 +50,8 @@
         <div class="name">${name}</div>
         <div class="desc">${desc}</div>
       </a>`;
-    document.getElementById('tools').innerHTML = TOOLS.map(item => card(item)).join('')
+    const tools = UI.isAdmin() ? TOOLS.concat([ADMIN]) : TOOLS;
+    document.getElementById('tools').innerHTML = tools.map(item => card(item)).join('')
       + MORE.map(item => card(item, 'secondary')).join('');
 
     const items = [];

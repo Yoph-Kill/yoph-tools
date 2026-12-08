@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
+<title>Admin — Yoph Suite</title>
+<script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';var p=JSON.parse(localStorage.getItem('yoph.prefs')||'{}')||{};r.dataset.motion=p.motion||'full';r.dataset.text=p.text||'normal';r.dataset.density=p.density||'comfortable';r.dataset.docfont=p.docFont||'serif'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=90">
+</head>
+<body>
+<div class="app">
+  <nav class="rail"></nav>
+  <main class="main">
+
+    <div class="page-head sticky-head">
+      <h1>Admin</h1>
+      <span class="badge">Read only</span>
+      <div class="grow"></div>
+      <span class="hint" id="admin-user"></span>
+    </div>
+
+    <div class="admin-shell">
+      <aside class="admin-side">
+        <div class="admin-tabs" id="admin-nav" role="tablist">
+          <button class="admin-tab on" type="button" data-view="accounts">Accounts</button>
+          <button class="admin-tab" type="button" data-view="admins">Admins</button>
+          <button class="admin-tab" type="button" data-view="popup">Popup</button>
+        </div>
+        <div id="admin-side-accounts">
+          <input class="input" id="admin-search" type="search" placeholder="Search accounts" aria-label="Search accounts">
+          <div class="admin-side-list" id="admin-users"></div>
+        </div>
+        <p class="admin-note" id="admin-note">Read-only access to other accounts. This is separate from sharing.</p>
+      </aside>
+
+      <section class="admin-main" id="admin-main"></section>
+    </div>
+
+  </main>
+</div>
+
+<script src="assets/vfs.js?v=65"></script>
+<script src="assets/cloud.js?v=77"></script>
+<script src="assets/icons.js?v=68"></script>
+<script src="assets/ui.js?v=82"></script>
+<script src="assets/app-admin.js?v=3"></script>
+<script src="assets/viewport.js?v=1"></script>
+</body>
+</html>

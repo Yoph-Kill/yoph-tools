@@ -3,8 +3,8 @@
 
 import type { Db, Env } from './lib.ts';
 import {
-  AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, USERNAME_RE, byteLength, hashPassword, joinPath,
-  letterFor, newId, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
+  ADMIN_USER_ID, AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, USERNAME_RE, byteLength, hashPassword,
+  joinPath, letterFor, newId, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
 } from './lib.ts';
 import { fileMeta, makeStore, publicUser, requireWrite, type ChatMessageRow, type UserRow } from './store.ts';
 import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
@@ -156,6 +156,38 @@ export function createApi(db: Db, env: Env) {
     if (!user) throw new ApiError(401, 'Your session has ended. Sign in again.');
     await store.touchSession(session.session_id);
     return { user, session, token };
+  }
+
+  async function requireAdmin(ctx: Ctx) {
+    if (!(await store.isAdmin(ctx.user.id))) throw new ApiError(403, 'Admins only.');
+  }
+
+  function popupOut(row: any) {
+    return {
+      id: String(row.id),
+      title: String(row.title || ''),
+      body: String(row.body || ''),
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : '',
+      updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : '',
+    };
+  }
+
+  function adminUserOut(row: any) {
+    return {
+      user: publicUser({
+        id: row.id, username: row.username, display_name: row.display_name,
+        avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji, created_at: row.created_at,
+      }),
+      fileCount: Number(row.file_count || 0),
+      chatCount: Number(row.chat_count || 0),
+      lastSeen: row.last_seen ? new Date(row.last_seen).toISOString() : '',
+    };
+  }
+
+  function aiMessages(row: any): any[] {
+    let parsed: any = {};
+    try { parsed = JSON.parse(String(row.content || '{}')); } catch { parsed = {}; }
+    return Array.isArray(parsed.messages) ? parsed.messages : [];
   }
 
   function mode(value: unknown): string {
@@ -508,7 +540,7 @@ export function createApi(db: Db, env: Env) {
         color: pickColor(), emoji: letterFor(displayName),
       });
       const token = await store.createSession(id, String(payload.device || 'browser'));
-      return { token, user: publicUser(await store.userById(id)) };
+      return { token, user: publicUser(await store.userById(id)), admin: await store.isAdmin(id) };
     },
 
     async 'auth.login'(payload) {
@@ -525,7 +557,7 @@ export function createApi(db: Db, env: Env) {
         throw new ApiError(401, 'That username and password do not match.');
       }
       const token = await store.createSession(user.id, String(payload.device || 'browser'));
-      return { token, user: publicUser(user) };
+      return { token, user: publicUser(user), admin: await store.isAdmin(user.id) };
     },
 
     async 'shares.peek'(payload) {
@@ -576,7 +608,7 @@ export function createApi(db: Db, env: Env) {
 
   const protectedRoutes: Record<string, (payload: any, ctx: Ctx) => Promise<unknown>> = {
     async 'auth.session'(payload, ctx) {
-      return { user: publicUser(ctx.user), serverTime: nowIso() };
+      return { user: publicUser(ctx.user), admin: await store.isAdmin(ctx.user.id), serverTime: nowIso() };
     },
 
     async 'auth.logout'(payload, ctx) {
@@ -648,6 +680,156 @@ export function createApi(db: Db, env: Env) {
       const merged = Object.assign({}, await store.getSettings(ctx.user.id), incoming);
       await store.setSettings(ctx.user.id, merged);
       return { settings: merged };
+    },
+
+    /* --------------------------------------------------------------- popup */
+    async 'popup.current'(payload, ctx) {
+      const row = await store.popupForUser(ctx.user.id);
+      return { popup: row ? popupOut(row) : null };
+    },
+
+    async 'popup.dismiss'(payload, ctx) {
+      const id = String(payload.id || '');
+      const current = await store.latestPopup();
+      if (current && String(current.id) === id) await store.dismissPopup(id, ctx.user.id);
+      return { ok: true };
+    },
+
+    /* --------------------------------------------------------------- admin */
+    async 'admin.users'(payload, ctx) {
+      await requireAdmin(ctx);
+      const rows = await store.adminUsers();
+      return { users: rows.map(adminUserOut) };
+    },
+
+    async 'admin.files'(payload, ctx) {
+      await requireAdmin(ctx);
+      const target = await store.userById(String(payload.userId || ''));
+      if (!target) throw new ApiError(404, 'No such account.');
+      const rows = await store.adminFiles(target.id);
+      return { user: publicUser(target), files: rows.map(fileMeta) };
+    },
+
+    async 'admin.file'(payload, ctx) {
+      await requireAdmin(ctx);
+      const row = await store.adminFile(String(payload.fileId || ''));
+      if (!row) throw new ApiError(404, 'That file is gone.');
+      return { file: fileMeta(row), content: String(row.content || '') };
+    },
+
+    async 'admin.chats'(payload, ctx) {
+      await requireAdmin(ctx);
+      const target = await store.userById(String(payload.userId || ''));
+      if (!target) throw new ApiError(404, 'No such account.');
+      const rows = await store.adminChats(target.id);
+      const chats = rows.map(row => {
+        const path = String(row.path || '');
+        const ai = row.app === 'yoph-ai' || path.startsWith('/chats/');
+        return Object.assign(fileMeta(row), {
+          format: ai ? 'ai' : 'group',
+          messageCount: ai ? aiMessages(row).length : Number(row.message_count || 0),
+        });
+      });
+      return { user: publicUser(target), chats };
+    },
+
+    async 'admin.chat'(payload, ctx) {
+      await requireAdmin(ctx);
+      const row = await store.adminFile(String(payload.fileId || ''));
+      if (!row) throw new ApiError(404, 'That chat is gone.');
+      const path = String(row.path || '');
+      if (row.app === 'yoph-ai' || path.startsWith('/chats/')) {
+        const messages = aiMessages(row).map((item, index) => ({
+          id: String(item.id || 'ai-' + index),
+          at: 0,
+          authorName: item.role === 'user' ? String(item.sender || row.owner_name || 'Owner') : item.role === 'error' ? 'Error' : 'Yoph AI',
+          authorUsername: item.role === 'user' ? String(row.owner_username || '') : 'yophai',
+          kind: item.role === 'error' ? 'system' : 'text',
+          text: String(item.text || ''),
+          role: String(item.role || ''),
+        }));
+        return { file: fileMeta(row), format: 'ai', messages };
+      }
+      const rows = await store.adminChatMessages(String(row.id));
+      if (rows.length) {
+        return { file: fileMeta(row), format: 'group', messages: rows.map(chatMessageOut) };
+      }
+      let legacy: any[] = [];
+      try {
+        const parsed = JSON.parse(String(row.content || '{}'));
+        if (Array.isArray(parsed.messages)) legacy = parsed.messages;
+      } catch { legacy = []; }
+      return { file: fileMeta(row), format: 'group', messages: legacy };
+    },
+
+    async 'admin.admins'(payload, ctx) {
+      await requireAdmin(ctx);
+      const permanent = await store.userById(ADMIN_USER_ID);
+      const admins = [{
+        user: permanent ? publicUser(permanent) : {
+          id: ADMIN_USER_ID, username: 'yoph', displayName: 'Yoph', avatar: { color: '#6b8afd', emoji: 'Y' }, createdAt: '',
+        },
+        permanent: true,
+        addedAt: '',
+      }];
+      const rows = await store.adminList();
+      for (const row of rows) {
+        if (String(row.user_id) === ADMIN_USER_ID) continue;
+        admins.push({
+          user: publicUser({
+            id: row.user_id, username: row.username, display_name: row.display_name,
+            avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji, created_at: row.created_at,
+          }),
+          permanent: false,
+          addedAt: row.added_at ? new Date(row.added_at).toISOString() : '',
+        });
+      }
+      return { admins };
+    },
+
+    async 'admin.admins.add'(payload, ctx) {
+      await requireAdmin(ctx);
+      let target: UserRow | null = null;
+      if (payload.userId) target = await store.userById(String(payload.userId));
+      else {
+        const username = str(payload.username, 'Username', 24).toLowerCase();
+        target = await store.userByUsername(username);
+      }
+      if (!target) throw new ApiError(404, 'No such account.');
+      if (target.id === ADMIN_USER_ID) return { ok: true, permanent: true };
+      await store.addAdmin(target.id, ctx.user.id);
+      return { ok: true, user: publicUser(target) };
+    },
+
+    async 'admin.admins.remove'(payload, ctx) {
+      await requireAdmin(ctx);
+      const userId = String(payload.userId || '');
+      if (userId === ADMIN_USER_ID) throw new ApiError(403, 'That account is always an admin.');
+      await store.removeAdmin(userId);
+      return { ok: true };
+    },
+
+    async 'admin.popup.get'(payload, ctx) {
+      await requireAdmin(ctx);
+      const row = await store.latestPopup();
+      if (!row) return { popup: null, dismissed: 0 };
+      return { popup: popupOut(row), dismissed: await store.popupDismissedCount(row.id) };
+    },
+
+    async 'admin.popup.save'(payload, ctx) {
+      await requireAdmin(ctx);
+      const title = String(payload.title || '').trim().slice(0, 120);
+      if (!title) throw new ApiError(400, 'Give the popup a title.');
+      const body = String(payload.body || '');
+      if (body.length > 6000) throw new ApiError(400, 'The popup is too long.');
+      const row = await store.savePopup(title, body, payload.newPopup === true);
+      return { popup: popupOut(row) };
+    },
+
+    async 'admin.popup.delete'(payload, ctx) {
+      await requireAdmin(ctx);
+      await store.deletePopups();
+      return { ok: true };
     },
 
     async 'files.list'(payload, ctx) {

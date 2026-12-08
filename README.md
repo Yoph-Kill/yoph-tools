@@ -22,6 +22,7 @@ converter.html      file converter
 translate.html      translate text with a free open API
 timeline.html       dated events on one line
 ai.html             chat with the assistant
+admin.html          admin panel, shown only to admins
 files.html          file manager
 settings.html       every preference in one page
 help.html           help library            help-*.html        redirects to #/slug
@@ -34,7 +35,8 @@ assets/             site.css, ui.js (shell, theme, preferences), viewport.js
                     chat-store.js and chat-notify.js (group chats and notifications),
                     form-store.js and form-share.js (forms and fill links),
                     paint-render.js, plan-store.js, cal-store.js,
-                    app-*.js (one per page), help-data.js, help.js, icons.js
+                    app-*.js (one per page), popup.js (one-off message),
+                    help-data.js, help.js, icons.js
 supabase/           the `api` edge function, tests and migrations
 server/             optional Apps Script archive endpoint
 proxy/              legacy Gemini proxy, unused by the current client
@@ -53,6 +55,14 @@ Chats reuses this system for membership. A group is a small JSON file in `/data/
 Messages are not kept in that file. Each one is a row in `chat_messages`, so a send writes one small row instead of rewriting the whole conversation. The page pulls messages after the last `seq` it has, sends optimistically, retries with a `clientId` so a lost reply does not duplicate, and keeps sending in order while Yoph AI is answering. Click a message to reply to it.
 
 The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 15 MB account limit and a 10 MB file limit. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
+
+## Admin panel
+
+`admin.html` is a normal app page with a separate access type, not a share. `ADMIN_USER_ID` in `supabase/functions/api/lib.ts` is always an admin; that account can grant the same read-only access to others by username or id. Admins can list every account and read its files, group chats and assistant chats. The admin routes never write to another account's files, settings or chats.
+
+The panel only appears for admins: the home tile, rail picker and rail links are filtered client-side, and every admin action checks the account again on the server. Non-admins who open `admin.html` are sent back to the home page.
+
+Admins also publish the one-off popup. `assets/popup.js` asks `popup.current` after sign-in and shows the latest message once per browser session; closing it records a dismissal for that account. Editing that popup keeps its id, so people who dismissed it do not see it again; **Create new** makes a fresh id. The popup is deliberately left off form fill, share, sign-in and sign-up pages, and it never blocks the page.
 
 ## The assistant
 

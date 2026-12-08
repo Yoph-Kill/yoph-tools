@@ -40,6 +40,10 @@ export const AVATAR_COLORS = ['#dd7e6b', '#f2b880', '#7fa99b', '#6b8afd', '#b39d
 export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/;
 export const RESERVED_USERNAMES = new Set(['yophai']);
 
+/* The owner account. It is an admin without a row in admin_users, so the
+   access cannot be removed by another admin. */
+export const ADMIN_USER_ID = 'u_656dad05a35d';
+
 export function usernameIsReserved(username: string): boolean {
   return RESERVED_USERNAMES.has(String(username || '').trim().toLowerCase());
 }

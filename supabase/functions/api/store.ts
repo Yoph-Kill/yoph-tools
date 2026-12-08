@@ -2,7 +2,9 @@
  * the rules they are, and so the tests can drive the same code. */
 
 import type { Db } from './lib.ts';
-import { ApiError, baseName, byteLength, canWrite, joinPath, newId, newToken, nowIso, sha256Hex } from './lib.ts';
+import {
+  ADMIN_USER_ID, ApiError, baseName, byteLength, canWrite, joinPath, newId, newToken, nowIso, sha256Hex,
+} from './lib.ts';
 
 export type UserRow = {
   id: string; username: string; display_name: string; salt: string; hash: string;
@@ -170,6 +172,143 @@ export function makeStore(db: Db) {
     async setSettings(userId: string, settings: Record<string, unknown>) {
       await db.query('update users set settings = $2::jsonb where id = $1', [userId, JSON.stringify(settings)]);
       return settings;
+    },
+
+    /* ----------------------------------------------------------------- admin */
+    async isAdmin(userId: string) {
+      if (String(userId) === ADMIN_USER_ID) return true;
+      const row = await one<{ user_id: string }>('select user_id from admin_users where user_id = $1', [userId]);
+      return Boolean(row);
+    },
+
+    async adminList() {
+      return db.query<any>(
+        `select au.user_id, au.created_at as added_at,
+                u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.created_at
+           from admin_users au left join users u on u.id = au.user_id
+          order by au.created_at`,
+      );
+    },
+
+    async addAdmin(userId: string, addedBy: string) {
+      await db.query(
+        'insert into admin_users (user_id, added_by) values ($1, $2) on conflict (user_id) do nothing',
+        [userId, addedBy],
+      );
+    },
+
+    async removeAdmin(userId: string) {
+      await db.query('delete from admin_users where user_id = $1', [userId]);
+    },
+
+    async adminUsers() {
+      return db.query<any>(
+        `select u.id, u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.created_at,
+                (select count(*)::int from files f where f.owner_id = u.id and f.type = 'file') as file_count,
+                (select count(*)::int from files f where f.owner_id = u.id
+                   and (f.app in ('yoph-chats', 'yoph-ai')
+                        or lower(f.name) like '%.yophchat'
+                        or f.path like '/data/chats/%' or f.path like '/chats/%')) as chat_count,
+                (select max(s.seen_at) from sessions s where s.user_id = u.id) as last_seen
+           from users u
+          order by u.created_at desc`,
+      );
+    },
+
+    async adminFiles(userId: string) {
+      return db.query<any>(
+        `select f.*, u.username as owner_username, u.display_name as owner_name,
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.created_at as owner_created
+           from files f join users u on u.id = f.owner_id
+          where f.owner_id = $1
+          order by f.path`,
+        [userId],
+      );
+    },
+
+    async adminFile(fileId: string) {
+      return one<any>(
+        `select f.*, u.username as owner_username, u.display_name as owner_name,
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.created_at as owner_created
+           from files f join users u on u.id = f.owner_id
+          where f.id = $1`,
+        [fileId],
+      );
+    },
+
+    async adminChats(userId: string) {
+      return db.query<any>(
+        `select f.*, u.username as owner_username, u.display_name as owner_name,
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.created_at as owner_created,
+                (select count(*)::int from chat_messages cm where cm.file_id = f.id) as message_count
+           from files f join users u on u.id = f.owner_id
+          where f.owner_id = $1
+            and (f.app in ('yoph-chats', 'yoph-ai')
+                 or lower(f.name) like '%.yophchat'
+                 or f.path like '/data/chats/%' or f.path like '/chats/%')
+          order by f.updated_at desc`,
+        [userId],
+      );
+    },
+
+    async adminChatMessages(fileId: string) {
+      return db.query<ChatMessageRow>(
+        'select * from chat_messages where file_id = $1 order by seq asc limit 2000',
+        [fileId],
+      );
+    },
+
+    /* ---------------------------------------------------------------- popups */
+    async latestPopup() {
+      return one<any>('select * from popups order by created_at desc, id desc limit 1');
+    },
+
+    async popupForUser(userId: string) {
+      return one<any>(
+        `select p.* from popups p
+          where p.id = (select id from popups order by created_at desc, id desc limit 1)
+            and not exists (
+              select 1 from popup_dismissals d where d.popup_id = p.id and d.user_id = $1
+            )
+          limit 1`,
+        [userId],
+      );
+    },
+
+    async dismissPopup(popupId: string, userId: string) {
+      await db.query(
+        'insert into popup_dismissals (popup_id, user_id) values ($1, $2) on conflict do nothing',
+        [popupId, userId],
+      );
+    },
+
+    async popupDismissedCount(popupId: string) {
+      const row = await one<{ n: number }>(
+        'select count(*)::int as n from popup_dismissals where popup_id = $1', [popupId],
+      );
+      return Number(row ? row.n : 0);
+    },
+
+    async savePopup(title: string, body: string, newPopup: boolean) {
+      const current = await this.latestPopup();
+      if (newPopup) await db.query('delete from popups');
+      if (!newPopup && current) {
+        await db.query(
+          'update popups set title = $2, body = $3, updated_at = now() where id = $1',
+          [current.id, title, body],
+        );
+        return await this.latestPopup();
+      }
+      const id = newId('p');
+      await db.query(
+        'insert into popups (id, title, body) values ($1, $2, $3)',
+        [id, title, body],
+      );
+      return await this.latestPopup();
+    },
+
+    async deletePopups() {
+      await db.query('delete from popups');
     },
 
     /* ----------------------------------------------------------------- files */

@@ -20,6 +20,8 @@ const HELP = {
 
 <p>On a phone, the rail is fixed to Home, Word, Planner, Calendar, Chats and Yoph AI, with Files, Help and Settings at the foot. Home lists every app, including Paint, Timeline, Forms, Converter and Translate.</p>
 
+<p>Admins also see Admin on Home. It is a read-only account browser with admin management and the one-off popup editor.</p>
+
 <h2>Saving</h2>
 <p>Planner, Calendar, Chats and Forms save as you work. Word and Text can autosave. Paint saves with Save. New files stay unsaved until they have content.</p>
 
@@ -37,6 +39,8 @@ const HELP = {
 <p>Settings → Account changes your display name and icon. <strong>Manage</strong> changes your username or password, or deletes the account; each of those asks for your current password. Changing the password signs out your other devices.</p>
 
 <p>The account is the source of truth; this browser keeps a copy. The avatar ring shows sync. Signing out or clearing the browser does not delete the account.</p>
+
+<p>A one-off message from the admin may appear after sign-in. Close it once; it does not appear on form, share or sign-in pages.</p>
 `,
         },
         {

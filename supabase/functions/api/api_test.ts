@@ -4,21 +4,27 @@
  *   deno test --allow-net --allow-env --allow-read
  */
 
-import { PGlite } from 'npm:@electric-sql/pglite@0.2.17';
-import { createApi } from './api.ts';
-import { ApiError, type Db, type Env } from './lib.ts';
+import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
+import { createApi } from "./api.ts";
+import { ADMIN_USER_ID, ApiError, type Db, type Env } from "./lib.ts";
 
 const MIGRATIONS = [
-  new URL('../../migrations/20261201000000_yoph_cloud.sql', import.meta.url),
-  new URL('../../migrations/20261204000000_chat_messages.sql', import.meta.url),
-  new URL('../../migrations/20261205000000_form_links.sql', import.meta.url),
+  new URL("../../migrations/20261201000000_yoph_cloud.sql", import.meta.url),
+  new URL("../../migrations/20261204000000_chat_messages.sql", import.meta.url),
+  new URL("../../migrations/20261205000000_form_links.sql", import.meta.url),
+  new URL("../../migrations/20261206000000_ai_chat_app.sql", import.meta.url),
+  new URL("../../migrations/20261207000000_admin_popup.sql", import.meta.url),
 ];
 
-type Caller = { call: (action: string, body?: Record<string, unknown>) => Promise<any> };
+type Caller = {
+  call: (action: string, body?: Record<string, unknown>) => Promise<any>;
+};
 
 async function makeWorld(env: Partial<Env> = {}) {
   const pg = new PGlite();
-  for (const migration of MIGRATIONS) await pg.exec(await Deno.readTextFile(migration));
+  for (const migration of MIGRATIONS) {
+    await pg.exec(await Deno.readTextFile(migration));
+  }
   const db: Db = {
     async query<T>(text: string, params: unknown[] = []): Promise<T[]> {
       const result = await pg.query(text, params as never[]);
@@ -26,15 +32,22 @@ async function makeWorld(env: Partial<Env> = {}) {
     },
   };
   const settings: Env = {
-    archiveUrl: '', archiveKey: '', archiveAfterDays: 30, aiKey: '', aiDaily: 300, ...env,
+    archiveUrl: "",
+    archiveKey: "",
+    archiveAfterDays: 30,
+    aiKey: "",
+    aiDaily: 300,
+    ...env,
   };
   const api = createApi(db, settings);
-  const caller = (token = ''): Caller => ({
+  const caller = (token = ""): Caller => ({
     call: async (action, body = {}) => {
       try {
         return await api.handle(action, body, token);
       } catch (err) {
-        if (err instanceof ApiError) return { error: { code: err.code, message: err.message } };
+        if (err instanceof ApiError) {
+          return { error: { code: err.code, message: err.message } };
+        }
         throw err;
       }
     },
@@ -43,591 +56,1173 @@ async function makeWorld(env: Partial<Env> = {}) {
 }
 
 function assert(cond: unknown, message: string): asserts cond {
-  if (!cond) throw new Error('Assertion failed: ' + message);
+  if (!cond) throw new Error("Assertion failed: " + message);
 }
 
 function equal<T>(actual: T, expected: T, message: string) {
   const a = JSON.stringify(actual);
   const b = JSON.stringify(expected);
-  if (a !== b) throw new Error(`${message}\n  got:      ${a}\n  expected: ${b}`);
+  if (a !== b) {
+    throw new Error(`${message}\n  got:      ${a}\n  expected: ${b}`);
+  }
 }
 
-async function newUser(world: Awaited<ReturnType<typeof makeWorld>>, username: string) {
-  const out = await world.caller().call('auth.register', {
-    username, password: 'testing1234', displayName: username[0].toUpperCase() + username.slice(1),
+async function newUser(
+  world: Awaited<ReturnType<typeof makeWorld>>,
+  username: string,
+) {
+  const out = await world.caller().call("auth.register", {
+    username,
+    password: "testing1234",
+    displayName: username[0].toUpperCase() + username.slice(1),
   });
-  assert(!out.error, 'register ' + username + ': ' + JSON.stringify(out));
-  return { token: out.token as string, user: out.user, call: world.caller(out.token).call };
+  assert(!out.error, "register " + username + ": " + JSON.stringify(out));
+  return {
+    token: out.token as string,
+    user: out.user,
+    call: world.caller(out.token).call,
+  };
 }
 
-Deno.test('an account gets an icon from its name, not a picker', async () => {
+Deno.test("an account gets an icon from its name, not a picker", async () => {
   const world = await makeWorld();
-  const person = await newUser(world, 'ada');
-  equal(person.user.avatar.emoji, 'A', 'the icon letter is the first letter of the name');
-  assert(/^#[0-9a-f]{6}$/.test(person.user.avatar.color), 'the icon has a colour');
-  equal(person.user.displayName, 'Ada', 'display name is kept');
+  const person = await newUser(world, "ada");
+  equal(
+    person.user.avatar.emoji,
+    "A",
+    "the icon letter is the first letter of the name",
+  );
+  assert(
+    /^#[0-9a-f]{6}$/.test(person.user.avatar.color),
+    "the icon has a colour",
+  );
+  equal(person.user.displayName, "Ada", "display name is kept");
 });
 
-Deno.test('sign up, sign in, session and duplicate names', async () => {
+Deno.test("sign up, sign in, session and duplicate names", async () => {
   const world = await makeWorld();
-  const person = await newUser(world, 'grace');
-  const again = await world.caller().call('auth.register', { username: 'grace', password: 'testing1234' });
-  equal(again.error.code, 409, 'a taken username is refused');
+  const person = await newUser(world, "grace");
+  const again = await world.caller().call("auth.register", {
+    username: "grace",
+    password: "testing1234",
+  });
+  equal(again.error.code, 409, "a taken username is refused");
 
-  const wrong = await world.caller().call('auth.login', { username: 'grace', password: 'nope-nope' });
-  equal(wrong.error.code, 401, 'a wrong password is refused');
+  const wrong = await world.caller().call("auth.login", {
+    username: "grace",
+    password: "nope-nope",
+  });
+  equal(wrong.error.code, 401, "a wrong password is refused");
 
-  const login = await world.caller().call('auth.login', { username: 'grace', password: 'testing1234' });
-  assert(login.token, 'login returns a token');
+  const login = await world.caller().call("auth.login", {
+    username: "grace",
+    password: "testing1234",
+  });
+  assert(login.token, "login returns a token");
 
-  const session = await world.caller(login.token).call('auth.session');
-  equal(session.user.username, 'grace', 'the session knows the user');
-  assert(session.user.hash === undefined, 'the hash never leaves the server');
+  const session = await world.caller(login.token).call("auth.session");
+  equal(session.user.username, "grace", "the session knows the user");
+  assert(session.user.hash === undefined, "the hash never leaves the server");
 
-  const anonymous = await world.caller().call('files.list');
-  equal(anonymous.error.code, 401, 'a call without a token is refused');
-  assert(person.token, 'the first token exists');
+  const anonymous = await world.caller().call("files.list");
+  equal(anonymous.error.code, 401, "a call without a token is refused");
+  assert(person.token, "the first token exists");
 });
 
-Deno.test('files: create, read, conflict and quota', async () => {
+Deno.test("files: create, read, conflict and quota", async () => {
   const world = await makeWorld();
-  const person = await newUser(world, 'linus');
-  const docs = await person.call('files.mkdir', { name: 'documents', parentId: '' });
+  const person = await newUser(world, "linus");
+  const docs = await person.call("files.mkdir", {
+    name: "documents",
+    parentId: "",
+  });
   const folderId = docs.file.id;
-  equal(docs.file.path, '/documents', 'the folder path is built from its parent');
+  equal(
+    docs.file.path,
+    "/documents",
+    "the folder path is built from its parent",
+  );
 
-  const made = await person.call('files.put', {
-    files: [{ name: 'note.yophdoc', parentId: folderId, app: 'word', content: '<h1>One</h1>' }],
+  const made = await person.call("files.put", {
+    files: [{
+      name: "note.yophdoc",
+      parentId: folderId,
+      app: "word",
+      content: "<h1>One</h1>",
+    }],
   });
   const file = made.files[0];
-  assert(!file.error, 'the file was written: ' + JSON.stringify(file));
-  equal(file.path, '/documents/note.yophdoc', 'the file path is built from its parent');
+  assert(!file.error, "the file was written: " + JSON.stringify(file));
+  equal(
+    file.path,
+    "/documents/note.yophdoc",
+    "the file path is built from its parent",
+  );
 
-  const listed = await person.call('files.list', { content: true });
-  equal(listed.files.length, 2, 'folder and file are listed');
+  const listed = await person.call("files.list", { content: true });
+  equal(listed.files.length, 2, "folder and file are listed");
   const found = listed.files.find((row: any) => row.id === file.id);
-  equal(found.content, '<h1>One</h1>', 'the text comes back with the list');
-  equal(found.access, 'owner', 'the owner owns it');
+  equal(found.content, "<h1>One</h1>", "the text comes back with the list");
+  equal(found.access, "owner", "the owner owns it");
 
   /* A client that still holds the old revision must be told, not overwritten. */
-  const stale = await person.call('files.put', {
-    files: [{ id: file.id, baseRev: 99, content: 'stale' }],
+  const stale = await person.call("files.put", {
+    files: [{ id: file.id, baseRev: 99, content: "stale" }],
   });
-  equal(stale.files[0].conflict.rev, 1, 'a stale write is reported as a conflict');
+  equal(
+    stale.files[0].conflict.rev,
+    1,
+    "a stale write is reported as a conflict",
+  );
 
-  const fresh = await person.call('files.put', {
-    files: [{ id: file.id, baseRev: 1, content: '<h1>Two</h1>' }],
+  const fresh = await person.call("files.put", {
+    files: [{ id: file.id, baseRev: 1, content: "<h1>Two</h1>" }],
   });
-  equal(fresh.files[0].rev, 2, 'a current write bumps the revision');
+  equal(fresh.files[0].rev, 2, "a current write bumps the revision");
 
   /* The 15 MB cap is per account, across every file. */
-  const big = 'x'.repeat(8 * 1024 * 1024);
-  const first = await person.call('files.put', { files: [{ name: 'big.txt', parentId: '', content: big }] });
-  assert(!first.files[0].error, 'the first big file fits');
-  const second = await person.call('files.put', { files: [{ name: 'big2.txt', parentId: '', content: big }] });
-  assert(/full/.test(second.files[0].error || ''), 'the account is full at 15 MB: ' + JSON.stringify(second.files[0]));
+  const big = "x".repeat(8 * 1024 * 1024);
+  const first = await person.call("files.put", {
+    files: [{ name: "big.txt", parentId: "", content: big }],
+  });
+  assert(!first.files[0].error, "the first big file fits");
+  const second = await person.call("files.put", {
+    files: [{ name: "big2.txt", parentId: "", content: big }],
+  });
+  assert(
+    /full/.test(second.files[0].error || ""),
+    "the account is full at 15 MB: " + JSON.stringify(second.files[0]),
+  );
 });
 
-Deno.test('deleting a folder deletes what is inside it', async () => {
+Deno.test("deleting a folder deletes what is inside it", async () => {
   const world = await makeWorld();
-  const person = await newUser(world, 'margaret');
-  const folder = await person.call('files.mkdir', { name: 'drawings', parentId: '' });
-  await person.call('files.put', { files: [{ name: 'a.yophpaint', parentId: folder.file.id, content: '{}' }] });
-  await person.call('files.put', { files: [{ name: 'b.yophpaint', parentId: folder.file.id, content: '{}' }] });
+  const person = await newUser(world, "margaret");
+  const folder = await person.call("files.mkdir", {
+    name: "drawings",
+    parentId: "",
+  });
+  await person.call("files.put", {
+    files: [{ name: "a.yophpaint", parentId: folder.file.id, content: "{}" }],
+  });
+  await person.call("files.put", {
+    files: [{ name: "b.yophpaint", parentId: folder.file.id, content: "{}" }],
+  });
 
-  const before = await person.call('files.list');
-  equal(before.files.length, 3, 'two drawings in a folder');
+  const before = await person.call("files.list");
+  equal(before.files.length, 3, "two drawings in a folder");
 
-  const gone = await person.call('files.delete', { ids: [folder.file.id] });
-  equal(gone.deleted, 1, 'one call deleted the folder');
-  const after = await person.call('files.list');
-  equal(after.files.length, 0, 'the folder took its children with it');
+  const gone = await person.call("files.delete", { ids: [folder.file.id] });
+  equal(gone.deleted, 1, "one call deleted the folder");
+  const after = await person.call("files.list");
+  equal(after.files.length, 0, "the folder took its children with it");
 });
 
-Deno.test('sharing: link, accept, read-only, then leave', async () => {
+Deno.test("sharing: link, accept, read-only, then leave", async () => {
   const world = await makeWorld();
-  const owner = await newUser(world, 'owner');
-  const guest = await newUser(world, 'guest');
+  const owner = await newUser(world, "owner");
+  const guest = await newUser(world, "guest");
 
-  const folder = await owner.call('files.mkdir', { name: 'documents', parentId: '' });
-  const made = await owner.call('files.put', {
-    files: [{ name: 'plan.yophdoc', parentId: folder.file.id, content: 'hello' }],
+  const folder = await owner.call("files.mkdir", {
+    name: "documents",
+    parentId: "",
+  });
+  const made = await owner.call("files.put", {
+    files: [{
+      name: "plan.yophdoc",
+      parentId: folder.file.id,
+      content: "hello",
+    }],
   });
   const fileId = made.files[0].id;
 
-  const link = await owner.call('shares.create', { fileId, mode: 'view' });
-  assert(link.link.token, 'a link token comes back');
+  const link = await owner.call("shares.create", { fileId, mode: "view" });
+  assert(link.link.token, "a link token comes back");
 
-  const peek = await world.caller().call('shares.peek', { token: link.link.token });
-  equal(peek.file.name, 'plan.yophdoc', 'the link knows the file name');
-  equal(peek.mode, 'view', 'the link knows the mode');
-  equal(peek.owner.username, 'owner', 'the link knows the owner');
+  const peek = await world.caller().call("shares.peek", {
+    token: link.link.token,
+  });
+  equal(peek.file.name, "plan.yophdoc", "the link knows the file name");
+  equal(peek.mode, "view", "the link knows the mode");
+  equal(peek.owner.username, "owner", "the link knows the owner");
 
-  const accepted = await guest.call('shares.accept', { token: link.link.token });
-  equal(accepted.fileId, fileId, 'accepting returns the file');
-  const guestList = await guest.call('files.list', { content: true });
+  const accepted = await guest.call("shares.accept", {
+    token: link.link.token,
+  });
+  equal(accepted.fileId, fileId, "accepting returns the file");
+  const guestList = await guest.call("files.list", { content: true });
   const shared = guestList.files.find((row: any) => row.id === fileId);
-  assert(shared, 'the shared file is in the guest list');
-  equal(shared.access, 'view', 'the guest sees it as view only');
-  equal(shared.owner.username, 'owner', 'the guest sees the owner');
-  equal(shared.content, 'hello', 'the guest can read it');
+  assert(shared, "the shared file is in the guest list");
+  equal(shared.access, "view", "the guest sees it as view only");
+  equal(shared.owner.username, "owner", "the guest sees the owner");
+  equal(shared.content, "hello", "the guest can read it");
 
-  const refused = await guest.call('files.put', { files: [{ id: fileId, content: 'edit!' }] });
-  assert(/read only/i.test(refused.files[0].error || ''), 'a view share cannot be written: ' + JSON.stringify(refused.files[0]));
+  const refused = await guest.call("files.put", {
+    files: [{ id: fileId, content: "edit!" }],
+  });
+  assert(
+    /read only/i.test(refused.files[0].error || ""),
+    "a view share cannot be written: " + JSON.stringify(refused.files[0]),
+  );
 
   /* The owner makes the link editable and the guest opens it again: the grant
      they already hold is upgraded to edit and the write is allowed. */
-  await owner.call('shares.create', { fileId, mode: 'edit' });
-  await guest.call('shares.accept', { token: link.link.token });
-  const shares = await owner.call('shares.list', { fileId });
-  equal(shares.people.length, 1, 'the guest is listed as a person');
-  equal(shares.people[0].mode, 'edit', 'with the new mode');
-  const allowed = await guest.call('files.put', { files: [{ id: fileId, content: 'edited' }] });
-  assert(!allowed.files[0].error, 'an edit share can be written: ' + JSON.stringify(allowed.files[0]));
+  await owner.call("shares.create", { fileId, mode: "edit" });
+  await guest.call("shares.accept", { token: link.link.token });
+  const shares = await owner.call("shares.list", { fileId });
+  equal(shares.people.length, 1, "the guest is listed as a person");
+  equal(shares.people[0].mode, "edit", "with the new mode");
+  const allowed = await guest.call("files.put", {
+    files: [{ id: fileId, content: "edited" }],
+  });
+  assert(
+    !allowed.files[0].error,
+    "an edit share can be written: " + JSON.stringify(allowed.files[0]),
+  );
 
   /* Deleting it from the guest list drops the share, not the file. */
-  await guest.call('files.delete', { ids: [fileId] });
-  const ownerList = await owner.call('files.list', { content: true });
+  await guest.call("files.delete", { ids: [fileId] });
+  const ownerList = await owner.call("files.list", { content: true });
   const still = ownerList.files.find((row: any) => row.id === fileId);
-  assert(still, 'the owner still has the file');
-  equal(still.content, 'edited', 'with the guest edit in it');
-  const guestAgain = await guest.call('files.list');
-  equal(guestAgain.files.filter((row: any) => row.id === fileId).length, 0, 'the guest lost access');
+  assert(still, "the owner still has the file");
+  equal(still.content, "edited", "with the guest edit in it");
+  const guestAgain = await guest.call("files.list");
+  equal(
+    guestAgain.files.filter((row: any) => row.id === fileId).length,
+    0,
+    "the guest lost access",
+  );
 });
 
-Deno.test('sharing a folder shares what is inside it', async () => {
+Deno.test("sharing a folder shares what is inside it", async () => {
   const world = await makeWorld();
-  const owner = await newUser(world, 'keeper');
-  const guest = await newUser(world, 'reader');
-  const folder = await owner.call('files.mkdir', { name: 'drawings', parentId: '' });
-  await owner.call('files.put', { files: [{ name: 'sketch.yophpaint', parentId: folder.file.id, content: '{"a":1}' }] });
-  const link = await owner.call('shares.create', { fileId: folder.file.id, mode: 'view' });
-  await guest.call('shares.accept', { token: link.link.token });
-  const list = await guest.call('files.list', { content: true });
-  const child = list.files.find((row: any) => row.path === '/drawings/sketch.yophpaint');
-  assert(child, 'the file inside the shared folder is visible');
-  equal(child.access, 'view', 'it inherits the folder mode');
+  const owner = await newUser(world, "keeper");
+  const guest = await newUser(world, "reader");
+  const folder = await owner.call("files.mkdir", {
+    name: "drawings",
+    parentId: "",
+  });
+  await owner.call("files.put", {
+    files: [{
+      name: "sketch.yophpaint",
+      parentId: folder.file.id,
+      content: '{"a":1}',
+    }],
+  });
+  const link = await owner.call("shares.create", {
+    fileId: folder.file.id,
+    mode: "view",
+  });
+  await guest.call("shares.accept", { token: link.link.token });
+  const list = await guest.call("files.list", { content: true });
+  const child = list.files.find((row: any) =>
+    row.path === "/drawings/sketch.yophpaint"
+  );
+  assert(child, "the file inside the shared folder is visible");
+  equal(child.access, "view", "it inherits the folder mode");
 });
 
-Deno.test('renaming and moving a folder takes its children along', async () => {
+Deno.test("renaming and moving a folder takes its children along", async () => {
   const world = await makeWorld();
-  const person = await newUser(world, 'mover');
-  const folder = await person.call('files.mkdir', { name: 'old', parentId: '' });
-  await person.call('files.put', { files: [{ name: 'inside.txt', parentId: folder.file.id, content: 'x' }] });
-  await person.call('files.rename', { id: folder.file.id, name: 'new' });
-  let list = await person.call('files.list');
-  assert(list.files.some((row: any) => row.path === '/new/inside.txt'), 'the child moved with the folder');
+  const person = await newUser(world, "mover");
+  const folder = await person.call("files.mkdir", {
+    name: "old",
+    parentId: "",
+  });
+  await person.call("files.put", {
+    files: [{ name: "inside.txt", parentId: folder.file.id, content: "x" }],
+  });
+  await person.call("files.rename", { id: folder.file.id, name: "new" });
+  let list = await person.call("files.list");
+  assert(
+    list.files.some((row: any) => row.path === "/new/inside.txt"),
+    "the child moved with the folder",
+  );
 
-  const other = await person.call('files.mkdir', { name: 'other', parentId: '' });
-  await person.call('files.move', { id: folder.file.id, parentId: other.file.id });
-  list = await person.call('files.list');
-  assert(list.files.some((row: any) => row.path === '/other/new/inside.txt'), 'the subtree moved');
+  const other = await person.call("files.mkdir", {
+    name: "other",
+    parentId: "",
+  });
+  await person.call("files.move", {
+    id: folder.file.id,
+    parentId: other.file.id,
+  });
+  list = await person.call("files.list");
+  assert(
+    list.files.some((row: any) => row.path === "/other/new/inside.txt"),
+    "the subtree moved",
+  );
 });
 
-Deno.test('settings live on the account', async () => {
+Deno.test("settings live on the account", async () => {
   const world = await makeWorld();
-  const person = await newUser(world, 'setter');
-  await person.call('settings.set', { settings: { prefs: { theme: 'dark', time24: 'on' } } });
-  const got = await person.call('settings.get');
-  equal(got.settings.prefs.theme, 'dark', 'the theme is stored');
-  await person.call('settings.set', { settings: { ai: { access: 'read' } } });
-  const both = await person.call('settings.get');
-  equal(both.settings.prefs.time24, 'on', 'a second save keeps the first');
-  equal(both.settings.ai.access, 'read', 'and adds the new key');
+  const person = await newUser(world, "setter");
+  await person.call("settings.set", {
+    settings: { prefs: { theme: "dark", time24: "on" } },
+  });
+  const got = await person.call("settings.get");
+  equal(got.settings.prefs.theme, "dark", "the theme is stored");
+  await person.call("settings.set", { settings: { ai: { access: "read" } } });
+  const both = await person.call("settings.get");
+  equal(both.settings.prefs.time24, "on", "a second save keeps the first");
+  equal(both.settings.ai.access, "read", "and adds the new key");
 });
 
-Deno.test('an idle account is archived to the sheet and comes back on sign in', async () => {
+Deno.test("an idle account is archived to the sheet and comes back on sign in", async () => {
   /* A tiny stand-in for the Apps Script archive, so the real fetch path runs. */
   const stored = new Map<string, unknown>();
-  const server = Deno.serve({ port: 0, onListen() {} }, async req => {
+  const server = Deno.serve({ port: 0, onListen() {} }, async (req) => {
     const body = await req.json();
-    if (body.key !== 'test-key') return Response.json({ error: { code: 403, message: 'no' } });
-    if (body.action === 'archive.put') {
-      stored.set(body.username, body.blob);
-      return Response.json({ ok: true, bytes: JSON.stringify(body.blob).length });
+    if (body.key !== "test-key") {
+      return Response.json({ error: { code: 403, message: "no" } });
     }
-    if (body.action === 'archive.get') {
+    if (body.action === "archive.put") {
+      stored.set(body.username, body.blob);
+      return Response.json({
+        ok: true,
+        bytes: JSON.stringify(body.blob).length,
+      });
+    }
+    if (body.action === "archive.get") {
       return Response.json({ blob: stored.get(body.username) || null });
     }
-    if (body.action === 'archive.delete') {
+    if (body.action === "archive.delete") {
       stored.delete(body.username);
       return Response.json({ ok: true });
     }
-    return Response.json({ error: { code: 404, message: 'unknown' } });
+    return Response.json({ error: { code: 404, message: "unknown" } });
   });
-  const url = 'http://localhost:' + (server.addr as Deno.NetAddr).port + '/';
+  const url = "http://localhost:" + (server.addr as Deno.NetAddr).port + "/";
 
   try {
-    const world = await makeWorld({ archiveUrl: url, archiveKey: 'test-key', archiveAfterDays: 0 });
-    const person = await newUser(world, 'sleepy');
-    await person.call('files.put', { files: [{ name: 'note.txt', parentId: '', content: 'keep me' }] });
+    const world = await makeWorld({
+      archiveUrl: url,
+      archiveKey: "test-key",
+      archiveAfterDays: 0,
+    });
+    const person = await newUser(world, "sleepy");
+    await person.call("files.put", {
+      files: [{ name: "note.txt", parentId: "", content: "keep me" }],
+    });
 
     /* Nothing signed in for a while: the sweep moves the account out. */
-    await world.pg.query("update sessions set seen_at = now() - interval '400 days'");
-    await world.pg.query("update users set seen_at = now() - interval '400 days'");
+    await world.pg.query(
+      "update sessions set seen_at = now() - interval '400 days'",
+    );
+    await world.pg.query(
+      "update users set seen_at = now() - interval '400 days'",
+    );
     await world.pg.query("delete from meta where key = 'archiveSweep'");
-    const health = await world.caller().call('health');
-    equal(health.archived, 1, 'the idle account was archived');
-    assert(stored.has('sleepy'), 'the sheet holds a copy');
-    const live = await world.caller().call('files.list');
-    equal(live.error.code, 401, 'the live tables are empty of that account');
+    const health = await world.caller().call("health");
+    equal(health.archived, 1, "the idle account was archived");
+    assert(stored.has("sleepy"), "the sheet holds a copy");
+    const live = await world.caller().call("files.list");
+    equal(live.error.code, 401, "the live tables are empty of that account");
 
     /* Signing in brings it back, files and all. */
-    const back = await world.caller().call('auth.login', { username: 'sleepy', password: 'testing1234' });
-    assert(back.token, 'the account came back: ' + JSON.stringify(back));
-    const list = await world.caller(back.token).call('files.list', { content: true });
-    const note = list.files.find((row: any) => row.path === '/note.txt');
-    assert(note, 'the file came back with it');
-    equal(note.content, 'keep me', 'with its text');
+    const back = await world.caller().call("auth.login", {
+      username: "sleepy",
+      password: "testing1234",
+    });
+    assert(back.token, "the account came back: " + JSON.stringify(back));
+    const list = await world.caller(back.token).call("files.list", {
+      content: true,
+    });
+    const note = list.files.find((row: any) => row.path === "/note.txt");
+    assert(note, "the file came back with it");
+    equal(note.content, "keep me", "with its text");
 
     /* A deleted account must not come back from the archive. */
-    const removed = await world.caller(back.token).call('account.delete', { password: 'testing1234' });
-    assert(!removed.error, 'the account was deleted');
-    equal(stored.has('sleepy'), false, 'the archived copy went too');
+    const removed = await world.caller(back.token).call("account.delete", {
+      password: "testing1234",
+    });
+    assert(!removed.error, "the account was deleted");
+    equal(stored.has("sleepy"), false, "the archived copy went too");
   } finally {
     await server.shutdown();
   }
 });
 
-Deno.test('the built-in assistant runs on the server key, within a daily cap', async () => {
-  const world = await makeWorld({ aiKey: 'server-key', aiDaily: 2 });
-  const person = await newUser(world, 'asker');
+Deno.test("the built-in assistant runs on the server key, within a daily cap", async () => {
+  const world = await makeWorld({ aiKey: "server-key", aiDaily: 2 });
+  const person = await newUser(world, "asker");
   const seen: { url: string; key: string | null; body: any }[] = [];
   const real = globalThis.fetch;
   /* Stand in for Google so the real request path runs without a network. */
   globalThis.fetch = (async (input: any, init: any = {}) => {
-    seen.push({ url: String(input), key: init.headers['x-goog-api-key'], body: JSON.parse(String(init.body)) });
-    return Response.json({ candidates: [{ content: { parts: [{ text: 'hello' }] } }] });
+    seen.push({
+      url: String(input),
+      key: init.headers["x-goog-api-key"],
+      body: JSON.parse(String(init.body)),
+    });
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: "hello" }] } }],
+    });
   }) as typeof fetch;
   try {
-    const body = { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] };
-    const first = await person.call('ai.generate', { model: 'gemini-3.5-flash-lite', body });
-    equal(first.candidates[0].content.parts[0].text, 'hello', 'the answer comes back');
-    equal(seen[0].key, 'server-key', 'the server adds the key');
-    assert(seen[0].url.endsWith('/models/gemini-3.5-flash-lite:generateContent'), 'the model is in the url');
-    equal(seen[0].body.contents[0].parts[0].text, 'hi', 'the body is passed through');
+    const body = { contents: [{ role: "user", parts: [{ text: "hi" }] }] };
+    const first = await person.call("ai.generate", {
+      model: "gemini-3.5-flash-lite",
+      body,
+    });
+    equal(
+      first.candidates[0].content.parts[0].text,
+      "hello",
+      "the answer comes back",
+    );
+    equal(seen[0].key, "server-key", "the server adds the key");
+    assert(
+      seen[0].url.endsWith("/models/gemini-3.5-flash-lite:generateContent"),
+      "the model is in the url",
+    );
+    equal(
+      seen[0].body.contents[0].parts[0].text,
+      "hi",
+      "the body is passed through",
+    );
 
-    const refused = await person.call('ai.generate', { model: 'gpt-4o', body });
-    equal(refused.error.code, 400, 'a model outside the list is refused');
+    const refused = await person.call("ai.generate", { model: "gpt-4o", body });
+    equal(refused.error.code, 400, "a model outside the list is refused");
 
-    await person.call('ai.generate', { model: 'gemini-3.8-flash', body });
-    const over = await person.call('ai.generate', { model: 'gemini-3.8-flash', body });
-    equal(over.error.code, 429, 'the third call of a two-call day is refused');
+    await person.call("ai.generate", { model: "gemini-3.8-flash", body });
+    const over = await person.call("ai.generate", {
+      model: "gemini-3.8-flash",
+      body,
+    });
+    equal(over.error.code, 429, "the third call of a two-call day is refused");
 
-    const stranger = await world.caller().call('ai.generate', { model: 'gemini-3.5-flash-lite', body });
-    equal(stranger.error.code, 401, 'no session, no assistant');
+    const stranger = await world.caller().call("ai.generate", {
+      model: "gemini-3.5-flash-lite",
+      body,
+    });
+    equal(stranger.error.code, 401, "no session, no assistant");
   } finally {
     globalThis.fetch = real;
   }
 });
 
-Deno.test('the assistant says so when the server has no key', async () => {
+Deno.test("the assistant says so when the server has no key", async () => {
   const world = await makeWorld();
-  const person = await newUser(world, 'keyless');
-  const out = await person.call('ai.generate', { model: 'gemini-3.5-flash-lite', body: { contents: [] } });
-  equal(out.error.code, 501, 'no key means a clear 501');
+  const person = await newUser(world, "keyless");
+  const out = await person.call("ai.generate", {
+    model: "gemini-3.5-flash-lite",
+    body: { contents: [] },
+  });
+  equal(out.error.code, 501, "no key means a clear 501");
 });
 
-Deno.test('what you put in someone else\'s folder is yours and survives its delete', async () => {
+Deno.test("what you put in someone else's folder is yours and survives its delete", async () => {
   const world = await makeWorld();
-  const alice = await newUser(world, 'alice');
-  const bob = await newUser(world, 'bob');
+  const alice = await newUser(world, "alice");
+  const bob = await newUser(world, "bob");
 
-  const folder = (await alice.call('files.mkdir', { name: 'Shared work' })).file;
-  await alice.call('files.put', { files: [{ name: 'plan.txt', parentId: folder.id, content: 'alice plan' }] });
-  await alice.call('shares.create', { fileId: folder.id, targetUserId: bob.user.id, mode: 'edit' });
-
-  const seen = await bob.call('files.list');
-  assert(seen.files.some((f: any) => f.name === 'Shared work'), 'bob sees the folder');
-
-  const put = await bob.call('files.put', {
-    files: [{ name: 'bob notes.txt', parentId: folder.id, content: 'bob keeps this' }],
+  const folder =
+    (await alice.call("files.mkdir", { name: "Shared work" })).file;
+  await alice.call("files.put", {
+    files: [{ name: "plan.txt", parentId: folder.id, content: "alice plan" }],
   });
-  assert(!put.files[0].error, 'bob writes into the shared folder: ' + JSON.stringify(put));
+  await alice.call("shares.create", {
+    fileId: folder.id,
+    targetUserId: bob.user.id,
+    mode: "edit",
+  });
+
+  const seen = await bob.call("files.list");
+  assert(
+    seen.files.some((f: any) => f.name === "Shared work"),
+    "bob sees the folder",
+  );
+
+  const put = await bob.call("files.put", {
+    files: [{
+      name: "bob notes.txt",
+      parentId: folder.id,
+      content: "bob keeps this",
+    }],
+  });
+  assert(
+    !put.files[0].error,
+    "bob writes into the shared folder: " + JSON.stringify(put),
+  );
 
   /* The words are bob's, so they come out of bob's space and only bob can
      delete them. */
-  const bobsList = (await bob.call('files.list')).files;
-  const hisRow = bobsList.find((f: any) => f.name === 'bob notes.txt');
-  equal(hisRow.owner.username, 'bob', 'bob owns what he wrote');
+  const bobsList = (await bob.call("files.list")).files;
+  const hisRow = bobsList.find((f: any) => f.name === "bob notes.txt");
+  equal(hisRow.owner.username, "bob", "bob owns what he wrote");
 
-  await alice.call('files.delete', { ids: [folder.id] });
+  await alice.call("files.delete", { ids: [folder.id] });
 
-  const after = (await bob.call('files.list')).files;
-  const kept = after.find((f: any) => f.name === 'bob notes.txt');
-  assert(kept, 'bob still has his file: ' + JSON.stringify(after.map((f: any) => f.path)));
-  equal(kept.path, '/bob notes.txt', 'it moved to the top of bobs tree');
-  equal(kept.parentId, '', 'and no longer points at a folder that is gone');
-  const read = await bob.call('files.get', { ids: [kept.id] });
-  equal(read.files[0].content, 'bob keeps this', 'the words are still there');
+  const after = (await bob.call("files.list")).files;
+  const kept = after.find((f: any) => f.name === "bob notes.txt");
+  assert(
+    kept,
+    "bob still has his file: " + JSON.stringify(after.map((f: any) => f.path)),
+  );
+  equal(kept.path, "/bob notes.txt", "it moved to the top of bobs tree");
+  equal(kept.parentId, "", "and no longer points at a folder that is gone");
+  const read = await bob.call("files.get", { ids: [kept.id] });
+  equal(read.files[0].content, "bob keeps this", "the words are still there");
 
-  assert(!after.some((f: any) => f.name === 'plan.txt'), 'alices own file went with the folder');
+  assert(
+    !after.some((f: any) => f.name === "plan.txt"),
+    "alices own file went with the folder",
+  );
 });
 
-Deno.test('a folder full of someone else\'s work keeps its shape when it moves', async () => {
+Deno.test("a folder full of someone else's work keeps its shape when it moves", async () => {
   const world = await makeWorld();
-  const alice = await newUser(world, 'alice');
-  const bob = await newUser(world, 'bob');
+  const alice = await newUser(world, "alice");
+  const bob = await newUser(world, "bob");
 
-  const shared = (await alice.call('files.mkdir', { name: 'Project' })).file;
-  await alice.call('shares.create', { fileId: shared.id, targetUserId: bob.user.id, mode: 'edit' });
+  const shared = (await alice.call("files.mkdir", { name: "Project" })).file;
+  await alice.call("shares.create", {
+    fileId: shared.id,
+    targetUserId: bob.user.id,
+    mode: "edit",
+  });
 
-  const mine = (await bob.call('files.mkdir', { name: 'Chapters', parentId: shared.id })).file;
-  await bob.call('files.put', { files: [{ name: 'one.txt', parentId: mine.id, content: 'first' }] });
-  await bob.call('files.put', { files: [{ name: 'two.txt', parentId: mine.id, content: 'second' }] });
+  const mine =
+    (await bob.call("files.mkdir", { name: "Chapters", parentId: shared.id }))
+      .file;
+  await bob.call("files.put", {
+    files: [{ name: "one.txt", parentId: mine.id, content: "first" }],
+  });
+  await bob.call("files.put", {
+    files: [{ name: "two.txt", parentId: mine.id, content: "second" }],
+  });
 
-  await alice.call('files.delete', { ids: [shared.id] });
+  await alice.call("files.delete", { ids: [shared.id] });
 
-  const paths = (await bob.call('files.list')).files.map((f: any) => f.path).sort();
-  equal(paths, ['/Chapters', '/Chapters/one.txt', '/Chapters/two.txt'], 'bobs folder came out whole');
+  const paths = (await bob.call("files.list")).files.map((f: any) => f.path)
+    .sort();
+  equal(
+    paths,
+    ["/Chapters", "/Chapters/one.txt", "/Chapters/two.txt"],
+    "bobs folder came out whole",
+  );
 });
 
-Deno.test('giving up a shared folder keeps the files you put in it', async () => {
+Deno.test("giving up a shared folder keeps the files you put in it", async () => {
   const world = await makeWorld();
-  const alice = await newUser(world, 'alice');
-  const bob = await newUser(world, 'bob');
+  const alice = await newUser(world, "alice");
+  const bob = await newUser(world, "bob");
 
-  const folder = (await alice.call('files.mkdir', { name: 'Swap' })).file;
-  await alice.call('shares.create', { fileId: folder.id, targetUserId: bob.user.id, mode: 'edit' });
-  await bob.call('files.put', { files: [{ name: 'mine.txt', parentId: folder.id, content: 'bob wrote this' }] });
+  const folder = (await alice.call("files.mkdir", { name: "Swap" })).file;
+  await alice.call("shares.create", {
+    fileId: folder.id,
+    targetUserId: bob.user.id,
+    mode: "edit",
+  });
+  await bob.call("files.put", {
+    files: [{
+      name: "mine.txt",
+      parentId: folder.id,
+      content: "bob wrote this",
+    }],
+  });
 
-  await bob.call('shares.leave', { fileId: folder.id });
+  await bob.call("shares.leave", { fileId: folder.id });
 
-  const after = (await bob.call('files.list')).files;
-  assert(!after.some((f: any) => f.name === 'Swap'), 'the folder is gone from bobs list');
-  const kept = after.find((f: any) => f.name === 'mine.txt');
-  assert(kept, 'but his file is still there: ' + JSON.stringify(after.map((f: any) => f.path)));
-  equal(kept.path, '/mine.txt', 'at the top of his tree');
+  const after = (await bob.call("files.list")).files;
+  assert(
+    !after.some((f: any) => f.name === "Swap"),
+    "the folder is gone from bobs list",
+  );
+  const kept = after.find((f: any) => f.name === "mine.txt");
+  assert(
+    kept,
+    "but his file is still there: " +
+      JSON.stringify(after.map((f: any) => f.path)),
+  );
+  equal(kept.path, "/mine.txt", "at the top of his tree");
 });
 
-Deno.test('taking a share back does not hide what the other person put there', async () => {
+Deno.test("taking a share back does not hide what the other person put there", async () => {
   const world = await makeWorld();
-  const alice = await newUser(world, 'alice');
-  const bob = await newUser(world, 'bob');
+  const alice = await newUser(world, "alice");
+  const bob = await newUser(world, "bob");
 
-  const folder = (await alice.call('files.mkdir', { name: 'Handover' })).file;
-  const share = (await alice.call('shares.create', { fileId: folder.id, targetUserId: bob.user.id, mode: 'edit' })).share;
-  await bob.call('files.put', { files: [{ name: 'notes.txt', parentId: folder.id, content: 'bob notes' }] });
+  const folder = (await alice.call("files.mkdir", { name: "Handover" })).file;
+  const share = (await alice.call("shares.create", {
+    fileId: folder.id,
+    targetUserId: bob.user.id,
+    mode: "edit",
+  })).share;
+  await bob.call("files.put", {
+    files: [{ name: "notes.txt", parentId: folder.id, content: "bob notes" }],
+  });
 
-  await alice.call('shares.revoke', { shareId: share.id });
+  await alice.call("shares.revoke", { shareId: share.id });
 
-  const after = (await bob.call('files.list')).files;
-  const kept = after.find((f: any) => f.name === 'notes.txt');
-  assert(kept, 'bob keeps his file after a revoke: ' + JSON.stringify(after.map((f: any) => f.path)));
-  equal(kept.path, '/notes.txt', 'at the top of his tree');
+  const after = (await bob.call("files.list")).files;
+  const kept = after.find((f: any) => f.name === "notes.txt");
+  assert(
+    kept,
+    "bob keeps his file after a revoke: " +
+      JSON.stringify(after.map((f: any) => f.path)),
+  );
+  equal(kept.path, "/notes.txt", "at the top of his tree");
 });
 
-async function makeChat(person: any, name: string, id: string, messages: unknown[] = []) {
+async function makeChat(
+  person: any,
+  name: string,
+  id: string,
+  messages: unknown[] = [],
+) {
   const content = JSON.stringify({
-    app: 'yoph-chats', version: 2, id, name,
-    icon: { color: '#dd7e6b', emoji: 'G' },
-    adminId: person.user.id, adminName: person.user.displayName,
-    createdAt: 1, updatedAt: 1, messages,
+    app: "yoph-chats",
+    version: 2,
+    id,
+    name,
+    icon: { color: "#dd7e6b", emoji: "G" },
+    adminId: person.user.id,
+    adminName: person.user.displayName,
+    createdAt: 1,
+    updatedAt: 1,
+    messages,
   });
-  const made = await person.call('files.put', {
-    files: [{ name: id + '.json', app: 'yoph-chats', content }],
+  const made = await person.call("files.put", {
+    files: [{ name: id + ".json", app: "yoph-chats", content }],
   });
-  assert(!made.files[0].error, 'chat file created: ' + JSON.stringify(made.files[0]));
+  assert(
+    !made.files[0].error,
+    "chat file created: " + JSON.stringify(made.files[0]),
+  );
   return made.files[0];
 }
 
-Deno.test('chat messages append, list and reply without rewriting the file', async () => {
+Deno.test("chat messages append, list and reply without rewriting the file", async () => {
   const world = await makeWorld();
-  const alice = await newUser(world, 'alice');
-  const bob = await newUser(world, 'bob');
-  const chat = await makeChat(alice, 'Test group', 'g_test');
+  const alice = await newUser(world, "alice");
+  const bob = await newUser(world, "bob");
+  const chat = await makeChat(alice, "Test group", "g_test");
 
-  const first = await alice.call('chats.send', { fileId: chat.id, clientId: 'c1', text: 'Hello' });
-  assert(!first.error, 'first message: ' + JSON.stringify(first));
-  equal(first.message.text, 'Hello', 'the text is kept');
-  equal(first.message.authorName, 'Alice', 'the server sets the author');
-  equal(first.message.clientId, 'c1', 'the client id comes back');
-
-  const listed = await alice.call('chats.list');
-  equal(listed.chats.length, 1, 'the chat is listed');
-  equal(listed.chats[0].id, 'g_test', 'the chat id is the JSON id');
-  equal(listed.chats[0].fileId, chat.id, 'the file id is separate');
-  equal(listed.chats[0].lastMessage.text, 'Hello', 'the list carries the last message');
-
-  const denied = await bob.call('chats.send', { fileId: chat.id, text: 'nope' });
-  equal(denied.error.code, 404, 'someone outside the chat cannot write');
-
-  await alice.call('shares.create', { fileId: chat.id, targetUserId: bob.user.id, mode: 'edit' });
-  const bobList = await bob.call('chats.list');
-  equal(bobList.chats.length, 1, 'a member sees the chat');
-
-  const second = await bob.call('chats.send', {
-    fileId: chat.id, clientId: 'c2', text: 'Hi', replyTo: first.message.id,
+  const first = await alice.call("chats.send", {
+    fileId: chat.id,
+    clientId: "c1",
+    text: "Hello",
   });
-  equal(second.message.authorName, 'Bob', 'the second author is Bob');
-  equal(second.message.replyTo, first.message.id, 'the reply target is stored');
+  assert(!first.error, "first message: " + JSON.stringify(first));
+  equal(first.message.text, "Hello", "the text is kept");
+  equal(first.message.authorName, "Alice", "the server sets the author");
+  equal(first.message.clientId, "c1", "the client id comes back");
 
-  const initial = await alice.call('chats.messages', { fileId: chat.id, after: 0 });
-  equal(initial.messages.length, 2, 'both messages come back');
-  equal(initial.messages[1].text, 'Hi', 'in send order');
+  const listed = await alice.call("chats.list");
+  equal(listed.chats.length, 1, "the chat is listed");
+  equal(listed.chats[0].id, "g_test", "the chat id is the JSON id");
+  equal(listed.chats[0].fileId, chat.id, "the file id is separate");
+  equal(
+    listed.chats[0].lastMessage.text,
+    "Hello",
+    "the list carries the last message",
+  );
 
-  const after = await alice.call('chats.messages', { fileId: chat.id, after: first.message.seq });
-  equal(after.messages.length, 1, 'after returns only the newer message');
-  equal(after.messages[0].text, 'Hi', 'the newer message is the reply');
+  const denied = await bob.call("chats.send", {
+    fileId: chat.id,
+    text: "nope",
+  });
+  equal(denied.error.code, 404, "someone outside the chat cannot write");
 
-  const retry = await alice.call('chats.send', { fileId: chat.id, clientId: 'c1', text: 'Hello again' });
-  equal(retry.message.id, first.message.id, 'the same client id is idempotent');
-  const all = await alice.call('chats.messages', { fileId: chat.id, after: 0 });
-  equal(all.messages.length, 2, 'a retry does not add a duplicate');
+  await alice.call("shares.create", {
+    fileId: chat.id,
+    targetUserId: bob.user.id,
+    mode: "edit",
+  });
+  const bobList = await bob.call("chats.list");
+  equal(bobList.chats.length, 1, "a member sees the chat");
 
-  const raw = await alice.call('files.get', { ids: [chat.id] });
+  const second = await bob.call("chats.send", {
+    fileId: chat.id,
+    clientId: "c2",
+    text: "Hi",
+    replyTo: first.message.id,
+  });
+  equal(second.message.authorName, "Bob", "the second author is Bob");
+  equal(second.message.replyTo, first.message.id, "the reply target is stored");
+
+  const initial = await alice.call("chats.messages", {
+    fileId: chat.id,
+    after: 0,
+  });
+  equal(initial.messages.length, 2, "both messages come back");
+  equal(initial.messages[1].text, "Hi", "in send order");
+
+  const after = await alice.call("chats.messages", {
+    fileId: chat.id,
+    after: first.message.seq,
+  });
+  equal(after.messages.length, 1, "after returns only the newer message");
+  equal(after.messages[0].text, "Hi", "the newer message is the reply");
+
+  const retry = await alice.call("chats.send", {
+    fileId: chat.id,
+    clientId: "c1",
+    text: "Hello again",
+  });
+  equal(retry.message.id, first.message.id, "the same client id is idempotent");
+  const all = await alice.call("chats.messages", { fileId: chat.id, after: 0 });
+  equal(all.messages.length, 2, "a retry does not add a duplicate");
+
+  const raw = await alice.call("files.get", { ids: [chat.id] });
   const saved = JSON.parse(raw.files[0].content);
-  equal(saved.messages.length, 0, 'the chat file stays metadata only');
+  equal(saved.messages.length, 0, "the chat file stays metadata only");
 
-  const updated = await alice.call('chats.update', {
-    fileId: chat.id, name: 'Renamed group', icon: { color: '#4db6ac', emoji: 'R' }, background: '#f2b880',
+  const updated = await alice.call("chats.update", {
+    fileId: chat.id,
+    name: "Renamed group",
+    icon: { color: "#4db6ac", emoji: "R" },
+    background: "#f2b880",
   });
-  equal(updated.chat.name, 'Renamed group', 'the admin can rename the chat');
-  equal(updated.chat.background, '#f2b880', 'the background is stored');
-  const renamed = await alice.call('chats.list');
-  equal(renamed.chats[0].name, 'Renamed group', 'the list carries the new name');
-  equal(renamed.chats[0].background, '#f2b880', 'the list carries the background');
-  const deniedUpdate = await bob.call('chats.update', { fileId: chat.id, name: 'Not mine' });
-  equal(deniedUpdate.error.code, 403, 'a member cannot customise the chat');
+  equal(updated.chat.name, "Renamed group", "the admin can rename the chat");
+  equal(updated.chat.background, "#f2b880", "the background is stored");
+  const renamed = await alice.call("chats.list");
+  equal(
+    renamed.chats[0].name,
+    "Renamed group",
+    "the list carries the new name",
+  );
+  equal(
+    renamed.chats[0].background,
+    "#f2b880",
+    "the list carries the background",
+  );
+  const deniedUpdate = await bob.call("chats.update", {
+    fileId: chat.id,
+    name: "Not mine",
+  });
+  equal(deniedUpdate.error.code, 403, "a member cannot customise the chat");
 });
 
-Deno.test('assistant chats stay out of the group chat list', async () => {
+Deno.test("assistant chats stay out of the group chat list", async () => {
   const world = await makeWorld();
-  const owner = await newUser(world, 'assistantowner');
-  const chats = await owner.call('files.mkdir', { name: 'chats', parentId: '' });
-  const content = JSON.stringify({
-    app: 'yoph-chats', version: 2, id: 'ai_chat', title: 'Assistant chat',
-    icon: { color: '#dd7e6b', emoji: 'A' }, messages: [{ role: 'user', text: 'Hello' }],
+  const owner = await newUser(world, "assistantowner");
+  const chats = await owner.call("files.mkdir", {
+    name: "chats",
+    parentId: "",
   });
-  const made = await owner.call('files.put', {
-    files: [{ name: 'assistant.yophchat', parentId: chats.file.id, app: 'yoph-chats', content }],
+  const content = JSON.stringify({
+    app: "yoph-chats",
+    version: 2,
+    id: "ai_chat",
+    title: "Assistant chat",
+    icon: { color: "#dd7e6b", emoji: "A" },
+    messages: [{ role: "user", text: "Hello" }],
+  });
+  const made = await owner.call("files.put", {
+    files: [{
+      name: "assistant.yophchat",
+      parentId: chats.file.id,
+      app: "yoph-chats",
+      content,
+    }],
   });
   const file = made.files[0];
-  equal(file.path, '/chats/assistant.yophchat', 'the assistant chat lives in /chats');
+  equal(
+    file.path,
+    "/chats/assistant.yophchat",
+    "the assistant chat lives in /chats",
+  );
 
-  const listed = await owner.call('chats.list');
-  equal(listed.chats.length, 0, 'the assistant chat is not a group chat');
-  const refused = await owner.call('chats.send', { fileId: file.id, text: 'wrong app' });
-  equal(refused.error.code, 404, 'group chat actions refuse an assistant chat');
+  const listed = await owner.call("chats.list");
+  equal(listed.chats.length, 0, "the assistant chat is not a group chat");
+  const refused = await owner.call("chats.send", {
+    fileId: file.id,
+    text: "wrong app",
+  });
+  equal(refused.error.code, 404, "group chat actions refuse an assistant chat");
 });
 
-Deno.test('a chat file without the app tag is still a chat', async () => {
+Deno.test("a chat file without the app tag is still a chat", async () => {
   const world = await makeWorld();
-  const alice = await newUser(world, 'alice');
-  const data = await alice.call('files.mkdir', { name: 'data', parentId: '' });
-  const chats = await alice.call('files.mkdir', { name: 'chats', parentId: data.file.id });
-  const content = JSON.stringify({
-    app: 'yoph-chats', version: 2, id: 'g_legacy', name: 'Legacy group',
-    icon: { color: '#dd7e6b', emoji: 'L' },
-    adminId: alice.user.id, adminName: alice.user.displayName,
-    createdAt: 1, updatedAt: 1, messages: [],
+  const alice = await newUser(world, "alice");
+  const data = await alice.call("files.mkdir", { name: "data", parentId: "" });
+  const chats = await alice.call("files.mkdir", {
+    name: "chats",
+    parentId: data.file.id,
   });
-  const made = await alice.call('files.put', {
-    files: [{ name: 'g_legacy.json', parentId: chats.file.id, content }],
+  const content = JSON.stringify({
+    app: "yoph-chats",
+    version: 2,
+    id: "g_legacy",
+    name: "Legacy group",
+    icon: { color: "#dd7e6b", emoji: "L" },
+    adminId: alice.user.id,
+    adminName: alice.user.displayName,
+    createdAt: 1,
+    updatedAt: 1,
+    messages: [],
+  });
+  const made = await alice.call("files.put", {
+    files: [{ name: "g_legacy.json", parentId: chats.file.id, content }],
   });
   const chat = made.files[0];
-  equal(chat.path, '/data/chats/g_legacy.json', 'the chat keeps its path');
+  equal(chat.path, "/data/chats/g_legacy.json", "the chat keeps its path");
 
-  const listed = await alice.call('chats.list');
-  equal(listed.chats.length, 1, 'the path marks it as a chat');
-  equal(listed.chats[0].id, 'g_legacy', 'with its JSON id');
+  const listed = await alice.call("chats.list");
+  equal(listed.chats.length, 1, "the path marks it as a chat");
+  equal(listed.chats[0].id, "g_legacy", "with its JSON id");
 
-  const sent = await alice.call('chats.send', { fileId: chat.id, text: 'Still works.' });
-  assert(!sent.error, 'a message can be sent: ' + JSON.stringify(sent));
-  equal(sent.message.text, 'Still works.', 'the message is stored');
+  const sent = await alice.call("chats.send", {
+    fileId: chat.id,
+    text: "Still works.",
+  });
+  assert(!sent.error, "a message can be sent: " + JSON.stringify(sent));
+  equal(sent.message.text, "Still works.", "the message is stored");
 });
 
-Deno.test('old chat files migrate their message list once', async () => {
+Deno.test("old chat files migrate their message list once", async () => {
   const world = await makeWorld();
-  const alice = await newUser(world, 'alice');
+  const alice = await newUser(world, "alice");
   const old = [{
-    id: 'm_old', at: 1700000000000, authorId: alice.user.id, authorName: 'Alice',
-    authorUsername: 'alice', kind: 'text', text: 'from the old file',
+    id: "m_old",
+    at: 1700000000000,
+    authorId: alice.user.id,
+    authorName: "Alice",
+    authorUsername: "alice",
+    kind: "text",
+    text: "from the old file",
   }];
-  const chat = await makeChat(alice, 'Old group', 'g_old', old);
+  const chat = await makeChat(alice, "Old group", "g_old", old);
 
-  const messages = await alice.call('chats.messages', { fileId: chat.id, after: 0 });
-  equal(messages.messages.length, 1, 'the old message moved across');
-  equal(messages.messages[0].text, 'from the old file', 'with its text');
+  const messages = await alice.call("chats.messages", {
+    fileId: chat.id,
+    after: 0,
+  });
+  equal(messages.messages.length, 1, "the old message moved across");
+  equal(messages.messages[0].text, "from the old file", "with its text");
 
-  const raw = await alice.call('files.get', { ids: [chat.id] });
+  const raw = await alice.call("files.get", { ids: [chat.id] });
   const saved = JSON.parse(raw.files[0].content);
-  equal(saved.messages.length, 0, 'the old list is cleared from the file');
-  equal(saved.version, 2, 'the file is marked as the new shape');
+  equal(saved.messages.length, 0, "the old list is cleared from the file");
+  equal(saved.version, 2, "the file is marked as the new shape");
 });
 
-Deno.test('chat system and AI messages keep their own identity', async () => {
+Deno.test("chat system and AI messages keep their own identity", async () => {
   const world = await makeWorld();
-  const alice = await newUser(world, 'alice');
-  const chat = await makeChat(alice, 'Helpers', 'g_ai');
+  const alice = await newUser(world, "alice");
+  const chat = await makeChat(alice, "Helpers", "g_ai");
 
-  const sys = await alice.call('chats.system', { fileId: chat.id, text: 'Alice created the group.' });
-  equal(sys.message.kind, 'system', 'system messages are marked');
-  equal(sys.message.authorName, 'System', 'and signed by the system');
+  const sys = await alice.call("chats.system", {
+    fileId: chat.id,
+    text: "Alice created the group.",
+  });
+  equal(sys.message.kind, "system", "system messages are marked");
+  equal(sys.message.authorName, "System", "and signed by the system");
 
-  const ai = await alice.call('chats.ai', { fileId: chat.id, text: 'Hello from Yoph AI.' });
-  equal(ai.message.kind, 'ai', 'AI messages are marked');
-  equal(ai.message.authorId, 'ai', 'with the AI identity');
-  equal(ai.message.avatar.color, '#dd7e6b', 'and the accent colour');
+  const ai = await alice.call("chats.ai", {
+    fileId: chat.id,
+    text: "Hello from Yoph AI.",
+  });
+  equal(ai.message.kind, "ai", "AI messages are marked");
+  equal(ai.message.authorId, "ai", "with the AI identity");
+  equal(ai.message.avatar.color, "#dd7e6b", "and the accent colour");
 });
 
-Deno.test('forms: a fill link accepts answers without exposing the responses', async () => {
+Deno.test("forms: a fill link accepts answers without exposing the responses", async () => {
   const world = await makeWorld();
-  const owner = await newUser(world, 'formowner');
-  const guest = await newUser(world, 'formguest');
-  const folder = await owner.call('files.mkdir', { name: 'Forms', parentId: '' });
+  const owner = await newUser(world, "formowner");
+  const guest = await newUser(world, "formguest");
+  const folder = await owner.call("files.mkdir", {
+    name: "Forms",
+    parentId: "",
+  });
   const content = JSON.stringify({
-    app: 'yoph-form', version: 1, title: 'Feedback', description: 'Tell us.',
+    app: "yoph-form",
+    version: 1,
+    title: "Feedback",
+    description: "Tell us.",
     accepting: true,
-    questions: [{ id: 'q1', type: 'text', label: 'Your name', required: true }],
+    questions: [{ id: "q1", type: "text", label: "Your name", required: true }],
     responses: [],
   });
-  const made = await owner.call('files.put', {
-    files: [{ name: 'feedback.yophform', parentId: folder.file.id, app: 'yoph-form', content }],
+  const made = await owner.call("files.put", {
+    files: [{
+      name: "feedback.yophform",
+      parentId: folder.file.id,
+      app: "yoph-form",
+      content,
+    }],
   });
   const fileId = made.files[0].id;
 
-  const link = await owner.call('forms.link', { fileId });
-  assert(link.token, 'the owner gets a fill token');
-  const again = await owner.call('forms.link', { fileId });
-  equal(again.token, link.token, 'asking again reuses the same token');
+  const link = await owner.call("forms.link", { fileId });
+  assert(link.token, "the owner gets a fill token");
+  const again = await owner.call("forms.link", { fileId });
+  equal(again.token, link.token, "asking again reuses the same token");
 
-  const pub = await world.caller().call('forms.public', { token: link.token });
-  equal(pub.form.title, 'Feedback', 'the public form shows its title');
-  equal(pub.form.questions.length, 1, 'with its questions');
-  assert(pub.form.responses === undefined, 'the public form never exposes responses');
+  const pub = await world.caller().call("forms.public", { token: link.token });
+  equal(pub.form.title, "Feedback", "the public form shows its title");
+  equal(pub.form.questions.length, 1, "with its questions");
+  assert(
+    pub.form.responses === undefined,
+    "the public form never exposes responses",
+  );
 
-  const missing = await world.caller().call('forms.submit', { token: link.token, answers: {} });
-  equal(missing.error.code, 400, 'a required answer is enforced');
+  const missing = await world.caller().call("forms.submit", {
+    token: link.token,
+    answers: {},
+  });
+  equal(missing.error.code, 400, "a required answer is enforced");
 
-  const anon = await world.caller().call('forms.submit', { token: link.token, answers: { q1: 'Ada' } });
-  assert(!anon.error, 'a signed-out person can answer: ' + JSON.stringify(anon));
-  const signed = await guest.call('forms.submit', { token: link.token, answers: { q1: 'Grace' } });
-  assert(!signed.error, 'a signed-in person can answer: ' + JSON.stringify(signed));
+  const anon = await world.caller().call("forms.submit", {
+    token: link.token,
+    answers: { q1: "Ada" },
+  });
+  assert(
+    !anon.error,
+    "a signed-out person can answer: " + JSON.stringify(anon),
+  );
+  const signed = await guest.call("forms.submit", {
+    token: link.token,
+    answers: { q1: "Grace" },
+  });
+  assert(
+    !signed.error,
+    "a signed-in person can answer: " + JSON.stringify(signed),
+  );
 
-  const got = await owner.call('forms.get', { fileId });
-  equal(got.form.responses.length, 2, 'the owner sees both responses');
-  equal(got.form.responses[0].user, null, 'the signed-out response has no account');
-  equal(got.form.responses[1].user.username, 'formguest', 'the signed-in response keeps its author');
+  const got = await owner.call("forms.get", { fileId });
+  equal(got.form.responses.length, 2, "the owner sees both responses");
+  equal(
+    got.form.responses[0].user,
+    null,
+    "the signed-out response has no account",
+  );
+  equal(
+    got.form.responses[1].user.username,
+    "formguest",
+    "the signed-in response keeps its author",
+  );
 
-  const stranger = await guest.call('forms.get', { fileId });
-  equal(stranger.error.code, 404, 'a fill link is not a file share');
+  const stranger = await guest.call("forms.get", { fileId });
+  equal(stranger.error.code, 404, "a fill link is not a file share");
 
-  const share = await owner.call('shares.create', { fileId, mode: 'view' });
-  await guest.call('shares.accept', { token: share.link.token });
-  const shared = await guest.call('forms.get', { fileId });
-  equal(shared.access, 'view', 'a normal file share opens the responses read only');
-  equal(shared.form.responses.length, 2, 'with both answers');
+  const share = await owner.call("shares.create", { fileId, mode: "view" });
+  await guest.call("shares.accept", { token: share.link.token });
+  const shared = await guest.call("forms.get", { fileId });
+  equal(
+    shared.access,
+    "view",
+    "a normal file share opens the responses read only",
+  );
+  equal(shared.form.responses.length, 2, "with both answers");
 });
 
-Deno.test('shares.create repairs a tokenless link from an older row', async () => {
+Deno.test("shares.create repairs a tokenless link from an older row", async () => {
   const world = await makeWorld();
-  const owner = await newUser(world, 'repairer');
-  const made = await owner.call('files.put', { files: [{ name: 'old.txt', parentId: '', content: 'old' }] });
+  const owner = await newUser(world, "repairer");
+  const made = await owner.call("files.put", {
+    files: [{ name: "old.txt", parentId: "", content: "old" }],
+  });
   const fileId = made.files[0].id;
-  await world.pg.query("insert into shares (id, file_id, owner_id, mode, token) values ('old-share', $1, $2, 'view', null)", [fileId, owner.user.id]);
-  const link = await owner.call('shares.create', { fileId, mode: 'view' });
-  assert(link.link.token, 'the existing row gets a token');
-  const peek = await world.caller().call('shares.peek', { token: link.link.token });
-  equal(peek.file.name, 'old.txt', 'the repaired token resolves to the file');
+  await world.pg.query(
+    "insert into shares (id, file_id, owner_id, mode, token) values ('old-share', $1, $2, 'view', null)",
+    [fileId, owner.user.id],
+  );
+  const link = await owner.call("shares.create", { fileId, mode: "view" });
+  assert(link.link.token, "the existing row gets a token");
+  const peek = await world.caller().call("shares.peek", {
+    token: link.link.token,
+  });
+  equal(peek.file.name, "old.txt", "the repaired token resolves to the file");
+});
+
+async function fixedUser(
+  world: Awaited<ReturnType<typeof makeWorld>>,
+  id: string,
+  username: string,
+) {
+  await world.db.query(
+    "insert into users (id, username, display_name, salt, hash) values ($1, $2, $3, $4, $5)",
+    [
+      id,
+      username,
+      username[0].toUpperCase() + username.slice(1),
+      "salt",
+      "hash",
+    ],
+  );
+  const token = await world.api.store.createSession(id, "test");
+  return { token, user: { id, username }, call: world.caller(token).call };
+}
+
+Deno.test("admin: owner is permanent, other admins can be added and removed", async () => {
+  const world = await makeWorld();
+  const owner = await fixedUser(world, ADMIN_USER_ID, "yoph");
+  const person = await newUser(world, "helper");
+
+  const session = await owner.call("auth.session");
+  equal(session.admin, true, "the fixed owner id is an admin");
+  const users = await owner.call("admin.users");
+  assert(
+    users.users.some((row: any) => row.user.id === person.user.id),
+    "the admin sees every account",
+  );
+
+  const refused = await person.call("admin.users");
+  equal(
+    refused.error.code,
+    403,
+    "a normal account cannot open the admin panel",
+  );
+
+  const added = await owner.call("admin.admins.add", { username: "helper" });
+  assert(
+    !added.error,
+    "the owner can add another admin: " + JSON.stringify(added),
+  );
+  const helperSession = await person.call("auth.session");
+  equal(helperSession.admin, true, "the new admin gets the flag immediately");
+  const helperUsers = await person.call("admin.users");
+  assert(helperUsers.users, "the new admin can read accounts");
+
+  const permanent = await owner.call("admin.admins.remove", {
+    userId: ADMIN_USER_ID,
+  });
+  equal(permanent.error.code, 403, "the fixed owner cannot be removed");
+
+  const removed = await owner.call("admin.admins.remove", {
+    userId: person.user.id,
+  });
+  assert(!removed.error, "an added admin can be removed");
+  const after = await person.call("admin.users");
+  equal(after.error.code, 403, "removal takes effect immediately");
+});
+
+Deno.test("admin: files and chats are readable without a share", async () => {
+  const world = await makeWorld();
+  const owner = await fixedUser(world, ADMIN_USER_ID, "yoph");
+  const person = await newUser(world, "debugme");
+
+  const data = await person.call("files.mkdir", { name: "data", parentId: "" });
+  const chats = await person.call("files.mkdir", {
+    name: "chats",
+    parentId: data.file.id,
+  });
+  const chat = await person.call("files.put", {
+    files: [{
+      name: "debug.yophchat",
+      parentId: chats.file.id,
+      app: "yoph-chats",
+      content: JSON.stringify({
+        app: "yoph-chats",
+        version: 2,
+        name: "Debug chat",
+        messages: [],
+      }),
+    }],
+  });
+  const chatId = chat.files[0].id;
+  await person.call("chats.send", {
+    fileId: chatId,
+    text: "only for debugging",
+  });
+
+  const files = await owner.call("admin.files", { userId: person.user.id });
+  assert(
+    files.files.some((row: any) => row.id === chatId),
+    "the admin sees the account files",
+  );
+  const opened = await owner.call("admin.file", { fileId: chatId });
+  assert(/Debug chat/.test(opened.content), "the admin can read file contents");
+
+  const chatList = await owner.call("admin.chats", { userId: person.user.id });
+  const listed = chatList.chats.find((row: any) => row.id === chatId);
+  assert(listed, "the admin sees the account chats");
+  equal(listed.messageCount, 1, "the chat count comes from the message table");
+
+  const messages = await owner.call("admin.chat", { fileId: chatId });
+  equal(messages.format, "group", "a group chat is marked as such");
+  equal(
+    messages.messages[0].text,
+    "only for debugging",
+    "the admin reads the message",
+  );
+  equal(messages.file.access, "owner", "admin access is not a share");
+
+  const refused = await person.call("admin.files", { userId: person.user.id });
+  equal(
+    refused.error.code,
+    403,
+    "a normal account cannot use the debug reader",
+  );
+});
+
+Deno.test("popup: users see it once, edits do not repeat, delete stops it", async () => {
+  const world = await makeWorld();
+  const owner = await fixedUser(world, ADMIN_USER_ID, "yoph");
+  const one = await newUser(world, "popone");
+  const two = await newUser(world, "poptwo");
+
+  const made = await owner.call("admin.popup.save", {
+    title: "Maintenance",
+    body: "Back at six.",
+  });
+  assert(made.popup.id, "the admin creates a popup");
+  const first = await one.call("popup.current");
+  equal(first.popup.title, "Maintenance", "a signed-in user receives it");
+  equal(first.popup.body, "Back at six.", "the contents travel with it");
+
+  await one.call("popup.dismiss", { id: made.popup.id });
+  const again = await one.call("popup.current");
+  equal(again.popup, null, "a dismissed popup does not return");
+
+  const second = await two.call("popup.current");
+  equal(
+    second.popup.title,
+    "Maintenance",
+    "another user still sees the live popup",
+  );
+
+  await owner.call("admin.popup.save", {
+    title: "Updated",
+    body: "New words.",
+  });
+  const dismissedAgain = await one.call("popup.current");
+  equal(
+    dismissedAgain.popup,
+    null,
+    "editing the same popup does not show it again",
+  );
+  const updated = await two.call("popup.current");
+  equal(
+    updated.popup.title,
+    "Updated",
+    "a user who has not dismissed sees the edit",
+  );
+
+  const status = await owner.call("admin.popup.get");
+  equal(status.dismissed, 1, "the admin sees how many dismissed it");
+
+  const fresh = await owner.call("admin.popup.save", {
+    title: "New one",
+    body: "Again.",
+    newPopup: true,
+  });
+  assert(fresh.popup.id !== made.popup.id, "a new popup gets a new id");
+  const afterNew = await one.call("popup.current");
+  equal(
+    afterNew.popup.title,
+    "New one",
+    "even a previous dismisser sees a new popup",
+  );
+
+  await owner.call("admin.popup.delete");
+  equal(
+    (await one.call("popup.current")).popup,
+    null,
+    "deleting stops it for everyone",
+  );
+  equal(
+    (await two.call("popup.current")).popup,
+    null,
+    "including people who never dismissed it",
+  );
+
+  const anonymous = await world.caller().call("popup.current");
+  equal(anonymous.error.code, 401, "popups need a signed-in user");
+  const refused = await one.call("admin.popup.get");
+  equal(refused.error.code, 403, "only admins can edit popups");
 });

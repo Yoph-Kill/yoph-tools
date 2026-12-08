@@ -302,9 +302,11 @@ const UI = (() => {
     ['timeline', 'timeline.html', 'Timeline', 'timeline'],
     ['paint', 'paint.html', 'Paint', 'paint'],
     ['ai', 'ai.html', 'Yoph AI', 'ai'],
+    ['admin', 'admin.html', 'Admin', 'shield'],
   ];
   const RAIL_DEFAULT = ['word', 'planner', 'calendar', 'chats', 'paint', 'ai'];
   const RAIL_BY_ID = Object.fromEntries(RAIL_APPS.map(app => [app[0], app]));
+  const isAdmin = () => typeof Cloud !== 'undefined' && Cloud.isAdmin;
   const ALIAS = { 'index.html': 'home', 'word-editor.html': 'word', 'paint-canvas.html': 'paint', 'text-editor.html': 'text', 'chats.html': 'chat' };
 
   function currentFile() {
@@ -322,7 +324,11 @@ const UI = (() => {
   function railApps() {
     const saved = String(prefs.get('railApps') || '').split(',').filter(Boolean);
     const chosen = [];
-    for (const id of saved) if (RAIL_BY_ID[id] && !chosen.includes(id)) chosen.push(id);
+    for (const id of saved) {
+      if (chosen.length >= 6) break;
+      if (id === 'admin' && !isAdmin()) continue;
+      if (RAIL_BY_ID[id] && !chosen.includes(id)) chosen.push(id);
+    }
     if (!chosen.length) {
       for (const id of RAIL_DEFAULT) if (!chosen.includes(id)) chosen.push(id);
     }
@@ -689,7 +695,10 @@ const UI = (() => {
     icon, boot, toast, dialog, prompt, choose, confirm, openSettings, prefs, dirty,
     theme, aiConfig, aiBuiltinKey: () => AI_BUILTIN_KEY, saveAIConfig, fmtBytes, fmtDate, fmtTime, esc, currentFile,
     providers: () => AI_PROVIDERS, activeKey,
-    railApps, railAppChoices: () => RAIL_APPS.map(([id, href, label, ic]) => ({ id, href, label, ic })),
+    railApps, isAdmin,
+    railAppChoices: () => RAIL_APPS
+      .filter(([id]) => id !== 'admin' || isAdmin())
+      .map(([id, href, label, ic]) => ({ id, href, label, ic })),
     nav: () => NAV.concat(NAV_BOTTOM).map(([href, label, ic, core]) => ({ href, label, ic, core })),
   };
 })();

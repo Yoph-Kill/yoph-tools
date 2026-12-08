@@ -16,6 +16,7 @@ const Cloud = (() => {
 
   let token = localStorage.getItem(K_TOKEN) || '';
   let user = null;
+  let admin = false;
   try { user = JSON.parse(localStorage.getItem(K_USER) || 'null'); } catch (_) { user = null; }
   let adapter = null;
   let lastSync = '';
@@ -59,9 +60,10 @@ const Cloud = (() => {
     return data;
   }
 
-  function remember(nextToken, nextUser) {
+  function remember(nextToken, nextUser, nextAdmin) {
     token = nextToken;
     user = nextUser;
+    admin = Boolean(nextAdmin);
     localStorage.setItem(K_TOKEN, token);
     localStorage.setItem(K_USER, JSON.stringify(user));
   }
@@ -69,6 +71,7 @@ const Cloud = (() => {
   function forget() {
     token = '';
     user = null;
+    admin = false;
     localStorage.removeItem(K_TOKEN);
     localStorage.removeItem(K_USER);
   }
@@ -77,7 +80,7 @@ const Cloud = (() => {
     if (!token) return null;
     try {
       const data = await call('auth.session');
-      remember(token, data.user);
+      remember(token, data.user, data.admin);
       return user;
     } catch (err) {
       if (err.code === 401) forget();
@@ -87,13 +90,13 @@ const Cloud = (() => {
 
   async function signIn(username, password) {
     const data = await call('auth.login', { username, password, device: deviceName() }, { anonymous: true });
-    remember(data.token, data.user);
+    remember(data.token, data.user, data.admin);
     return user;
   }
 
   async function signUp(details) {
     const data = await call('auth.register', Object.assign({ device: deviceName() }, details), { anonymous: true });
-    remember(data.token, data.user);
+    remember(data.token, data.user, data.admin);
     return user;
   }
 
@@ -805,6 +808,7 @@ const Cloud = (() => {
   return {
     get user() { return user; },
     get signedIn() { return Boolean(token && user); },
+    get isAdmin() { return Boolean(admin); },
     get hasToken() { return Boolean(token); },
     /* True once this page has read the account, so stores know the tree is
        the account's and not an empty placeholder. */
@@ -841,17 +845,30 @@ const Cloud = (() => {
     },
     async updateAccount(patch) {
       const data = await call('account.update', patch);
-      remember(token, data.user);
+      remember(token, data.user, admin);
       return data.user;
     },
     async updateCredentials(patch) {
       const data = await call('account.credentials', patch);
-      remember(token, data.user);
+      remember(token, data.user, admin);
       return data.user;
     },
     deleteAccount(password) { return call('account.delete', { password }); },
     getSettings() { return call('settings.get'); },
     saveSettings(settings) { return call('settings.set', { settings }); },
+    adminUsers() { return call('admin.users'); },
+    adminFiles(userId) { return call('admin.files', { userId }); },
+    adminFile(fileId) { return call('admin.file', { fileId }); },
+    adminChats(userId) { return call('admin.chats', { userId }); },
+    adminChat(fileId) { return call('admin.chat', { fileId }); },
+    adminAdmins() { return call('admin.admins'); },
+    addAdmin(details) { return call('admin.admins.add', details); },
+    removeAdmin(userId) { return call('admin.admins.remove', { userId }); },
+    adminPopup() { return call('admin.popup.get'); },
+    savePopup(popup) { return call('admin.popup.save', popup); },
+    deletePopup() { return call('admin.popup.delete'); },
+    currentPopup() { return call('popup.current'); },
+    dismissPopup(id) { return call('popup.dismiss', { id }); },
     createShare(fileId, mode, targetUserId) { return call('shares.create', { fileId, mode, targetUserId }); },
     async addByUsername(fileId, username, mode) {
       const found = await call('users.find', { username });
