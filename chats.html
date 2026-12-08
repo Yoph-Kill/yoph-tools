@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=90">
+<link rel="stylesheet" href="assets/site.css?v=91">
 </head>
 <body>
 <div class="app chats-app">
@@ -57,6 +57,7 @@
           <div class="chats-messages" id="chats-messages" aria-live="polite"></div>
           <div class="chats-reply" id="chats-reply" hidden></div>
           <div class="chats-composer" id="chats-composer">
+            <button class="btn icon" id="chats-image" title="Send an image" aria-label="Send an image"></button>
             <button class="btn icon" id="chats-file" title="Share a file" aria-label="Share a file"></button>
             <textarea class="chats-input" id="chats-input" rows="1" maxlength="4000" placeholder="Message the group…" title="Use @YophAI to summon the assistant" aria-autocomplete="list" aria-controls="chats-mentions" aria-expanded="false"></textarea>
             <button class="btn primary icon" id="chats-send" title="Send" aria-label="Send"></button>
@@ -68,15 +69,16 @@
   </main>
 </div>
 
-<script src="assets/vfs.js?v=65"></script>
-<script src="assets/cloud.js?v=77"></script>
+<script src="assets/vfs.js?v=68"></script>
+<script src="assets/cloud.js?v=78"></script>
 <script src="assets/icons.js?v=68"></script>
-<script src="assets/ui.js?v=82"></script>
+<script src="assets/ui.js?v=83"></script>
+<script src="assets/image-tools.js?v=1"></script>
 <script src="assets/chat-notify.js?v=4"></script>
-<script src="assets/help-data.js?v=107"></script>
+<script src="assets/help-data.js?v=110"></script>
 <script src="assets/ai.js?v=76"></script>
-<script src="assets/chat-store.js?v=17"></script>
-<script src="assets/app-chats.js?v=19"></script>
+<script src="assets/chat-store.js?v=19"></script>
+<script src="assets/app-chats.js?v=21"></script>
 <script src="assets/popup.js?v=2"></script>
 <script src="assets/viewport.js?v=1"></script>
 </body>

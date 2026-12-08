@@ -15,6 +15,7 @@ export type UserRow = {
 export type FileRow = {
   id: string; owner_id: string; parent_id: string | null; name: string; path: string;
   type: string; app: string; content?: string; size: number; rev: number;
+  storage?: string; remote_id?: string | null; mime?: string;
   created_at: string; updated_at: string;
 };
 
@@ -56,6 +57,9 @@ export function fileMeta(row: any) {
     parentId: String(row.parent_id || ''),
     type: String(row.type),
     app: String(row.app || ''),
+    storage: String(row.storage || 'supabase'),
+    mime: String(row.mime || ''),
+    remote: String(row.storage || 'supabase') === 'drive',
     rev: Number(row.rev),
     size: Number(row.size),
     updatedAt: String(row.updated_at || ''),
@@ -316,7 +320,7 @@ export function makeStore(db: Db) {
       return db.query<any>(
         `${GRANTED}
          select f.id, f.owner_id, f.parent_id, f.name, f.path, f.type, f.app, f.rev, f.size,
-                f.updated_at, f.created_at,
+                f.storage, f.mime, f.updated_at, f.created_at,
                 coalesce(g.mode, case when f.owner_id = $1 then 'owner' end) as access,
                 u.username as owner_username, u.display_name as owner_name,
                 u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.created_at as owner_created
@@ -334,7 +338,8 @@ export function makeStore(db: Db) {
         `${GRANTED}
          select f.id, f.content from files f
            left join granted g on g.id = f.id
-          where (f.owner_id = $1 or g.id is not null) and f.type <> 'folder'`,
+          where (f.owner_id = $1 or g.id is not null) and f.type <> 'folder'
+            and coalesce(f.storage, 'supabase') = 'supabase'`,
         [userId],
       );
     },
@@ -385,6 +390,16 @@ export function makeStore(db: Db) {
     async accountBytes(userId: string, exceptId?: string) {
       const row = await one<{ total: string }>(
         `select coalesce(sum(size), 0) as total from files
+          where owner_id = $1 and type = 'file' and coalesce(storage, 'supabase') = 'supabase'
+            and ($2 = '' or id <> $2)`,
+        [userId, exceptId || ''],
+      );
+      return Number(row ? row.total : 0);
+    },
+
+    async totalBytes(userId: string, exceptId?: string) {
+      const row = await one<{ total: string }>(
+        `select coalesce(sum(size), 0) as total from files
           where owner_id = $1 and type = 'file' and ($2 = '' or id <> $2)`,
         [userId, exceptId || ''],
       );
@@ -393,10 +408,11 @@ export function makeStore(db: Db) {
 
     async insertFile(row: FileRow) {
       await db.query(
-        `insert into files (id, owner_id, parent_id, name, path, type, app, content, size, rev, created_at, updated_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
+        `insert into files (id, owner_id, parent_id, name, path, type, app, content, size, rev, storage, remote_id, mime, created_at, updated_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)`,
         [row.id, row.owner_id, row.parent_id, row.name, row.path, row.type, row.app,
-          row.content || '', row.size, row.rev, row.created_at],
+          row.content || '', row.size, row.rev, row.storage || 'supabase', row.remote_id || null,
+          row.mime || '', row.created_at],
       );
     },
 
@@ -404,6 +420,32 @@ export function makeStore(db: Db) {
       await db.query(
         'update files set content = $2, size = $3, rev = $4, updated_at = now() where id = $1',
         [id, content, size, rev],
+      );
+    },
+
+    async updateFileRow(id: string, patch: {
+      content: string; size: number; rev: number; storage: string; remote_id?: string | null; mime?: string;
+    }) {
+      await db.query(
+        `update files set content = $2, size = $3, rev = $4, storage = $5,
+                remote_id = $6, mime = $7, updated_at = now() where id = $1`,
+        [id, patch.content, patch.size, patch.rev, patch.storage, patch.remote_id || null, patch.mime || ''],
+      );
+    },
+
+    async filesUnder(userId: string, ids: string[]) {
+      if (!ids.length) return [] as any[];
+      const rows = await db.query<any>(
+        'select id, path from files where owner_id = $1 and id = any($2::text[])',
+        [userId, ids],
+      );
+      if (!rows.length) return [] as any[];
+      const paths = rows.map(row => String(row.path));
+      return db.query<any>(
+        `select * from files where owner_id = $1
+          and (id = any($2::text[])
+            or exists (select 1 from unnest($3::text[]) as p where files.path like p || '/%'))`,
+        [userId, ids, paths],
       );
     },
 
@@ -619,6 +661,36 @@ export function makeStore(db: Db) {
     async chatMessageCount(fileId: string) {
       const row = await one<{ n: string }>('select count(*) as n from chat_messages where file_id = $1', [fileId]);
       return Number(row ? row.n : 0);
+    },
+
+    async chatMessageIds(fileId: string) {
+      const rows = await db.query<{ id: string }>('select id from chat_messages where file_id = $1', [fileId]);
+      return new Set(rows.map(row => String(row.id)));
+    },
+
+    async deleteChatMessagesForImageFiles(ids: string[]) {
+      if (!ids.length) return;
+      await db.query(
+        `delete from chat_messages where file->>'fileId' = any($1::text[])`,
+        [ids],
+      );
+    },
+
+    /* An image in a group is readable by the group, even though the file
+       itself was never shared as a link. */
+    async chatImageFileFor(userId: string, id: string) {
+      return one<any>(
+        `select f.* from files f
+          where f.id = $2 and exists (
+            select 1 from chat_messages cm join files chat on chat.id = cm.file_id
+             where cm.file->>'fileId' = $2
+               and (chat.owner_id = $1 or exists (
+                 select 1 from shares s where s.file_id = chat.id
+                   and s.target_user_id = $1 and not s.revoked
+               ))
+          )`,
+        [userId, id],
+      );
     },
 
     async chatMessages(fileId: string, after: number, limit: number) {

@@ -4,7 +4,7 @@
   const toc = document.getElementById('settings-toc');
   const searchInput = document.getElementById('settings-search');
   const prefs = UI.prefs;
-  const ACCOUNT_LIMIT = 15 * 1024 * 1024;
+  const ACCOUNT_LIMIT = 400 * 1024 * 1024;
   let savingSettings = false;
   let leaveWarned = false;
 
@@ -33,6 +33,7 @@
     ['account', 'Account'],
     ['appearance', 'Appearance'],
     ['writing', 'Writing'],
+    ['images', 'Images'],
     ['chats', 'Chats'],
     ['assistant', 'Assistant'],
     ['planner', 'Planner'],
@@ -120,6 +121,23 @@
         label: 'Ask before deleting',
         desc: 'Asks before deleting files.',
         control: sw('confirmDelete', 'Ask before deleting', p.confirmDelete === 'on'),
+      }));
+  }
+
+  function imagesHTML() {
+    const p = prefs.all();
+    return section('images', 'Images', '',
+      row({
+        keys: 'image webp convert conversion upload files',
+        label: 'Convert images to WebP',
+        desc: 'On by default. Turns PNG, JPEG and other image uploads into WebP before saving.',
+        control: sw('imageWebp', 'Convert images to WebP', p.imageWebp !== 'off'),
+      }) +
+      row({
+        keys: 'image compression size target quality upload files',
+        label: 'Compression target',
+        desc: 'Converted images are reduced until they fit this size.',
+        control: seg('imageTargetMb', p.imageTargetMb, [['5', '5 MB'], ['10', '10 MB'], ['15', '15 MB']]),
       }));
   }
 
@@ -228,7 +246,7 @@
       row({
         keys: 'storage usage space data account',
         label: 'Storage used',
-        desc: 'Space used by your files.',
+        desc: 'Space used by your files, including Google Drive.',
         control: `<div class="hint" id="usage-text">Measuring…</div>`,
       }) +
       row({
@@ -282,7 +300,7 @@
 
   function render() {
     body.innerHTML = [(typeof AccountSection !== 'undefined' ? AccountSection.html() : ''),
-      appearanceHTML(), writingHTML(), chatsHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML(),
+      appearanceHTML(), writingHTML(), imagesHTML(), chatsHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML(),
       `<div class="settings-save"><span class="hint" id="save-hint">Changes are kept until you save.</span>
         <button class="btn primary" id="save-settings" type="button">Save changes</button></div>`].join('');
     toc.innerHTML = SECTIONS.map(([id, title]) => `<a href="#s-${id}" data-toc="${id}">${title}</a>`).join('');

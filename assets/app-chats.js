@@ -22,6 +22,7 @@
   const INFO_TTL = 60 * 1000;
   const infoCache = new Map();
   const infoRequests = new Map();
+  const imageCache = new Map();
 
   const el = id => document.getElementById(id);
   const me = () => Cloud.user || { id: '', username: '', displayName: 'You', avatar: {} };
@@ -163,7 +164,8 @@
         const last = Chats.lastMessage(chat);
         let preview = 'No messages yet';
         if (last) {
-          if (last.kind === 'file') preview = 'Shared “' + ((last.file && last.file.name) || 'a file') + '”';
+          if (last.kind === 'image') preview = 'Shared an image';
+          else if (last.kind === 'file') preview = 'Shared “' + ((last.file && last.file.name) || 'a file') + '”';
           else if (last.kind === 'system') preview = last.text;
           else preview = (last.authorId === myId ? 'You: ' : '') + (last.text || '');
         }
@@ -314,6 +316,7 @@
           : 'Message the group…';
     el('chats-send').disabled = !canTalk;
     el('chats-file').disabled = !canTalk;
+    if (el('chats-image')) el('chats-image').disabled = !canTalk;
   }
 
   function renderReply() {
@@ -325,9 +328,11 @@
       bar.innerHTML = '';
       return;
     }
-    const text = message.kind === 'file'
-      ? 'Shared “' + ((message.file && message.file.name) || 'a file') + '”'
-      : String(message.text || '').slice(0, 140);
+    const text = message.kind === 'image'
+      ? 'Shared an image'
+      : message.kind === 'file'
+        ? 'Shared “' + ((message.file && message.file.name) || 'a file') + '”'
+        : String(message.text || '').slice(0, 140);
     bar.innerHTML = `<div class="chats-reply-line"><b>${esc(message.authorId === me().id ? 'You' : message.authorName)}</b><span>${esc(text)}</span></div>
       <button class="btn icon sm" type="button" data-reply-cancel title="Cancel reply" aria-label="Cancel reply">${UI.icon('close')}</button>`;
     bar.hidden = false;
@@ -458,6 +463,13 @@
 
   function messageBody(message) {
     const quote = quoteFor(message);
+    if (message.kind === 'image') {
+      const file = message.file || {};
+      return `${quote}<button class="chats-image" type="button" data-chat-image="${esc(file.fileId || '')}" data-image-name="${esc(file.name || 'image')}" title="Open image" aria-label="Open ${esc(file.name || 'image')}">
+        <img alt="${esc(file.name || 'Shared image')}" loading="lazy">
+        <span class="chats-image-loading">${UI.icon('image', 18)}<span>Loading image…</span></span>
+      </button>`;
+    }
     if (message.kind === 'file') {
       const file = message.file || {};
       const mode = file.mode === 'edit' ? 'Can edit' : 'Can view';
@@ -523,8 +535,171 @@
       </div>`;
     }
     box.innerHTML = html;
+    box.querySelectorAll('[data-chat-image]').forEach(button => loadChatImage(button));
     if (state.stick || atBottom) scrollBottom();
     else box.scrollTop = previousTop;
+  }
+
+  /* images -------------------------------------------------------------- */
+  async function loadChatImage(button) {
+    const id = button.dataset.chatImage;
+    const image = button.querySelector('img');
+    if (!id || !image) return;
+    const cached = imageCache.get(id);
+    if (cached) {
+      image.src = cached;
+      button.classList.add('is-ready');
+      return;
+    }
+    try {
+      const data = await Cloud.call('files.get', { ids: [id] });
+      const hit = (data.files || [])[0];
+      if (!hit || !/^data:image\//i.test(hit.content || '')) throw new Error('That image is gone.');
+      imageCache.set(id, hit.content);
+      if (!button.isConnected) return;
+      image.src = hit.content;
+      button.classList.add('is-ready');
+    } catch (err) {
+      if (!button.isConnected) return;
+      button.classList.add('is-missing');
+      const label = button.querySelector('.chats-image-loading span');
+      if (label) label.textContent = 'Image unavailable';
+    }
+  }
+
+  function closeImageViewer() {
+    const viewer = document.querySelector('.image-viewer');
+    if (!viewer) return;
+    viewer.remove();
+    document.removeEventListener('keydown', onViewerKey);
+  }
+
+  function onViewerKey(event) {
+    if (event.key === 'Escape') closeImageViewer();
+  }
+
+  function openImageViewer(src, name) {
+    closeImageViewer();
+    const viewer = document.createElement('div');
+    viewer.className = 'image-viewer';
+    viewer.innerHTML = `<div class="image-viewer-stage"><img src="${esc(src)}" alt="${esc(name || 'Image')}"></div>
+      <button class="image-viewer-close" type="button" aria-label="Close image">${UI.icon('close', 22)}</button>
+      <div class="image-viewer-zoom">
+        <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
+        <button type="button" data-zoom="reset" aria-label="Reset zoom">1×</button>
+        <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+      </div>`;
+    document.body.appendChild(viewer);
+    const img = viewer.querySelector('img');
+    let scale = 1;
+    let x = 0;
+    let y = 0;
+    let drag = null;
+    const paint = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+    const zoom = (next) => { scale = Math.max(0.25, Math.min(8, next)); paint(); };
+    viewer.addEventListener('click', event => {
+      if (event.target === viewer || event.target.classList.contains('image-viewer-stage') || event.target.closest('.image-viewer-close')) return closeImageViewer();
+      const button = event.target.closest('[data-zoom]');
+      if (!button) return;
+      if (button.dataset.zoom === 'in') zoom(scale * 1.25);
+      else if (button.dataset.zoom === 'out') zoom(scale / 1.25);
+      else { scale = 1; x = 0; y = 0; paint(); }
+    });
+    viewer.addEventListener('wheel', event => {
+      event.preventDefault();
+      zoom(scale * (event.deltaY < 0 ? 1.12 : 0.89));
+    }, { passive: false });
+    img.addEventListener('pointerdown', event => {
+      drag = { id: event.pointerId, x: event.clientX - x, y: event.clientY - y };
+      img.setPointerCapture(event.pointerId);
+    });
+    img.addEventListener('pointermove', event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      x = event.clientX - drag.x;
+      y = event.clientY - drag.y;
+      paint();
+    });
+    img.addEventListener('pointerup', () => { drag = null; });
+    img.addEventListener('pointercancel', () => { drag = null; });
+    document.addEventListener('keydown', onViewerKey);
+    paint();
+  }
+
+  async function sendImageFile(file) {
+    if (file.size > 15 * 1024 * 1024) throw new Error(file.name + ' is over 15 MB.');
+    const prepared = await ImageTools.prepare(file);
+    if (prepared.size > 15 * 1024 * 1024) throw new Error(file.name + ' is over 15 MB.');
+    await VFS.mkdir('/Images');
+    let path = '/Images/' + prepared.name;
+    let n = 2;
+    while (VFS.stat(path)) {
+      const dot = prepared.name.lastIndexOf('.');
+      path = '/Images/' + prepared.name.slice(0, dot) + ' ' + n++ + prepared.name.slice(dot);
+    }
+    await VFS.write(path, prepared.content);
+    const meta = await waitForImageMeta(path);
+    if (!meta || !meta.id) throw new Error('That image is still saving. Try again in a moment.');
+    return { name: path.split('/').pop(), fileId: meta.id, path, mime: prepared.mime, size: prepared.size, image: true };
+  }
+
+  async function waitForImageMeta(path) {
+    const until = Date.now() + 20000;
+    while (Date.now() < until) {
+      const meta = VFS.meta(path);
+      if (meta && meta.id) return meta;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    return null;
+  }
+
+  function sendImagePrompt() {
+    if (!state.current || !state.info || state.info.count < Chats.MIN_MEMBERS) return;
+    const images = VFS.files().filter(path => !path.startsWith('/data/') && ImageTools.isImage(path))
+      .sort((a, b) => base(a).localeCompare(base(b)));
+    const box = openSheet(`<h2>Send an image</h2>
+      <p class="section-desc">Pick an image from Files, or upload a new one. New images go to your Images folder and are sent as a picture, not a share link.</p>
+      <div class="chats-share-form">
+        <div class="field">
+          <label for="chats-image-pick">Image from Files</label>
+          <select class="input" id="chats-image-pick"${images.length ? '' : ' disabled'}>
+            ${images.length ? images.map(path => `<option value="${esc(path)}">${esc(base(path))}</option>`).join('') : '<option>No images yet</option>'}
+          </select>
+        </div>
+      </div>
+      <input type="file" id="chats-image-file" accept="image/*" hidden>
+      <div class="actions">
+        <button class="btn ghost" data-close="1" type="button">Cancel</button>
+        <button class="btn outline" id="chats-image-upload" type="button">${UI.icon('upload')}Upload</button>
+        <button class="btn primary" id="chats-image-send" type="button"${images.length ? '' : ' disabled'}>Send</button>
+      </div>`);
+    const upload = box.root.querySelector('#chats-image-upload');
+    const input = box.root.querySelector('#chats-image-file');
+    const send = box.root.querySelector('#chats-image-send');
+    const pick = box.root.querySelector('#chats-image-pick');
+    const finish = file => {
+      state.current = Chats.sendImage(state.current, file, { replyTo: state.replyTo ? state.replyTo.id : '' });
+      state.replyTo = null;
+      renderReply();
+      state.stick = true;
+      renderMessages();
+      renderList();
+      box.close();
+      el('chats-input').focus();
+    };
+    upload.addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      if (!input.files || !input.files[0]) return;
+      upload.disabled = true;
+      send.disabled = true;
+      try { finish(await sendImageFile(input.files[0])); }
+      catch (err) { upload.disabled = false; send.disabled = false; handleError(err); }
+    });
+    send.addEventListener('click', async () => {
+      if (!pick || !pick.value) return;
+      const meta = VFS.meta(pick.value);
+      if (!meta || !meta.id) return handleError(new Error('That image is still saving. Try again in a moment.'));
+      finish({ name: base(pick.value), fileId: meta.id, path: pick.value, mime: meta.mime || ImageTools.mimeForName(pick.value), size: meta.size, image: true });
+    });
   }
 
   /* actions ------------------------------------------------------------- */
@@ -1113,6 +1288,7 @@
     el('chats-info').innerHTML = UI.icon('group');
     el('chats-more').innerHTML = UI.icon('moreVert');
     el('chats-file').innerHTML = UI.icon('attachFile');
+    if (el('chats-image')) el('chats-image').innerHTML = UI.icon('image');
     el('chats-send').innerHTML = UI.icon('send');
     el('chats-mute').innerHTML = UI.icon('notifications');
 
@@ -1136,6 +1312,7 @@
       UI.toast(muted ? 'Notifications unmuted.' : 'Chat muted.');
     });
     el('chats-file').addEventListener('click', shareFile);
+    if (el('chats-image')) el('chats-image').addEventListener('click', sendImagePrompt);
     el('chats-send').addEventListener('click', send);
     el('chats-mentions').addEventListener('mousedown', event => {
       if (event.target.closest('[data-mention]')) event.preventDefault();
@@ -1194,6 +1371,12 @@
       state.stick = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
     });
     el('chats-messages').addEventListener('click', event => {
+      const picture = event.target.closest('[data-chat-image]');
+      if (picture) {
+        const src = picture.querySelector('img') && picture.querySelector('img').src;
+        if (src) openImageViewer(src, picture.dataset.imageName || 'Image');
+        return;
+      }
       const copy = event.target.closest('[data-copy-file]');
       if (copy) {
         event.preventDefault();

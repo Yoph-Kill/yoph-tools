@@ -2,8 +2,8 @@
  * the browser's own decoders, the same ImageMagick WASM build used by
  * Convert to it, and PDF.js when a PDF is opened. */
 (() => {
-  const FILE_LIMIT = 10 * 1024 * 1024;
-  const ACCOUNT_LIMIT = 15 * 1024 * 1024;
+  const FILE_LIMIT = 15 * 1024 * 1024;
+  const ACCOUNT_LIMIT = 400 * 1024 * 1024;
   const $ = id => document.getElementById(id);
   const drop = $('drop');
   const fileInput = $('file');
@@ -102,7 +102,7 @@
   }
 
   function usedBytes() {
-    return VFS.files().reduce((total, path) => total + bytesOf(VFS.read(path) || ''), 0);
+    return VFS.files().reduce((total, path) => total + VFS.sizeOf(path), 0);
   }
 
   function textOf(item) {
@@ -636,11 +636,11 @@
   async function saveOutput() {
     if (!output) return;
     const stored = output.bytes ? dataUrlFor(output.bytes, output.mime) : output.text;
-    const size = bytesOf(stored);
-    if (size > FILE_LIMIT) return UI.toast('That result is over 10 MB.');
+    const size = output.bytes ? output.bytes.length : bytesOf(output.text);
+    if (size > FILE_LIMIT) return UI.toast('That result is over 15 MB.');
     const target = '/Converted/' + output.name.replace(/[\\/:*?"<>|]/g, '');
-    const existing = VFS.stat(target) ? bytesOf(VFS.read(target) || '') : 0;
-    if (usedBytes() - existing + size > ACCOUNT_LIMIT) return UI.toast('Saving it would take the account over 15 MB. Delete a file first.');
+    const existing = VFS.sizeOf(target);
+    if (usedBytes() - existing + size > ACCOUNT_LIMIT) return UI.toast('Saving it would take the account over 400 MB. Delete a file first.');
     if (!VFS.stat('/Converted')) await VFS.mkdir('/Converted');
     if (VFS.stat(target)) {
       const ok = await UI.confirm({

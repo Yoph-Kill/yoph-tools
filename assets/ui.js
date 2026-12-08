@@ -54,10 +54,10 @@ const UI = (() => {
   const dirtyReasons = new Set();
   /* Hubs and file pickers can mark the shared cloud flag while a new file is
      being created. They are not editors, so they must not hold the page. */
-  const EDITOR_PAGE = /^(word-editor|text-editor|paint-canvas|ai)\.html$/;
+  const DIRTY_PAGE = /^(word-editor|text-editor|paint-canvas|ai|files|chats)\.html$/;
 
   function warnBeforeLeaving(event) {
-    if (!EDITOR_PAGE.test(location.pathname.split('/').pop())) return;
+    if (!DIRTY_PAGE.test(location.pathname.split('/').pop())) return;
     event.preventDefault();
     event.returnValue = 'Your last change has not reached your account yet.';
     return event.returnValue;
@@ -99,6 +99,8 @@ const UI = (() => {
     aiAccess: 'write',       // off | read | write
     aiChatAccess: 'never',   // never | ask | allow
     railApps: 'word,planner,calendar,chats,paint,ai', // one to six desktop rail apps, in order
+    imageWebp: 'on',         // on | off - convert image uploads to WebP
+    imageTargetMb: '15',     // target ceiling for a converted image
   };
   let staged = {};
 

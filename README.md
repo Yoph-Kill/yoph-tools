@@ -54,7 +54,7 @@ Chats reuses this system for membership. A group is a small JSON file in `/data/
 
 Messages are not kept in that file. Each one is a row in `chat_messages`, so a send writes one small row instead of rewriting the whole conversation. The page pulls messages after the last `seq` it has, sends optimistically, retries with a `clientId` so a lost reply does not duplicate, and keeps sending in order while Yoph AI is answering. Click a message to reply to it.
 
-The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 15 MB account limit and a 10 MB file limit. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
+The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 15 MB file limit and a 400 MB account limit. When Google Drive is configured, files over 3 MB, or files that would push resident database files past about 10 MB, go to Drive and are indexed in Supabase; the browser fetches them through the API. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
 
 ## Admin panel
 
@@ -106,12 +106,13 @@ Each page sets the four `data-*` attributes in an inline script in `<head>`, bef
 - `/documents` — `.yophdoc` (HTML), `.md` and `.txt`
 - `/drawings` — `.yophpaint` (vector strokes and layers)
 - `/Forms` — `.yophform` (questions and responses)
+- `/Images` — pictures sent in group chats
 - `/chats` — assistant conversations
 - `/Converted` — Converter output
 - `/data` — planner, calendar and group-chat data, hidden in Files
 - `/data/chats` — group chat files, hidden in Files
 
-Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Plain text opens in Text; formatted documents open in Word. A drawing exports as PNG from Files. An upload is stored as text (images as data URLs) and is refused above 10 MB.
+Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Plain text opens in Text; formatted documents open in Word. A drawing exports as PNG from Files. Text is stored as text; binary files are stored as data URLs. Images become WebP by default, and an upload is refused above 15 MB. When Google Drive is configured, files over 3 MB live in Drive and are fetched through Yoph.
 
 Chats is the exception to the file-app rule: a group chat is a hidden `/data/chats` file, so it has no Files row and no Open with entry. The Chats page reads it directly.
 
@@ -143,4 +144,4 @@ supabase db push
 supabase functions deploy api --no-verify-jwt
 ```
 
-It needs `SUPABASE_DB_URL` and `GEMINI_API_KEY`. Optional: `AI_DAILY_CALLS` (default 300), and `ARCHIVE_URL`, `ARCHIVE_KEY`, `ARCHIVE_AFTER_DAYS` for the cold-archive endpoint.
+It needs `SUPABASE_DB_URL` and `GEMINI_API_KEY`. Optional: `AI_DAILY_CALLS` (default 300), `DRIVE_URL` and `DRIVE_KEY` for Google Drive storage, and `ARCHIVE_URL`, `ARCHIVE_KEY`, `ARCHIVE_AFTER_DAYS` for the cold archive.

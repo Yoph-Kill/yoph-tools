@@ -14,6 +14,7 @@ const MIGRATIONS = [
   new URL("../../migrations/20261205000000_form_links.sql", import.meta.url),
   new URL("../../migrations/20261206000000_ai_chat_app.sql", import.meta.url),
   new URL("../../migrations/20261207000000_admin_popup.sql", import.meta.url),
+  new URL("../../migrations/20261208000000_drive_images.sql", import.meta.url),
 ];
 
 type Caller = {
@@ -35,6 +36,8 @@ async function makeWorld(env: Partial<Env> = {}) {
     archiveUrl: "",
     archiveKey: "",
     archiveAfterDays: 30,
+    driveUrl: "",
+    driveKey: "",
     aiKey: "",
     aiDaily: 300,
     ...env,
@@ -180,18 +183,19 @@ Deno.test("files: create, read, conflict and quota", async () => {
   });
   equal(fresh.files[0].rev, 2, "a current write bumps the revision");
 
-  /* The 15 MB cap is per account, across every file. */
-  const big = "x".repeat(8 * 1024 * 1024);
-  const first = await person.call("files.put", {
-    files: [{ name: "big.txt", parentId: "", content: big }],
-  });
-  assert(!first.files[0].error, "the first big file fits");
+  /* The cap is 400 MB per account, across every file. A metadata row is
+     enough to test the accounting without writing 400 MB through the API. */
+  await world.pg.query(
+    `insert into files (id, owner_id, parent_id, name, path, type, app, content, size, rev, storage, mime, created_at, updated_at)
+     values ($1, $2, null, $3, $4, 'file', '', '', $5, 1, 'supabase', 'text/plain', now(), now())`,
+    ["f_full", person.user.id, "full.txt", "/full.txt", 400 * 1024 * 1024],
+  );
   const second = await person.call("files.put", {
-    files: [{ name: "big2.txt", parentId: "", content: big }],
+    files: [{ name: "small.txt", parentId: "", content: "one more byte" }],
   });
   assert(
     /full/.test(second.files[0].error || ""),
-    "the account is full at 15 MB: " + JSON.stringify(second.files[0]),
+    "the account is full at 400 MB: " + JSON.stringify(second.files[0]),
   );
 });
 
@@ -1225,4 +1229,122 @@ Deno.test("popup: users see it once, edits do not repeat, delete stops it", asyn
   equal(anonymous.error.code, 401, "popups need a signed-in user");
   const refused = await one.call("admin.popup.get");
   equal(refused.error.code, 403, "only admins can edit popups");
+});
+
+Deno.test("an image data URL is sized by its decoded bytes, not its envelope", async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, "ansel");
+  /* 8 MB of bytes becomes a data URL over 10 MB. The old check counted the
+     base64 text and refused an image that is inside the 15 MB file limit. */
+  const bytes = new Uint8Array(8 * 1024 * 1024);
+  bytes.fill(65);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  const content = "data:image/png;base64," + btoa(binary);
+  const made = await person.call("files.put", {
+    files: [{ name: "large.png", parentId: "", app: "", mime: "image/png", content }],
+  });
+  const file = made.files[0];
+  assert(!file.error, "the image was written: " + JSON.stringify(file));
+  const listed = await person.call("files.list");
+  const row = listed.files.find((item: any) => item.id === file.id);
+  equal(row.size, bytes.length, "the row records the decoded image size");
+});
+
+Deno.test("files over the threshold go to Drive and come back through the API", async () => {
+  const remote = new Map<string, { name: string; mime: string; base64: string }>();
+  let deletes = 0;
+  const server = Deno.serve({ port: 0 }, async (req) => {
+    const body = await req.json();
+    if (body.action === "drive.put") {
+      const id = "d_" + (remote.size + 1);
+      remote.set(id, { name: body.name, mime: body.mime, base64: body.base64 });
+      return Response.json({ ok: true, file: { id, name: body.name, mime: body.mime, size: 0 } });
+    }
+    if (body.action === "drive.get") {
+      const file = remote.get(body.id);
+      if (!file) return Response.json({ error: { message: "gone" } });
+      return Response.json({ ok: true, file: { id: body.id, ...file, size: 0 } });
+    }
+    if (body.action === "drive.delete") {
+      deletes += 1;
+      remote.delete(body.id);
+      return Response.json({ ok: true });
+    }
+    return Response.json({ error: { message: "unknown" } });
+  });
+  const port = (server.addr as Deno.NetAddr).port;
+  try {
+    const world = await makeWorld({ driveUrl: `http://localhost:${port}/`, driveKey: "drive-test" });
+    const person = await newUser(world, "dorothea");
+    const text = "d".repeat(4 * 1024 * 1024);
+    const made = await person.call("files.put", {
+      files: [{ name: "large.txt", parentId: "", content: text, mime: "text/plain" }],
+    });
+    const file = made.files[0];
+    assert(!file.error, "the file was written: " + JSON.stringify(file));
+    equal(file.storage, "drive", "a file over 3 MB is indexed as a Drive file");
+    equal(remote.size, 1, "the bytes went to the Drive tier");
+
+    const listed = await person.call("files.list", { content: true });
+    const row = listed.files.find((item: any) => item.id === file.id);
+    equal(row.content, undefined, "a Drive file is not inlined in the list");
+    equal(row.storage, "drive", "the index says where the file lives");
+
+    const got = await person.call("files.get", { ids: [file.id] });
+    equal(got.files[0].content, text, "the API proxies the Drive bytes back");
+
+    await person.call("files.delete", { ids: [file.id] });
+    equal(deletes, 1, "deleting the index also trashes the Drive file");
+  } finally {
+    await server.shutdown();
+  }
+});
+
+Deno.test("a chat image is readable by members and removed with its file", async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, "irene");
+  const bob = await newUser(world, "james");
+  const chat = await makeChat(alice, "Pictures", "g_pictures");
+  await alice.call("shares.create", {
+    fileId: chat.id,
+    targetUserId: bob.user.id,
+    mode: "edit",
+  });
+
+  const content = "data:image/webp;base64," + btoa("RIFFxxxxWEBP");
+  const uploaded = await alice.call("files.put", {
+    files: [{ name: "photo.webp", parentId: "", content, mime: "image/webp" }],
+  });
+  const image = uploaded.files[0];
+  assert(!image.error, "image uploaded: " + JSON.stringify(image));
+
+  const sent = await alice.call("chats.send", {
+    fileId: chat.id,
+    kind: "image",
+    clientId: "img1",
+    file: { name: "photo.webp", fileId: image.id, path: image.path, mime: "image/webp", size: 12, image: true },
+  });
+  assert(!sent.error, "image message: " + JSON.stringify(sent));
+  equal(sent.message.kind, "image", "the message keeps its image kind");
+
+  const got = await bob.call("files.get", { ids: [image.id] });
+  equal(got.files[0].content, content, "a chat member can fetch the image");
+
+  const removed = await bob.call("chats.messages", {
+    fileId: chat.id,
+    after: 0,
+    knownIds: [sent.message.id],
+  });
+  equal(removed.removed.length, 0, "the message is still there before deletion");
+
+  await alice.call("files.delete", { ids: [image.id] });
+  const after = await bob.call("chats.messages", {
+    fileId: chat.id,
+    after: 0,
+    knownIds: [sent.message.id],
+  });
+  equal(after.removed[0], sent.message.id, "deleting the image removes its message");
 });

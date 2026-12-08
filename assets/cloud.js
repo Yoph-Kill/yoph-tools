@@ -246,6 +246,27 @@ const Cloud = (() => {
     return { yophdoc: 'word', md: 'word', yophpaint: 'paint', yophform: 'yoph-form', yophchat: 'yoph-ai', ics: 'calendar', txt: 'text' }[ext] || '';
   }
 
+  const MIME = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+    bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon',
+    tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf',
+    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac',
+    flac: 'audio/flac', opus: 'audio/opus', txt: 'text/plain', md: 'text/markdown', json: 'application/json',
+    csv: 'text/csv', html: 'text/html', htm: 'text/html', yophdoc: 'text/html', yophpaint: 'application/json',
+    yophform: 'application/json', yophchat: 'application/json', ics: 'text/calendar', yophcal: 'application/json',
+    yophtime: 'application/json',
+  };
+
+  function mimeFor(path) {
+    return MIME[String(path || '').toLowerCase().split('.').pop()] || '';
+  }
+
+  function binaryName(name, mime) {
+    return /^image\//i.test(String(mime || '')) || /^audio\//i.test(String(mime || ''))
+      || /^(application\/pdf|application\/octet-stream)$/i.test(String(mime || ''))
+      || /\.(png|jpe?g|webp|gif|bmp|svg|avif|ico|tiff?|heic|heif|pdf|mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(String(name || ''));
+  }
+
   function makeAdapter() {
     const meta = new Map();      // path -> { id, rev, access, owner, type }
     const snapshot = new Map();  // path -> content at the last successful sync
@@ -344,13 +365,22 @@ const Cloud = (() => {
       state.files = {};
       state.dirs = (state.dirs || []).filter(path => path === '/');
       placed.forEach((file, path) => {
-        meta.set(path, { id: file.id, rev: file.rev, access: file.access, owner: file.owner, type: file.type });
+        meta.set(path, {
+          id: file.id, rev: file.rev, access: file.access, owner: file.owner, type: file.type,
+          storage: file.storage || 'supabase', remote: file.storage === 'drive',
+          mime: file.mime || mimeFor(path), size: Number(file.size || 0),
+        });
         if (file.type === 'folder') {
           if (!state.dirs.includes(path)) state.dirs.push(path);
           snapshot.set(path, '');
           return;
         }
-        const content = contents.has(file.id) ? contents.get(file.id) : '';
+        const prior = before.get(path);
+        const priorMeta = oldMeta.get(path);
+        const keepFetched = file.storage === 'drive' && !contents.has(file.id) && prior
+          && priorMeta && String(priorMeta.id) === String(file.id)
+          && String(priorMeta.rev) === String(file.rev);
+        const content = contents.has(file.id) ? contents.get(file.id) : (keepFetched ? prior : '');
         state.files[path] = { c: content, t: Date.parse(file.updatedAt) || Date.now() };
         snapshot.set(path, content);
       });
@@ -403,7 +433,12 @@ const Cloud = (() => {
         files.forEach(file => {
           if (file.type !== 'folder' && typeof file.content === 'string') contents.set(file.id, file.content);
         });
-        const ids = files.filter(f => f.type !== 'folder' && !contents.has(f.id)).map(f => f.id);
+        /* Drive-backed pictures, PDFs and audio stay lazy: they can be large,
+           and a page only pays for one when it is shown. Remote text is small
+           enough to bring in with the rest of the tree. */
+        const lazy = file => file.type !== 'folder' && file.storage === 'drive'
+          && binaryName(file.name, file.mime);
+        const ids = files.filter(f => f.type !== 'folder' && !contents.has(f.id) && !lazy(f)).map(f => f.id);
         for (let i = 0; i < ids.length; i += 30) {
           const got = await call('files.get', { ids: ids.slice(i, i + 30) });
           (got.files || []).forEach(file => contents.set(file.id, file.content));
@@ -411,7 +446,7 @@ const Cloud = (() => {
         /* A file whose content did not come back — deleted mid-flight, or a
            grant pulled away — must not be painted as empty. An empty calendar
            looks like one someone cleared, and the store saves it back. */
-        const missing = files.filter(f => f.type !== 'folder' && !contents.has(f.id)).map(f => f.id);
+        const missing = files.filter(f => f.type !== 'folder' && !contents.has(f.id) && !lazy(f)).map(f => f.id);
         if (missing.length) throw new Error('No content came back for ' + missing.length + ' file(s)');
         /* A write landed while this pull was in flight: its answer is newer
            than the one on the way, so read again instead of repainting stale
@@ -570,17 +605,17 @@ const Cloud = (() => {
           name: path.split('/').pop(),
           parentId: await folderIdFor(parentPath(path)),
           app: appFor(path),
+          mime: mimeFor(path),
           content: now.get(path),
         });
         paths.push(path);
       }
 
-      if (payload.length) {
-        const result = await call('files.put', { files: payload });
-        /* The server answers in the order it was asked, so index i is paths[i]. */
+      const applyPutResult = async (result, batchPaths) => {
+        /* The server answers in the order it was asked, so index i is batchPaths[i]. */
         for (let i = 0; i < (result.files || []).length; i++) {
           const item = result.files[i];
-          const path = paths[i];
+          const path = batchPaths[i];
           if (!path) continue;
           if (item.conflict) {
             /* Both sides changed. Keep the server's text at the original path
@@ -602,6 +637,7 @@ const Cloud = (() => {
                 name: conflictPath.split('/').pop(),
                 parentId: await folderIdFor(parentPath(conflictPath)),
                 app: appFor(conflictPath),
+                mime: mimeFor(conflictPath),
                 content: localText,
               }] });
               const created = (made.files || [])[0];
@@ -624,10 +660,25 @@ const Cloud = (() => {
           }
           if (item.error) continue;
           const record = meta.get(path) || { id: item.id, access: 'owner', type: 'file' };
-          meta.set(path, Object.assign(record, { id: item.id, rev: item.rev }));
+          meta.set(path, Object.assign(record, { id: item.id, rev: item.rev, storage: item.storage || 'supabase', remote: item.storage === 'drive' }));
           snapshot.set(path, now.get(path) || '');
         }
+      };
+
+      /* A single request has a body cap. A batch of large pictures would go
+         over it, so send small groups and keep each one under the edge limit. */
+      let batch = [], batchPaths = [], batchBytes = 0;
+      for (let i = 0; i < payload.length; i++) {
+        const size = JSON.stringify(payload[i]).length + 64;
+        if (batch.length && batchBytes + size > 12 * 1024 * 1024) {
+          await applyPutResult(await call('files.put', { files: batch }), batchPaths);
+          batch = []; batchPaths = []; batchBytes = 0;
+        }
+        batch.push(payload[i]);
+        batchPaths.push(paths[i]);
+        batchBytes += size;
       }
+      if (batch.length) await applyPutResult(await call('files.put', { files: batch }), batchPaths);
 
       for (const path of removed) {
         const record = meta.get(path);
@@ -657,7 +708,7 @@ const Cloud = (() => {
       writeCache([...meta.entries()].map(([path, record]) => ({
         id: record.id, name: path.split('/').pop(), path: path, parentId: '',
         type: record.type, rev: record.rev, access: record.access, owner: record.owner,
-        content: now.get(path) || '', updatedAt: new Date().toISOString(),
+        content: record.remote ? '' : (now.get(path) || ''), updatedAt: new Date().toISOString(),
       })));
     }
 
@@ -797,6 +848,8 @@ const Cloud = (() => {
       startPolling,
       meta: path => meta.get(path) || null,
       snapshotOf: path => snapshot.get(path),
+      /* Content arrived from the server (a Drive fetch); it is not an edit. */
+      inject(path, content) { snapshot.set(path, content); },
     };
   }
 

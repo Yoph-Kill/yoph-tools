@@ -10,8 +10,8 @@
   const TEXT = /\.(txt|md|json|js|css|html|py|csv|log|yophchat|ics|yophcal|yophtime)$/i;
   const TEXT_UPLOAD = /\.(txt|md|json|js|css|html|py|csv|log|yophdoc|yophpaint|yophform|yophchat|ics|yophcal|yophtime)$/i;
   const IMAGE = /\.(png|jpe?g|webp|gif|bmp|svg)$/i;
-  const SYSTEM_DIRS = ['/', '/documents', '/drawings', '/chats', '/Forms'];
-  const MAX_UPLOAD = 10 * 1024 * 1024;
+  const SYSTEM_DIRS = ['/', '/documents', '/drawings', '/Images', '/chats', '/Forms'];
+  const MAX_UPLOAD = 15 * 1024 * 1024;
   const MIME = {
     '.txt': 'text/plain', '.md': 'text/markdown', '.json': 'application/json',
     '.csv': 'text/csv', '.log': 'text/plain', '.yophdoc': 'text/html',
@@ -59,16 +59,9 @@
   const extOf = name => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i).toLowerCase() : ''; };
   const hidden = path => HIDDEN.some(h => path === h || path.startsWith(h + '/'));
 
-  function readUpload(file) {
-    const text = TEXT_UPLOAD.test(file.name) || /^text\//i.test(file.type)
+  function isTextUpload(file) {
+    return TEXT_UPLOAD.test(file.name) || /^text\//i.test(file.type)
       || /^(application\/(json|xml|javascript|x-yaml|yaml))$/i.test(file.type);
-    if (text) return file.text();
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(reader.error || new Error('Could not read ' + file.name + '.'));
-      reader.readAsDataURL(file);
-    });
   }
 
   function entries(path) {
@@ -76,7 +69,10 @@
   }
 
   function allFiles() {
-    return VFS.files().filter(p => !hidden(p)).map(p => ({ path: p, name: base(p), dir: false, size: (VFS.read(p) || '').length, mtime: VFS.stat(p) ? VFS.stat(p).mtime : 0 }));
+    return VFS.files().filter(p => !hidden(p)).map(p => {
+      const stat = VFS.stat(p);
+      return { path: p, name: base(p), dir: false, size: stat ? stat.size : 0, mtime: stat ? stat.mtime : 0 };
+    });
   }
 
   function rows() {
@@ -197,17 +193,14 @@
     if (app) location.href = app.url(path);
   }
 
-  function download(path) {
-    const body = VFS.read(path);
-    if (body == null) return;
-    if (/^data:[^,]+,/i.test(body)) {
-      const a = document.createElement('a');
-      a.href = body;
-      a.download = base(path);
-      a.click();
-      return;
+  async function download(path) {
+    let body = VFS.read(path);
+    if (body == null || (body === '' && VFS.meta(path) && VFS.meta(path).remote)) {
+      try { body = await VFS.hydrate(path); }
+      catch (err) { UI.toast(err.message || 'Could not fetch that file.'); return; }
     }
-    const blob = new Blob([body], { type: MIME[extOf(path)] || 'text/plain;charset=utf-8' });
+    if (body == null) return;
+    const blob = ImageTools.blobFromContent(body, MIME[extOf(path)] || (VFS.meta(path) && VFS.meta(path).mime));
     const a = document.createElement('a');
     const url = URL.createObjectURL(blob);
     a.href = url;
@@ -231,7 +224,11 @@
     a.click();
   }
 
-  function openInTool(path) {
+  async function openInTool(path) {
+    if (VFS.meta(path) && VFS.meta(path).remote && VFS.read(path) === '') {
+      try { await VFS.hydrate(path); }
+      catch (err) { return UI.toast(err.message || 'Could not fetch that file.'); }
+    }
     if (/\.yophform$/i.test(path)) {
       const target = VFS.canWrite(path) ? 'form-editor.html?file=' : 'form-responses.html?file=';
       return void (location.href = target + encodeURIComponent(path));
@@ -297,7 +294,7 @@
     return '<div class="pv-empty">No preview for this file.</div>';
   }
 
-  function renderPreview() {
+  async function renderPreview() {
     const token = ++previewToken;
     if (!selected) {
       preview.innerHTML = `<div class="pv-empty">${UI.icon('file', 22)}<div style="margin-top:10px">Select a file.</div></div>`;
@@ -321,6 +318,14 @@
       </div>`;
 
     preview.innerHTML = actions + '<div class="pv-body"><div class="pv-loading">Loading preview…</div></div>';
+    if (record && record.remote && VFS.read(path) === '') {
+      try { await VFS.hydrate(path); }
+      catch (err) {
+        if (token !== previewToken || selected !== path) return;
+        preview.innerHTML = actions + `<div class="pv-empty">${UI.icon('warning', 22)}<div style="margin-top:10px">${UI.esc(err.message || 'Could not fetch that file.')}</div></div>`;
+        return;
+      }
+    }
     setTimeout(() => {
       if (token !== previewToken || selected !== path) return;
       const holder = preview.querySelector('.pv-body');
@@ -413,17 +418,26 @@
     let done = 0;
     const next = async () => {
       for (const file of list) {
-        if (file.size > MAX_UPLOAD) { UI.toast(file.name + ' is over 10 MB.'); continue; }
+        if (file.size > MAX_UPLOAD) { UI.toast(file.name + ' is over 15 MB.'); continue; }
         const path = join(targetDir, file.name);
         if (VFS.stat(path)) {
           const ok = await UI.confirm({ title: 'Replace ' + file.name + '?', body: 'That name is already here.', confirm: 'Replace', danger: true });
           if (!ok) continue;
         }
         try {
-          const content = await readUpload(file);
-          if (content.length > MAX_UPLOAD) { UI.toast(file.name + ' is too large once encoded.'); continue; }
-          await VFS.write(path, content);
+          const prepared = isTextUpload(file)
+            ? { content: await file.text(), name: file.name, size: file.size, converted: false }
+            : await ImageTools.prepare(file);
+          if (prepared.size > MAX_UPLOAD) { UI.toast(file.name + ' is over 15 MB.'); continue; }
+          const target = join(targetDir, prepared.name);
+          if (target !== path && VFS.stat(target)) {
+            const replace = await UI.confirm({ title: 'Replace ' + prepared.name + '?', body: 'That name is already here.', confirm: 'Replace', danger: true });
+            if (!replace) continue;
+          }
+          await VFS.write(target, prepared.content);
           done++;
+          if (prepared.converted) UI.toast(prepared.name + ' converted to WebP.');
+          if (prepared.warning) UI.toast('Could not convert ' + file.name + '; the original was kept.');
         } catch (err) {
           UI.toast(err.message || 'Could not import ' + file.name + '.');
         }

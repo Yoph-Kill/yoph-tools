@@ -11,19 +11,17 @@ const HELP = {
           icon: 'home',
           summary: 'The suite, the rail and saving.',
           body: `
-<p>Yoph Suite is one account for documents, text, tasks, calendars, chats, forms, drawings and an assistant. Work syncs across devices.</p>
+<p>Yoph Suite keeps documents, text, tasks, calendars, chats, forms, drawings and an assistant in one account. Work syncs across devices.</p>
 
-<p>Help, share links and form fill links need no account. <a href="signup.html">Create one</a> or <a href="signin.html">sign in</a> to use the tools.</p>
+<p>Help, share links and form fill links open without an account. <a href="signup.html">Create one</a> or <a href="signin.html">sign in</a> to use the tools.</p>
 
-<h2>The rail</h2>
-<p>On a computer, the rail shows Home and one to six apps you choose in Settings. Drag to reorder. Files, Help and Settings stay at the foot, with your account chip above them. This changes the desktop rail only.</p>
+<h2>Navigation</h2>
+<p>On a computer, Home and up to six apps you choose in Settings appear in the rail. Drag to reorder; Files, Help and Settings stay at the foot. This changes the desktop rail only.</p>
 
-<p>On a phone, the rail shows Home, Word, Planner, Calendar, Chats, Paint and Yoph AI. Files, Help and Settings are on Home, with Text, Timeline, Forms, Converter and Translate.</p>
-
-<p>Admins also see Admin on Home: a read-only account browser, admin management and the popup editor.</p>
+<p>On a phone, the rail keeps Home, Word, Planner, Calendar, Chats, Paint and Yoph AI. Text, Timeline, Forms, Converter and Translate are on Home. Admins also see Admin on Home.</p>
 
 <h2>Saving</h2>
-<p>Planner, Calendar, Chats and Forms save as you work; Word and Text can autosave. Paint saves with Save. New files stay unsaved until they have content.</p>
+<p>Planner, Calendar, Chats and Forms save as you work. Word and Text can autosave; Paint saves with Save. New files stay unsaved until they have content.</p>
 
 <p>Files holds everything you own. See <a href="help.html#/sharing">Sharing</a>, <a href="help.html#/forms">Forms</a> and <a href="help.html#/backups">Backups</a>; press <kbd>?</kbd> for shortcuts.</p>
 `,
@@ -34,14 +32,15 @@ const HELP = {
           icon: 'person',
           summary: 'Sign in, sync and account changes.',
           body: `
-<p>Your account holds files, forms, chats, planner, calendars, preferences and shares. Usernames are 3 to 24 lowercase letters, numbers, dots, dashes or underscores, starting with a letter or number. Passwords need 8 characters. A display name is optional.</p>
+<p>An account holds files, forms, chats, planner, calendars, preferences and shares. Usernames are 3 to 24 lowercase letters, numbers, dots, dashes or underscores, starting with a letter or number. Passwords need at least 8 characters; a display name is optional.</p>
 
 <p>Settings → Account changes your display name and icon. <strong>Manage</strong> changes your username or password, or deletes the account. Each asks for your current password.</p>
 
-<p>The account is the source of truth; this browser keeps a copy. The avatar ring shows sync. Signing out or clearing the browser does not delete the account.</p>
+<p>The account is the source of truth and this browser keeps a copy. The avatar ring shows sync. Signing out or clearing the browser does not delete the account.</p>
+
+<p>An account can hold 400 MB in total, with one file up to 15 MB. When Google Drive is configured, large files may be stored there and still count toward the same total.</p>
 
 <p>A one-off admin message may appear after sign-in. Close it once; it does not appear on public pages.</p>
-
 `,
         },
         {
@@ -49,7 +48,7 @@ const HELP = {
           title: 'Keyboard shortcuts',
           icon: 'key',
           summary: 'Global keys and app shortcuts.',
-          body: `<p>Shortcuts work outside text fields. Press <kbd>?</kbd> for this page.</p>
+          body: `<p>Shortcuts work outside text fields. Press <kbd>g</kbd>, then a second key within a second.</p>
 
 <h2>Go to</h2>
 <table>
@@ -58,7 +57,7 @@ const HELP = {
   <tr><td><kbd>?</kbd></td><td>This page</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Close a dialog or sheet</td></tr>
 </table>
-<p>Press <kbd>g</kbd>, then the second key within a second. Converter and Translate have no shortcut.</p>
+<p>Converter and Translate have no shortcut.</p>
 
 <h2>In apps</h2>
 <p><kbd>Ctrl</kbd> + <kbd>S</kbd> saves Word, Text, Paint or a form. <kbd>Ctrl</kbd> + <kbd>P</kbd> prints in Word. <kbd>Ctrl</kbd> + <kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd> format Word text. Paint uses <kbd>B</kbd> <kbd>E</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>O</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>I</kbd> and <kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>. Timeline uses <kbd>+</kbd>, <kbd>-</kbd> and <kbd>0</kbd>. Chats: <kbd>Enter</kbd> sends; <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a line. <kbd>Tab</kbd> inserts a tab in Text. On a Mac, use <kbd>Cmd</kbd> for <kbd>Ctrl</kbd>.</p>
@@ -72,15 +71,14 @@ const HELP = {
           body: `<p>Settings is at the foot of the rail and on Home. Changes preview at once; <strong>Save changes</strong> keeps them. Search filters the page.</p>
 
 <h2>Appearance and writing</h2>
-<p><strong>Appearance:</strong> theme, sidebar apps, clock, text size, density and reduce motion. Sidebar apps picks one to six desktop rail apps; Files, Help and Settings stay fixed, and the phone rail does not change.</p>
-<p><strong>Writing:</strong> document font, Word and Text autosave, code colours, spellcheck and ask before deleting. Autosave off adds Save.</p>
+<p><strong>Appearance:</strong> theme, sidebar apps, clock, text size, density and reduce motion. Sidebar apps picks one to six desktop rail apps; Files, Help and Settings stay fixed.</p>
+<p><strong>Writing:</strong> document font, Word and Text autosave, code colours, spellcheck and ask before deleting. With autosave off, use Save.</p>
+<p><strong>Images:</strong> convert image uploads to WebP, on by default, and choose the compression target. A converted image is reduced until it fits that size.</p>
 
-<h2>Chats and assistant</h2>
+<h2>Chats, assistant and data</h2>
 <p><strong>Chats:</strong> desktop notifications for new group messages in the background.</p>
-<p><strong>Assistant:</strong> file access is Off, Read or Read and write. Chat access is Never, Ask or Allow. Provider, API key, endpoint and model set the model; the built-in assistant needs no key.</p>
-
-<h2>Planner, Calendar and data</h2>
-<p><strong>Planner:</strong> hide completed tasks. <strong>Calendar:</strong> week starts on Monday or Sunday. <strong>Files and data:</strong> storage used, backup export and restore, and deleting this browser's copy and session. <strong>About:</strong> reset preferences keeps files and your API key.</p>
+<p><strong>Assistant:</strong> file access is Off, Read or Read and write; chat access is Never, Ask or Allow. Provider, API key, endpoint and model set the model; the built-in assistant needs no key.</p>
+<p><strong>Planner, Calendar and data:</strong> hide completed tasks, choose the week start, see storage used, export or restore a backup, and clear this browser's copy. <strong>About</strong> resets preferences without deleting files or your API key.</p>
 <p>Preferences follow your account; the assistant API key stays in this browser.</p>
 `,
         },
@@ -96,11 +94,11 @@ const HELP = {
           icon: 'word',
           summary: 'Your documents and shared documents.',
           body: `
-<p>Word lists your documents and documents shared with you. Open one or press <strong>New</strong>. Search filters titles and previews. Rename, download or delete from a row. View-only shares cannot be renamed or deleted.</p>
+<p>Word lists your documents and documents shared with you. Open one or press <strong>New</strong>. Search filters titles and previews. Rename, download or delete from a row; view-only shares cannot be renamed or deleted.</p>
 
 <p><code>.yophdoc</code> is a formatted document. <code>.md</code> opens in Word and saves as Markdown. <code>.txt</code> opens in <a href="help.html#/text">Text</a>.</p>
 
-<p>Shared documents show who shared them. Removing one in Files removes it from your list; the owner's copy stays.</p>
+<p>Shared documents show their owner. Removing one in Files removes it from your list; the owner's copy stays.</p>
 `,
         },
         {
@@ -162,9 +160,11 @@ const HELP = {
           summary: 'Groups, shared files, replies and notifications.',
           body: `<p>Group conversations with people you add, separate from <a href="help.html#/ai">Yoph AI</a>. Press <strong>New group chat</strong>, name it and add people by username. A group needs at least two people; only the admin can change members.</p>
 
-<p><kbd>Enter</kbd> sends; <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a line. Click a message to reply; <kbd>Esc</kbd> cancels. Replying to a Yoph AI message asks it again, like <code>@yophai</code>.</p>
+<p><kbd>Enter</kbd> sends; <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a line. Messages can be up to 4,000 characters. Click a message to reply; <kbd>Esc</kbd> cancels. Replying to a Yoph AI message asks it again, like <code>@yophai</code>.</p>
 
 <p>The paperclip shares a file as <strong>Can view</strong> or <strong>Can edit</strong>. It makes a link and posts a card with <strong>Open</strong> and <strong>Copy link</strong>. Paste a Yoph share link on its own to make the same card.</p>
+
+<p>The picture button sends an image. Pick one from Files or upload a new one; new pictures go to <strong>Images</strong> and appear in the chat as a picture, not a share link. Click a picture to open it; use the wheel or zoom buttons, drag to move, and press <strong>×</strong> or <kbd>Esc</kbd> to close. If the owner deletes the picture, its chat message is removed.</p>
 
 <p>Notifications are in Settings → Chats. The bell mutes a group. Members can leave; the admin can remove people or delete the chat. Leaving removes it from your list and leaves everyone else's copy.</p>
 
@@ -235,7 +235,7 @@ const HELP = {
   <tr><td>PDF</td><td>PNG, JPEG, WebP (first page)</td></tr>
 </table>
 
-<p><strong>Save to Yoph Suite</strong> writes to <strong>Converted</strong>; <strong>Download</strong> saves to your device. Saving replaces a same-name file after asking. Results over 10 MB are refused.</p>
+<p><strong>Save to Yoph Suite</strong> writes to <strong>Converted</strong>; <strong>Download</strong> saves to your device. Saving replaces a same-name file after asking. Results over 15 MB are refused.</p>
 `,
         },
         {
@@ -255,15 +255,12 @@ const HELP = {
           title: 'Yoph AI',
           icon: 'ai',
           summary: 'An assistant for your files and apps.',
-          body: `<p>Yoph AI answers with Markdown and can use files, planner, calendar, forms, help and group chats when allowed. Documents it creates are <code>.yophdoc</code>; ask for <code>.md</code> or <code>.txt</code> if you want those.</p>
-
-<p>It can write, search files, manage tasks and events, and work with forms, help and group chats.</p>
+          body: `<p>Yoph AI answers in Markdown and can use files, planner, calendar, forms, help and group chats when allowed. Documents it creates are <code>.yophdoc</code>; ask for <code>.md</code> or <code>.txt</code> if you want those.</p>
 
 <h2>Access</h2>
 <p><strong>File access</strong> is Off, Read or Read and write. Off stops answers; Read covers files, planner, calendar, forms and help; Read and write also changes them.</p>
 <p><strong>Chat access</strong> is separate: Never, Ask or Allow. Inside a group, <code>@yophai</code> always sees that group.</p>
-<p>It can read form responses and edit forms, but cannot submit one. It searches the same help library and says when there is no answer.</p>
-<p>Assistant chats are separate from group chats and saved from the first message. <strong>×</strong> deletes the chat; files it made stay. Shared chats open read only or editable.</p>
+<p>It can read form responses and edit forms, but cannot submit one. It searches this help library and says when there is no answer. Assistant chats are separate from group chats and saved from the first message. <strong>×</strong> deletes the chat; files it made stay. Shared chats open read only or editable.</p>
 <p>The built-in assistant uses Yoph's key and has a daily limit. Your provider key stays in this browser. It can be wrong; read the result and undo by deleting or asking. There is no automatic rollback.</p>
 `,
         },
@@ -278,7 +275,10 @@ const HELP = {
 
 <p>Click a row to preview. Open, share, rename, download or delete from the buttons. Rename is for owned files; deleting a shared file removes it from your list. Drawings also export PNG. <strong>Open with…</strong> lists apps.</p>
 
-<p><strong>New folder</strong> and <strong>Upload</strong> add folders and files; uploads over 10 MB are refused. Drag rows or desktop files. System folders keep their names. An account holds 15 MB and one file can be up to 10 MB. Deleting here removes from the app; there is no bin.</p>
+<p><strong>New folder</strong> and <strong>Upload</strong> add folders and files. One file can be up to 15 MB; an account can hold 400 MB in total. Images upload as WebP by default, and <strong>Images</strong> holds pictures sent in chats. Drag rows or desktop files. System folders keep their names. Deleting here removes from the app; there is no bin.</p>
+
+<h2>Where files live</h2>
+<p>Small files stay in Yoph's database. When Google Drive storage is configured, files over 3 MB, or files that would fill the local tier, go to Drive and are indexed here. Files and the download button fetch them through Yoph, so the Drive copy is never exposed directly. Hidden app data stays out of Files so chats and settings open quickly.</p>
 `,
         },
       ],
@@ -328,7 +328,7 @@ const HELP = {
 
 <p><strong>Account:</strong> files, folders, forms, chats, planner, calendars, preferences and shares. <strong>Browser:</strong> session token, preferences, local tree and your assistant API key.</p>
 
-<p>Files, settings and shares sync through Yoph's server. Yoph AI sends the message and the content its tools read to the model: through Yoph's server to Google's Gemini API for the built-in assistant, or to your provider. That can include files, tasks, events, forms, help articles and allowed group chats.</p>
+<p>Files, settings and shares sync through Yoph's server. When Google Drive storage is configured, large files are stored in Drive and indexed by Yoph; opening one fetches it through Yoph. Yoph AI sends the message and the content its tools read to the model: through Yoph's server to Google's Gemini API for the built-in assistant, or to your provider. That can include files, tasks, events, forms, help articles and allowed group chats.</p>
 
 <p>Converter works in the tab; only <strong>Save to Yoph Suite</strong> sends the result to your account. Translate sends text to MyMemory.</p>
 
@@ -347,7 +347,7 @@ const HELP = {
 <p>Refresh and watch the sync ring. If it stays still, sign out and back in. A file deleted by someone else, or a share removed by its owner, stays gone.</p>
 
 <h2>Saving fails, or the account is full</h2>
-<p>An account holds 15 MB. Delete drawings or large uploads; the uploader refuses files over 10 MB. Converter refuses results over 10 MB.</p>
+<p>An account holds 400 MB in total. Delete drawings or large uploads; the uploader refuses files over 15 MB. Converter refuses results over 15 MB. Pictures are compressed to WebP unless you turn that off in Settings → Images.</p>
 
 <h2>No notifications, form link or assistant answer</h2>
 <p>Turn notifications on in Settings → Chats and allow them in the browser; keep a tab open. A fill link comes from Forms → Share, and the owner must keep Accepting responses on. For the assistant, check File access, the daily limit, your provider's status and Chat access; it needs a connection.</p>

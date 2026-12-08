@@ -74,6 +74,23 @@ const VFS = (() => {
 
   function empty() { return { files: {}, dirs: ['/', '/documents', '/data'] }; }
 
+  function contentBytes(text) {
+    const raw = String(text == null ? '' : text);
+    const data = raw.match(/^data:[^;,]*;base64,([\s\S]*)$/i);
+    if (data) {
+      const body = data[1].replace(/\s+/g, '');
+      const padding = body.endsWith('==') ? 2 : body.endsWith('=') ? 1 : 0;
+      return Math.max(0, Math.floor(body.length * 3 / 4) - padding);
+    }
+    return enc.encode(raw).length;
+  }
+
+  function sizeAt(path) {
+    const record = adapter && adapter.meta ? adapter.meta(path) : null;
+    if (record && record.size) return Number(record.size);
+    return state.files[path] ? contentBytes(state.files[path].c) : 0;
+  }
+
   function normalise(path) {
     if (!path) return '/';
     let p = path.startsWith('/') ? path : '/' + path;
@@ -173,7 +190,7 @@ const VFS = (() => {
       const rest = path.slice(prefix.length);
       const cut = rest.indexOf('/');
       if (cut === -1) {
-        out.push({ name: rest, path, dir: false, size: state.files[path].c.length, mtime: state.files[path].t });
+        out.push({ name: rest, path, dir: false, size: sizeAt(path), mtime: state.files[path].t });
       } else {
         const name = rest.slice(0, cut);
         if (!seen.has(name)) { seen.add(name); out.push({ name, path: prefix + name, dir: true, size: 0, mtime: 0 }); }
@@ -221,12 +238,31 @@ const VFS = (() => {
     get adapter() { return adapter; },
     /** Metadata the cloud keeps for a path: id, rev, access, owner. */
     meta(path) { return adapter && adapter.meta ? adapter.meta(normalise(path)) : null; },
+    /** Stored bytes, not the length of the base64 envelope around them. */
+    sizeOf(path) {
+      const p = normalise(path);
+      return state.files[p] ? sizeAt(p) : 0;
+    },
     /** Replace content without pushing it back: a change came from elsewhere. */
     inject(path, content) {
       const p = normalise(path);
       if (!state.files[p]) return;
       state.files[p] = { c: String(content), t: Date.now() };
+      if (adapter && adapter.inject) adapter.inject(p, String(content));
       emit();
+    },
+    /** Fetch a Drive-backed file once, then treat it like any other file. */
+    async hydrate(path) {
+      const p = normalise(path);
+      const record = adapter && adapter.meta ? adapter.meta(p) : null;
+      const current = state.files[p] ? state.files[p].c : null;
+      if (current === null) return null;
+      if (!record || !record.remote || current !== '') return current;
+      const data = await Cloud.call('files.get', { ids: [record.id] });
+      const hit = (data.files || []).find(file => String(file.id) === String(record.id));
+      if (!hit || typeof hit.content !== 'string') throw new Error('That file could not be fetched.');
+      this.inject(p, hit.content);
+      return hit.content;
     },
     async restoreSeed(seedUrl) { return seedFrom(seedUrl); },
     normalise,
@@ -235,7 +271,9 @@ const VFS = (() => {
     files() { return state ? Object.keys(state.files).sort() : []; },
     stat(path) {
       const p = normalise(path);
-      if (state.files[p]) return { path: p, dir: false, size: state.files[p].c.length, mtime: state.files[p].t };
+      if (state.files[p]) {
+        return { path: p, dir: false, size: this.sizeOf(p), mtime: state.files[p].t };
+      }
       if (state.dirs.includes(p) || children(p).length) return { path: p, dir: true, size: 0, mtime: 0 };
       return null;
     },

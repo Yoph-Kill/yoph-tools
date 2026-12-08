@@ -8,6 +8,8 @@ export type Env = {
   archiveUrl: string;
   archiveKey: string;
   archiveAfterDays: number;
+  driveUrl: string;
+  driveKey: string;
   aiKey: string;
   aiDaily: number;
 };
@@ -21,9 +23,12 @@ export class ApiError extends Error {
 }
 
 export const LIMITS = {
-  fileBytes: 10 * 1024 * 1024,   // one document, drawing or chat
-  accountBytes: 15 * 1024 * 1024, // everything an account owns, together
-  maxBody: 16 * 1024 * 1024,
+  fileBytes: 15 * 1024 * 1024,   // one document, drawing, chat or image
+  accountBytes: 400 * 1024 * 1024, // Supabase-resident files, together
+  localAccountBytes: 10 * 1024 * 1024, // prefer Drive above this much resident data
+  totalAccountBytes: 400 * 1024 * 1024, // every file an account owns, including Drive
+  driveThreshold: 3 * 1024 * 1024,     // larger files always go to Drive
+  maxBody: 24 * 1024 * 1024,
   sessionDays: 90,
   inlineBytes: 600 * 1024,       // text carried by one files.list reply
   inlineFile: 200 * 1024,
@@ -117,6 +122,58 @@ export function joinPath(dir: string, name: string): string {
 
 export function byteLength(text: string): number {
   return encoder.encode(text).length;
+}
+
+const MIME: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+  bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon',
+  tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf',
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac',
+  flac: 'audio/flac', opus: 'audio/opus', txt: 'text/plain', md: 'text/markdown', json: 'application/json',
+  csv: 'text/csv', html: 'text/html', htm: 'text/html', yophdoc: 'text/html', yophpaint: 'application/json',
+  yophform: 'application/json', yophchat: 'application/json', ics: 'text/calendar', yophcal: 'application/json',
+  yophtime: 'application/json',
+};
+
+export function mimeForName(name: string): string {
+  return MIME[String(name || '').toLowerCase().split('.').pop() || ''] || '';
+}
+
+export function isHiddenPath(path: string): boolean {
+  const parts = String(path || '').split('/').filter(Boolean);
+  return parts.some(part => part.startsWith('.')) || String(path || '') === '/data' || String(path || '').startsWith('/data/');
+}
+
+export function isBinaryMime(mime: string): boolean {
+  return /^image\//i.test(mime) || /^audio\//i.test(mime) || /^(application\/pdf|application\/octet-stream)$/i.test(mime);
+}
+
+export function dataUrlParts(value: string): { mime: string; bytes: Uint8Array } | null {
+  const match = String(value || '').match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/i);
+  if (!match) return null;
+  const mime = match[1] || 'application/octet-stream';
+  if (!match[2]) return { mime, bytes: encoder.encode(decodeURIComponent(match[3])) };
+  const binary = atob(match[3].replace(/\s+/g, ''));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return { mime, bytes };
+}
+
+/* Text in the database is bytes, but a data URL carries bytes in base64. The
+   size that matters to a person is the decoded file, not its envelope. */
+export function contentInfo(content: string, mime?: string): { bytes: Uint8Array; mime: string; size: number } {
+  const data = dataUrlParts(content);
+  if (data) return { bytes: data.bytes, mime: mime || data.mime, size: data.bytes.length };
+  const bytes = encoder.encode(String(content || ''));
+  return { bytes, mime: mime || '', size: bytes.length };
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
 }
 
 export function canWrite(access: string | null | undefined): boolean {

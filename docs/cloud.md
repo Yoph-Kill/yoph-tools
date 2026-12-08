@@ -11,7 +11,7 @@ The site is static. `assets/cloud.js` has the project URL and calls the function
 3. Set the function's secrets:
    - `SUPABASE_DB_URL` — the Postgres connection string.
    - `GEMINI_API_KEY` — the built-in assistant. Without it, `ai.generate` returns 501.
-   - Optional: `AI_DAILY_CALLS` (default 300), `ARCHIVE_URL`, `ARCHIVE_KEY`, `ARCHIVE_AFTER_DAYS` (default 30).
+   - Optional: `AI_DAILY_CALLS` (default 300), `DRIVE_URL` and `DRIVE_KEY` for Google Drive storage, and `ARCHIVE_URL`, `ARCHIVE_KEY`, `ARCHIVE_AFTER_DAYS` (default 30).
 4. Deploy: `supabase functions deploy api --no-verify-jwt`. The function authenticates every call itself, so it does not need a Supabase JWT; `verify_jwt = false` is already in `supabase/config.toml`.
 5. Check it: `POST /functions/v1/api` with `{"action":"health"}` should answer `{"ok":true,"backend":"supabase",...}`.
 
@@ -92,7 +92,7 @@ const data = await res.json();
 
 Every `admin.*` action requires an admin and is read only for other accounts. `admin.admins.*` and `admin.popup.*` change only the admin list and the popup.
 
-A `file` object is `{id, name, path, parentId, type, app, rev, size, updatedAt, createdAt, access, owner}`. `access` is `owner`, `edit` or `view`. `owner` is `{id, username, displayName, avatar:{color, emoji}}`.
+A `file` object is `{id, name, path, parentId, type, app, rev, size, updatedAt, createdAt, access, owner}`. `size` is the decoded file size, not the length of its data URL. `access` is `owner`, `edit` or `view`. `owner` is `{id, username, displayName, avatar:{color, emoji}}`.
 
 ## Data model
 
@@ -144,7 +144,7 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 
 - A form is a `.yophform` file with `app: 'yoph-form'`. Its JSON body holds questions, responses and the `accepting` flag. `forms.get` returns it to the owner or a file share; `forms.public` returns a copy without responses to a fill link.
 - `forms.link` upserts one token per form and `forms.unlink` removes it. A fill link is not a share, so it cannot read responses.
-- `forms.submit` appends one response and records the signed-in user when a bearer token is present. It refuses a closed form or one that would exceed the 10 MB file or 15 MB account limit.
+- `forms.submit` appends one response and records the signed-in user when a bearer token is present. It refuses a closed form or one that would exceed the 15 MB file or 400 MB account limit.
 
 ## Co-editing
 
@@ -162,8 +162,9 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 
 ## Limits worth knowing
 
-- 10 MB per file, 15 MB per account, 16 MB per request body.
-- 10 MB per file in the Files uploader (client side). A chat message is capped at 4,000 characters. Images are stored as data URLs so they preview and download unchanged.
+- 15 MB per file, 400 MB per account, 24 MB per request body.
+- 15 MB per file in the Files uploader (client side). A chat message is capped at 4,000 characters. Images are converted to WebP by default and stored as data URLs. When `DRIVE_URL` and `DRIVE_KEY` are set, a file over 3 MB, or one that would fill the local tier, is stored in Google Drive and indexed in Supabase.
+- With Drive configured, Supabase keeps about 10 MB of resident files per account before new files prefer Drive. Without Drive, resident files count toward the same 400 MB total.
 - Usernames: 3–24 characters, lowercase letters, numbers, dots, dashes or underscores. Passwords: at least 8 characters.
 - Login is limited to 10 tries per username per minute; registration to 8.
 - Sessions stay until sign out. Changing the password deletes the account's other sessions.
@@ -172,7 +173,16 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 
 ## Cold archive
 
-`server/yoph-cloud.gs` is an optional Apps Script web app that stores an account blob in a Google Sheet. The edge function calls it with `ARCHIVE_URL` and `ARCHIVE_KEY`; without both, the hourly sweep does nothing. `account.delete` removes the archived copy too.
+`server/yoph-cloud.gs` is an optional Apps Script web app that stores an account blob in a Google Sheet and large files in Google Drive. The edge function calls it with `ARCHIVE_URL`/`ARCHIVE_KEY` for the cold archive and `DRIVE_URL`/`DRIVE_KEY` for file storage; without them, the archive sweep does nothing and files stay in Supabase. `account.delete` removes the archived copy too.
+
+## Google Drive tier
+
+1. Open `server/yoph-cloud.gs` in a new Apps Script project and run `setup()`. It creates the Archive sheet, a `Yoph Suite Files` Drive folder, and the two keys, then prints them.
+2. Deploy → New deployment → Web app. Execute as yourself; access can be anyone with the link, because the shared key is checked in the script.
+3. Put the `/exec` URL in Supabase secrets as `DRIVE_URL`, and the printed `driveKey` as `DRIVE_KEY`. The same URL can be `ARCHIVE_URL`, with `ARCHIVE_KEY` as its key.
+4. Deploy the function. A file over 3 MB, or a smaller file once the local tier is full, is sent to Apps Script, stored in Drive, and indexed in `files` with `storage = 'drive'` and `remote_id`. `files.get` fetches the bytes back through Apps Script. Deleting the index also trashes the Drive file.
+
+Google Drive gives the account its own storage quota (15 GB on a free Google account). Keep the Apps Script deployment and Supabase secrets private; the browser never sees either key.
 
 ## The browser half
 

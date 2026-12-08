@@ -3,11 +3,13 @@
 
 import type { Db, Env } from './lib.ts';
 import {
-  ADMIN_USER_ID, AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, USERNAME_RE, byteLength, hashPassword,
-  joinPath, letterFor, newId, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
+  ADMIN_USER_ID, AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, USERNAME_RE, byteLength, bytesToBase64,
+  contentInfo, dataUrlParts, hashPassword, isBinaryMime, isHiddenPath, joinPath, letterFor, mimeForName,
+  newId, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
 } from './lib.ts';
 import { fileMeta, makeStore, publicUser, requireWrite, type ChatMessageRow, type UserRow } from './store.ts';
 import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
+import { driveDelete, driveGet, drivePut, driveReady } from './drive.ts';
 
 type Ctx = { user: UserRow; session: { session_id: string }; token: string };
 
@@ -33,6 +35,28 @@ export function createApi(db: Db, env: Env) {
   const store = makeStore(db);
   const started = Date.now();
 
+  function mimeOf(row: any): string {
+    return String(row.mime || mimeForName(String(row.name || '')) || 'application/octet-stream');
+  }
+
+  async function remoteContent(row: any): Promise<string> {
+    const got = await driveGet(env, String(row.remote_id || ''));
+    const mime = String(got.mime || mimeOf(row));
+    if (isBinaryMime(mime)) return 'data:' + mime + ';base64,' + got.base64;
+    const bytes = dataUrlParts('data:' + mime + ';base64,' + got.base64);
+    return bytes ? new TextDecoder().decode(bytes.bytes) : '';
+  }
+
+  function base64Of(content: string): string {
+    const parts = dataUrlParts(content);
+    return parts ? bytesToBase64(parts.bytes) : bytesToBase64(new TextEncoder().encode(String(content || '')));
+  }
+
+  function shouldUseDrive(path: string, size: number, used: number): boolean {
+    if (!driveReady(env) || isHiddenPath(path)) return false;
+    return size > LIMITS.driveThreshold || used + size > LIMITS.localAccountBytes;
+  }
+
   /* ------------------------------------------------------------- archiving */
 
   async function snapshot(user: UserRow): Promise<ArchiveBlob> {
@@ -55,6 +79,7 @@ export function createApi(db: Db, env: Env) {
       files: files.map(row => ({
         id: row.id, parent_id: row.parent_id, name: row.name, path: row.path, type: row.type,
         app: row.app, content: row.content, size: row.size, rev: row.rev,
+        storage: row.storage, remote_id: row.remote_id, mime: row.mime,
         created_at: row.created_at, updated_at: row.updated_at,
       })),
       shares: shares.map(row => ({
@@ -97,6 +122,8 @@ export function createApi(db: Db, env: Env) {
           name: String(file.name), path: String(file.path), type: String(file.type || 'file'),
           app: String(file.app || ''), content: String(file.content || ''),
           size: Number(file.size || 0), rev: Number(file.rev || 1),
+          storage: String(file.storage || 'supabase'), remote_id: file.remote_id == null ? null : String(file.remote_id),
+          mime: String(file.mime || ''),
           created_at: String(file.created_at || nowIso()), updated_at: String(file.updated_at || nowIso()),
         });
       } catch { /* a file that cannot come back is better than a failed restore */ }
@@ -214,8 +241,36 @@ export function createApi(db: Db, env: Env) {
 
   async function saveOne(user: UserRow, item: any) {
     const content = item && item.content == null ? '' : String(item.content);
-    const size = byteLength(content);
-    if (size > LIMITS.fileBytes) return { id: (item && item.id) || null, error: 'That file is over 10 MB.' };
+    const info = contentInfo(content, String((item && item.mime) || ''));
+    const size = info.size;
+    if (size > LIMITS.fileBytes) return { id: (item && item.id) || null, error: 'That file is over 15 MB.' };
+
+    async function storeContent(row: any, name: string, rev: number, path: string) {
+      const mime = String((item && item.mime) || info.mime || mimeOf({ name }) || 'application/octet-stream');
+      const used = await store.accountBytes(String(row.owner_id), String(row.id));
+      const total = await store.totalBytes(String(row.owner_id), String(row.id));
+      if (total + size > LIMITS.totalAccountBytes) {
+        return { id: row.id, error: 'Your account is full (400 MB). Delete something to make room.' };
+      }
+      const keepRemote = String(row.storage || 'supabase') === 'drive';
+      const useDrive = keepRemote || (driveReady(env) && shouldUseDrive(path, size, used));
+      if (useDrive) {
+        const put = await drivePut(env, {
+          id: keepRemote ? String(row.remote_id || '') : '',
+          name, mime, base64: base64Of(content),
+        });
+        if (!put.id) return { id: row.id, error: 'Google Drive did not return a file id.' };
+        await store.updateFileRow(String(row.id), {
+          content: '', size, rev, storage: 'drive', remote_id: put.id, mime,
+        });
+        return { id: row.id, rev, path, storage: 'drive', updatedAt: nowIso() };
+      }
+      if (used + size > LIMITS.accountBytes) {
+        return { id: row.id, error: 'Your account is full (400 MB). Delete something to make room.' };
+      }
+      await store.updateContent(String(row.id), content, size, rev);
+      return { id: row.id, rev, path, storage: 'supabase', updatedAt: nowIso() };
+    }
 
     if (item && item.id) {
       const existing = await store.fileFor(user.id, String(item.id));
@@ -224,13 +279,7 @@ export function createApi(db: Db, env: Env) {
       if (item.baseRev != null && Number(item.baseRev) !== Number(existing.rev)) {
         return { id: existing.id, conflict: { rev: Number(existing.rev) } };
       }
-      const used = await store.accountBytes(String(existing.owner_id), String(existing.id));
-      if (used + size > LIMITS.accountBytes) {
-        return { id: existing.id, error: 'Your account is full (15 MB). Delete something to make room.' };
-      }
-      const rev = Number(existing.rev) + 1;
-      await store.updateContent(existing.id, content, size, rev);
-      return { id: existing.id, rev, path: existing.path, updatedAt: nowIso() };
+      return await storeContent(existing, String(existing.name), Number(existing.rev) + 1, String(existing.path));
     }
 
     /* A folder can be someone else's while the file you drop in it is yours:
@@ -246,25 +295,36 @@ export function createApi(db: Db, env: Env) {
     if (twin) {
       /* The same path already exists: write into that row instead of failing
          on the unique index, so a client that lost its ids catches up. */
-      const used = await store.accountBytes(ownerId, twin.id);
-      if (used + size > LIMITS.accountBytes) {
-        return { id: twin.id, error: 'Your account is full (15 MB). Delete something to make room.' };
-      }
-      const rev = Number(twin.rev) + 1;
-      await store.updateContent(twin.id, content, size, rev);
-      return { id: twin.id, rev, path, updatedAt: nowIso() };
-    }
-    const used = await store.accountBytes(ownerId);
-    if (used + size > LIMITS.accountBytes) {
-      return { id: null, error: 'Your account is full (15 MB). Delete something to make room.' };
+      return await storeContent(twin, String(twin.name || name), Number(twin.rev) + 1, path);
     }
     const id = newId('f');
+    const mime = String((item && item.mime) || info.mime || mimeForName(name) || 'application/octet-stream');
+    const used = await store.accountBytes(ownerId);
+    const total = await store.totalBytes(ownerId);
+    if (total + size > LIMITS.totalAccountBytes) {
+      return { id: null, error: 'Your account is full (400 MB). Delete something to make room.' };
+    }
+    if (driveReady(env) && shouldUseDrive(path, size, used)) {
+      const put = await drivePut(env, { name, mime, base64: base64Of(content) });
+      if (!put.id) return { id: null, error: 'Google Drive did not return a file id.' };
+      await store.insertFile({
+        id, owner_id: ownerId, parent_id: parent ? String(parent.id) : null, name, path,
+        type: 'file', app: String((item && item.app) || ''), content: '', size, rev: 1,
+        storage: 'drive', remote_id: put.id, mime,
+        created_at: nowIso(), updated_at: nowIso(),
+      });
+      return { id, rev: 1, path, storage: 'drive', updatedAt: nowIso() };
+    }
+    if (used + size > LIMITS.accountBytes) {
+      return { id: null, error: 'Your account is full (400 MB). Delete something to make room.' };
+    }
     await store.insertFile({
       id, owner_id: ownerId, parent_id: parent ? String(parent.id) : null, name, path,
       type: 'file', app: String((item && item.app) || ''), content, size, rev: 1,
+      storage: 'supabase', mime,
       created_at: nowIso(), updated_at: nowIso(),
     });
-    return { id, rev: 1, path, updatedAt: nowIso() };
+    return { id, rev: 1, path, storage: 'supabase', updatedAt: nowIso() };
   }
 
   /* ------------------------------------------------------------------ forms */
@@ -404,6 +464,11 @@ export function createApi(db: Db, env: Env) {
     };
   }
 
+  function jsonField(value: unknown): any {
+    if (typeof value !== 'string') return value;
+    try { return JSON.parse(value); } catch { return null; }
+  }
+
   function chatMessageOut(row: ChatMessageRow) {
     return {
       id: String(row.id),
@@ -418,7 +483,7 @@ export function createApi(db: Db, env: Env) {
         : null,
       kind: row.kind,
       text: String(row.text || ''),
-      file: row.file || null,
+      file: jsonField(row.file),
       replyTo: String(row.reply_to || ''),
     };
   }
@@ -433,7 +498,7 @@ export function createApi(db: Db, env: Env) {
       authorName: String(row.last_author_name || 'Someone'),
       kind: String(row.last_kind || 'text'),
       text: String(row.last_text || ''),
-      file: row.last_file || null,
+      file: jsonField(row.last_file),
     };
   }
 
@@ -464,7 +529,7 @@ export function createApi(db: Db, env: Env) {
         author_username: String(item.authorUsername || '').slice(0, 24),
         avatar_color: item.avatar && item.avatar.color ? String(item.avatar.color) : null,
         avatar_emoji: item.avatar && item.avatar.emoji ? String(item.avatar.emoji) : null,
-        kind: item.kind === 'file' || item.kind === 'system' || item.kind === 'ai' ? item.kind : 'text',
+        kind: item.kind === 'file' || item.kind === 'image' || item.kind === 'system' || item.kind === 'ai' ? item.kind : 'text',
         text: String(item.text || '').slice(0, 4000),
         file: item.file && typeof item.file === 'object' ? item.file : null,
         created_at: Number.isFinite(at) && at > 0 ? new Date(at).toISOString() : nowIso(),
@@ -493,9 +558,25 @@ export function createApi(db: Db, env: Env) {
       token: String(payload.file.token || '').slice(0, 200),
       mode: payload.file.mode === 'edit' ? 'edit' : 'view',
       path: String(payload.file.path || '').slice(0, 300),
+      fileId: String(payload.file.fileId || '').slice(0, 80),
+      mime: String(payload.file.mime || '').slice(0, 120),
+      size: Number(payload.file.size || 0),
+      image: Boolean(payload.file.image),
     } : null;
     if (!text && !file) throw new ApiError(400, 'A message needs some text or a file.');
     if (kind === 'file' && (!file || !file.token)) throw new ApiError(400, 'That file has no share link. Share it again.');
+    if (kind === 'image') {
+      if (!file || !file.fileId) throw new ApiError(400, 'That image is still saving. Try again.');
+      const image = await store.fileFor(user.id, file.fileId);
+      if (!image || !/^image\//i.test(String(image.mime || mimeForName(String(image.name || ''))))) {
+        throw new ApiError(400, 'That file is not an image.');
+      }
+      file.name = String(image.name);
+      file.path = String(image.path);
+      file.mime = String(image.mime || mimeForName(String(image.name)) || 'image/webp');
+      file.size = Number(image.size || 0);
+      file.image = true;
+    }
     const clientId = String(payload.clientId || '').slice(0, 80) || null;
     const saved = await store.insertChatMessage({
       id: newId('m'), file_id: String(row.id), client_id: clientId,
@@ -516,7 +597,11 @@ export function createApi(db: Db, env: Env) {
       return {
         ok: true, service: 'yoph-cloud', backend: 'supabase', time: nowIso(),
         ms: Date.now() - started, archived: moved,
-        limits: { fileBytes: LIMITS.fileBytes, accountBytes: LIMITS.accountBytes },
+        limits: {
+          fileBytes: LIMITS.fileBytes, accountBytes: LIMITS.accountBytes,
+          totalAccountBytes: LIMITS.totalAccountBytes, driveThreshold: LIMITS.driveThreshold,
+          drive: driveReady(env),
+        },
       };
     },
 
@@ -600,7 +685,7 @@ export function createApi(db: Db, env: Env) {
       const size = byteLength(content);
       if (size > LIMITS.fileBytes) throw new ApiError(413, 'This form is full. Ask the owner to start a new one.');
       const used = await store.accountBytes(String(row.owner_id), String(row.id));
-      if (used + size > LIMITS.accountBytes) throw new ApiError(413, 'The owner’s account is full, so this response could not be saved.');
+      if (used + size > LIMITS.accountBytes) throw new ApiError(413, 'The owner’s account is full (400 MB), so this response could not be saved.');
       await store.updateContent(String(row.id), content, size, Number(row.rev) + 1);
       return { ok: true, at: response.at };
     },
@@ -714,7 +799,10 @@ export function createApi(db: Db, env: Env) {
       await requireAdmin(ctx);
       const row = await store.adminFile(String(payload.fileId || ''));
       if (!row) throw new ApiError(404, 'That file is gone.');
-      return { file: fileMeta(row), content: String(row.content || '') };
+      const content = String(row.storage || 'supabase') === 'drive'
+        ? await remoteContent(row)
+        : String(row.content || '');
+      return { file: fileMeta(row), content };
     },
 
     async 'admin.chats'(payload, ctx) {
@@ -840,7 +928,7 @@ export function createApi(db: Db, env: Env) {
         const byId = new Map(contents.map(row => [String(row.id), String(row.content || '')]));
         let budget = LIMITS.inlineBytes;
         for (const file of files) {
-          if (file.type === 'folder') continue;
+          if (file.type === 'folder' || file.storage === 'drive') continue;
           const text = byId.get(file.id) || '';
           if (byteLength(text) <= LIMITS.inlineFile && byteLength(text) <= budget) {
             (file as any).content = text;
@@ -853,11 +941,14 @@ export function createApi(db: Db, env: Env) {
 
     async 'files.get'(payload, ctx) {
       const ids = Array.isArray(payload.ids) ? payload.ids.slice(0, 60).map(String) : [];
-      const files: { id: string; content: string }[] = [];
+      const files: { id: string; content: string; mime: string; storage: string }[] = [];
       for (const id of ids) {
-        const row = await store.fileFor(ctx.user.id, id);
+        const row = await store.fileFor(ctx.user.id, id) || await store.chatImageFileFor(ctx.user.id, id);
         if (!row) continue;
-        files.push({ id, content: String(row.content || '') });
+        const content = String(row.storage || 'supabase') === 'drive'
+          ? await remoteContent(row)
+          : String(row.content || '');
+        files.push({ id, content, mime: mimeOf(row), storage: String(row.storage || 'supabase') });
       }
       return { files };
     },
@@ -946,7 +1037,12 @@ export function createApi(db: Db, env: Env) {
         for (const ownerId of await store.otherOwnersInside(ctx.user.id, doomed)) {
           kept += await store.rehome(ownerId, doomed);
         }
+        const doomedRows = await store.filesUnder(ctx.user.id, [id]);
         await store.deleteFiles(ctx.user.id, [id]);
+        await store.deleteChatMessagesForImageFiles(doomedRows.map(row => String(row.id)));
+        for (const row of doomedRows) {
+          if (String(row.storage || 'supabase') === 'drive') await driveDelete(env, String(row.remote_id || ''));
+        }
         deleted += 1;
       }
       return { deleted, kept };
@@ -1094,9 +1190,16 @@ export function createApi(db: Db, env: Env) {
       const after = Math.max(0, Math.floor(Number(payload.after) || 0));
       const limit = Math.min(200, Math.max(1, Math.floor(Number(payload.limit) || 100)));
       const messages = await store.chatMessages(String(row.id), after, limit);
+      const known: string[] = Array.isArray(payload.knownIds) ? payload.knownIds.map(String).slice(0, 500) : [];
+      let removed: string[] = [];
+      if (known.length) {
+        const live = await store.chatMessageIds(String(row.id));
+        removed = known.filter(id => !live.has(id));
+      }
       return {
         chat: chatMeta(row),
         messages: messages.map(chatMessageOut),
+        removed,
         seq: messages.length ? Number(messages[messages.length - 1].seq) : after,
         hasMore: messages.length >= limit,
       };
@@ -1105,7 +1208,7 @@ export function createApi(db: Db, env: Env) {
     async 'chats.send'(payload, ctx) {
       const row = await chatFor(ctx.user.id, payload.fileId);
       requireWrite(row.access);
-      const kind = payload.file && typeof payload.file === 'object' ? 'file' : 'text';
+      const kind = payload.kind === 'image' ? 'image' : payload.file && typeof payload.file === 'object' ? 'file' : 'text';
       return { message: chatMessageOut(await addChatMessage(row, ctx.user, payload, kind)) };
     },
 

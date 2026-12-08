@@ -95,12 +95,19 @@ const Chats = (() => {
   }
 
   function normaliseFile(file) {
+    if (typeof file === 'string') {
+      try { file = JSON.parse(file); } catch { return null; }
+    }
     if (!file || typeof file !== 'object') return null;
     return {
       name: String(file.name || 'Shared file').slice(0, 120),
       token: String(file.token || '').slice(0, 200),
       mode: file.mode === 'edit' ? 'edit' : 'view',
       path: String(file.path || '').slice(0, 300),
+      fileId: String(file.fileId || '').slice(0, 80),
+      mime: String(file.mime || '').slice(0, 120),
+      size: Number(file.size || 0),
+      image: Boolean(file.image),
     };
   }
 
@@ -115,7 +122,7 @@ const Chats = (() => {
       authorName: String((raw && raw.authorName) || 'Someone').slice(0, 60),
       authorUsername: String((raw && raw.authorUsername) || '').slice(0, 24),
       avatar: raw && raw.avatar ? raw.avatar : null,
-      kind: raw && (raw.kind === 'file' || raw.kind === 'system' || raw.kind === 'ai') ? raw.kind : 'text',
+      kind: raw && (raw.kind === 'file' || raw.kind === 'image' || raw.kind === 'system' || raw.kind === 'ai') ? raw.kind : 'text',
       text: String((raw && raw.text) || '').slice(0, MAX_TEXT),
       file: normaliseFile(raw && raw.file),
       replyTo: String((raw && raw.replyTo) || ''),
@@ -492,6 +499,17 @@ const Chats = (() => {
     }
   }
 
+  function sendImage(chat, file, options) {
+    const normal = normaliseFile(file);
+    if (!normal || !normal.fileId) throw new Error('That image is still saving. Try again in a moment.');
+    return append(chat, message(chat, {
+      kind: 'image',
+      text: '',
+      file: normal,
+      replyTo: options && options.replyTo ? options.replyTo : '',
+    }));
+  }
+
   async function pump() {
     if (pumping) return;
     pumping = true;
@@ -509,6 +527,7 @@ const Chats = (() => {
         const data = await Cloud.call(action, {
           fileId: chat.fileId || chat.id,
           clientId: entry.clientId,
+          kind: entry.kind,
           text: entry.text,
           file: entry.file,
           replyTo: entry.replyTo,
@@ -598,14 +617,24 @@ const Chats = (() => {
     const initial = Boolean(options && options.initial);
     const after = initial ? 0 : (chat.seq || 0);
     try {
+      const knownIds = (chat.messages || []).filter(message => !message.pending && !message.failed)
+        .map(message => message.id).slice(-500);
       const data = await Cloud.call('chats.messages', {
         fileId: chat.fileId || chat.id,
         after,
         limit: (options && options.limit) || 100,
+        knownIds,
       });
       if (!data || !data.chat) return null;
       mergeMeta(chat, data.chat);
       mergeIncoming(chat, (data.messages || []).map(normaliseMessage));
+      if (Array.isArray(data.removed) && data.removed.length) {
+        const gone = new Set(data.removed.map(String));
+        chat.messages = chat.messages.filter(message => !gone.has(message.id));
+        const last = chat.messages.filter(message => !message.pending && !message.failed).pop();
+        chat.lastMessage = last || null;
+        emit(chat);
+      }
       chat.hasMore = Boolean(data.hasMore);
       if (Number(data.seq) > chat.seq) chat.seq = Number(data.seq);
       return chat;
@@ -739,6 +768,10 @@ const Chats = (() => {
   function aiPrompt(chat) {
     const messages = messagesOf(chat).slice(-50);
     const lines = messages.map(item => {
+      if (item.kind === 'image') {
+        const file = item.file || {};
+        return item.authorName + ': [shared image “' + (file.name || 'image') + '”]';
+      }
       if (item.kind === 'file') {
         const file = item.file || {};
         return item.authorName + ': [shared ' + (file.mode === 'edit' ? 'editable' : 'viewable') + ' file “' + (file.name || 'file') + '”]';
@@ -771,7 +804,7 @@ const Chats = (() => {
   return {
     DIR, APP, MIN_MEMBERS, MAX_MESSAGES, COLORS, BACKGROUNDS, AI_COLOR, backgroundVars, fileUrl, joinUrl,
     list, read, find, create, update, refresh, append, sendText, system, aiReply,
-    shareFile, sendFile, members, addMember, removeMember, makeLink, join, leave, remove, retry,
+    shareFile, sendFile, sendImage, members, addMember, removeMember, makeLink, join, leave, remove, retry,
     isMuted, setMuted, messagesOf, lastMessage, mentionsMe, mentionsAi, askAi,
   };
 })();

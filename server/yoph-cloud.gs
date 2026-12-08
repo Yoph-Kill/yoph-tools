@@ -14,6 +14,12 @@
  *   archive.delete  { key, username }        forget an account for good
  *   health          { key }                  a quick check
  *
+ * The same deployment is the Google Drive tier for large files:
+ *   drive.put       { key, id?, name, mime, base64 }  create or replace
+ *   drive.get       { key, id }                       { file: { base64, ... } }
+ *   drive.delete    { key, id }                       move a file to the bin
+ *   drive.health    { key }                           folder and quota check
+ *
  * The key lives in Script Properties, not in this file, so a copy of the
  * source is not a copy of the key. Run setup() once from the editor: it
  * creates the sheet and prints a fresh key to put in Supabase.
@@ -22,6 +28,8 @@
 const ARCHIVE_SHEET = 'Archive';
 const CHUNK = 45000;          // Google Sheets caps a cell at 50,000 characters
 const MAX_BLOB = 6 * 1024 * 1024;
+const DRIVE_FOLDER = 'Yoph Suite Files';
+const MAX_DRIVE = 24 * 1024 * 1024;
 const HEADERS = ['username', 'chunk', 'part', 'bytes', 'updatedAt'];
 
 function json(payload) {
@@ -70,6 +78,29 @@ function requireKey(payload) {
     err.http = 403;
     throw err;
   }
+}
+
+function driveKey() {
+  return PropertiesService.getScriptProperties().getProperty('DRIVE_KEY') || '';
+}
+
+function requireDriveKey(payload) {
+  if (!driveKey()) throw new Error('No Drive key is set. Run setup() in the editor.');
+  if (!sameSecret(payload.key, driveKey())) {
+    const err = new Error('That key is not right.');
+    err.http = 403;
+    throw err;
+  }
+}
+
+function driveFolder() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('DRIVE_FOLDER_ID');
+  if (id) return DriveApp.getFolderById(id);
+  const found = DriveApp.getFoldersByName(DRIVE_FOLDER);
+  const folder = found.hasNext() ? found.next() : DriveApp.createFolder(DRIVE_FOLDER);
+  props.setProperty('DRIVE_FOLDER_ID', folder.getId());
+  return folder;
 }
 
 /* ---------------------------------------------------------------- actions */
@@ -155,12 +186,78 @@ function archiveStats() {
   return json({ ok: true, service: 'yoph-cloud-archive', accounts: names.size, bytes: bytes });
 }
 
+/* ------------------------------------------------------------ Drive actions */
+
+function drivePut(payload) {
+  const name = String(payload.name || 'Yoph file').slice(0, 120);
+  const mime = String(payload.mime || 'application/octet-stream');
+  const base64 = String(payload.base64 || '');
+  if (!base64) return fail('A file is required.');
+  if (base64.length > MAX_DRIVE) return fail('That file is too large for one Drive request.', 413);
+  const oldId = String(payload.id || '');
+  let bytes;
+  try { bytes = Utilities.base64Decode(base64); } catch (err) { return fail('That file is not valid base64.'); }
+  const blob = Utilities.newBlob(bytes, mime, name);
+  const file = driveFolder().createFile(blob);
+  if (oldId) {
+    try { DriveApp.getFileById(oldId).setTrashed(true); } catch (err) { /* already gone */ }
+  }
+  return json({
+    ok: true,
+    file: { id: file.getId(), name: file.getName(), mime: mime, size: bytes.length },
+  });
+}
+
+function driveGet(payload) {
+  const id = String(payload.id || '');
+  if (!id) return fail('A file id is required.');
+  let file;
+  try { file = DriveApp.getFileById(id); } catch (err) { return fail('That Drive file is gone.', 404); }
+  const blob = file.getBlob();
+  const bytes = blob.getBytes();
+  return json({
+    ok: true,
+    file: {
+      id: file.getId(), name: file.getName(), mime: blob.getContentType() || 'application/octet-stream',
+      size: bytes.length, base64: Utilities.base64Encode(bytes),
+    },
+  });
+}
+
+function driveDelete(payload) {
+  const id = String(payload.id || '');
+  if (!id) return fail('A file id is required.');
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (err) { /* already gone */ }
+  return json({ ok: true, id: id });
+}
+
+function driveStats() {
+  const folder = driveFolder();
+  const files = folder.getFiles();
+  let count = 0;
+  let bytes = 0;
+  while (files.hasNext()) {
+    const file = files.next();
+    count += 1;
+    bytes += file.getSize();
+  }
+  return json({ ok: true, service: 'yoph-drive', folder: folder.getName(), files: count, bytes: bytes });
+}
+
 /* ------------------------------------------------------------------ entry */
 
 function handle(payload) {
   const action = String((payload && payload.action) || '');
   if (!action) throw Object.assign(new Error('Missing action.'), { http: 400 });
   if (action === 'health') return archiveStats();
+  if (action === 'drive.health') { requireDriveKey(payload); return driveStats(); }
+  if (action.indexOf('drive.') === 0) {
+    requireDriveKey(payload);
+    if (action === 'drive.put') return drivePut(payload);
+    if (action === 'drive.get') return driveGet(payload);
+    if (action === 'drive.delete') return driveDelete(payload);
+    throw Object.assign(new Error('Unknown action: ' + action), { http: 404 });
+  }
   requireKey(payload);
   if (action === 'archive.put') return archivePut(payload);
   if (action === 'archive.get') return archiveGet(payload);
@@ -196,20 +293,31 @@ function doGet(e) {
 function setup() {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('SPREADSHEET_ID')) {
-    props.setProperty('SPREADSHEET_ID', SpreadsheetApp.getActiveSpreadsheet().getId());
+    const active = SpreadsheetApp.getActiveSpreadsheet();
+    const doc = active || SpreadsheetApp.create('Yoph Cloud Archive');
+    props.setProperty('SPREADSHEET_ID', doc.getId());
   }
   let key = props.getProperty('ARCHIVE_KEY');
   if (!key) {
     key = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
     props.setProperty('ARCHIVE_KEY', key);
   }
+  let drive = props.getProperty('DRIVE_KEY');
+  if (!drive) {
+    drive = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+    props.setProperty('DRIVE_KEY', drive);
+  }
+  const folder = driveFolder();
   sheet();
   const message = {
     ok: true,
     sheet: ARCHIVE_SHEET,
     spreadsheetId: props.getProperty('SPREADSHEET_ID'),
     archiveKey: key,
-    next: 'Put the spreadsheet id and this key in Supabase secrets as SPREADSHEET_ID, ARCHIVE_KEY and ARCHIVE_URL.',
+    driveFolder: folder.getName(),
+    driveFolderId: folder.getId(),
+    driveKey: drive,
+    next: 'Deploy this script as a web app, then put its /exec URL and these keys in Supabase secrets as ARCHIVE_URL, ARCHIVE_KEY, DRIVE_URL and DRIVE_KEY.',
   };
   Logger.log(JSON.stringify(message, null, 2));
   return json(message);
