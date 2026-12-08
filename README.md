@@ -41,7 +41,7 @@ seed.json           folders a new account starts with
 
 ## Accounts, sync and sharing
 
-Every app requires an account; Help and shared links open without one. `assets/cloud.js` signs in, stores the session token in `localStorage`, and swaps the VFS cookie store for the cloud adapter. Files and preferences then follow the account to every device; `yoph.cache` keeps a local copy so pages paint before the network answers.
+Every app requires an account; Help, shared links and form fill links open without one. `assets/cloud.js` signs in, stores the session token in `localStorage`, and swaps the VFS cookie store for the cloud adapter. Files and preferences then follow the account to every device; `yoph.cache` keeps a local copy so pages paint before the network answers.
 
 Sharing is per file. A link has a mode (`view` or `edit`), and people can be added by username. A grant on a folder covers everything inside it. Recipients can edit, rename and move with `edit`; removing an item from their list leaves the owner's copy. `assets/share.js` is the sheet used by Files, Calendar and Timeline; `share.html` is the link landing page.
 
@@ -78,7 +78,7 @@ A visitor's own key is stored in `localStorage` under `yoph.ai.key` and never le
 | `confirmDelete` | `on` \| `off` | Deletes ask first |
 | `hideDone` | `on` \| `off` | Planner hides completed tasks |
 | `weekStart` | `mon` \| `sun` | First column of the calendar |
-| `railApps` | comma-separated app ids | Six pinned apps in the desktop rail, in drag order |
+| `railApps` | comma-separated app ids | One to six pinned apps in the desktop rail, in drag order |
 | `aiProvider` | provider id | `builtin`, `google`, `openai`, … |
 | `aiModel`, `aiBase` | text | Model and endpoint for your own provider |
 | `aiAccess` | `off` \| `read` \| `write` | What the assistant may do |
@@ -95,7 +95,7 @@ Each page sets the four `data-*` attributes in an inline script in `<head>`, bef
 - `/data` — planner, calendar and group-chat data, hidden in Files
 - `/data/chats` — group chat files, hidden in Files
 
-Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Text is deliberately Home-only: its list and editor have no rail icon, and Text is never the automatic choice for a file that has a dedicated app. A drawing exports as PNG from Files. An upload is stored as text and is refused above 10 MB.
+Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Plain text opens in Text; formatted documents open in Word. A drawing exports as PNG from Files. An upload is stored as text and is refused above 10 MB.
 
 Chats is the exception to the file-app rule: a group chat is a hidden `/data/chats` file, so it has no Files row and no Open with entry. The Chats page reads it directly.
 

@@ -11,15 +11,15 @@ const HELP = {
           icon: 'home',
           summary: 'What the suite is and where to begin.',
           body: `
-<p>Yoph Suite keeps documents, text, tasks, calendars, group chats, forms, drawings and an assistant in one account that syncs between devices.</p>
+<p>Yoph Suite keeps documents, tasks, calendars, chats, forms, drawings and an assistant in one account that syncs across devices.</p>
 
-<p>Most tools need an account; Help, shared links and form fill links do not. <a href="signup.html">Create an account</a> or <a href="signin.html">sign in</a>.</p>
+<p>Help, shared links and form fill links work without an account. <a href="signup.html">Create an account</a> or <a href="signin.html">sign in</a> for everything else.</p>
 
-<p>On a computer the rail lists Home and one to six apps you choose in Settings. Drag apps in Settings to order them; all apps except Files, Settings and Help can be pinned. On a phone the rail keeps the core tools; Home lists all apps.</p>
+<p>On a computer, the rail shows Home plus one to six apps you choose in Settings. Drag them into order. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed. On a phone, the rail keeps the core tools and Home lists every app.</p>
 
-<p>Planner, Calendar, Chats and Forms save as you work. Word and Text autosave can be turned off in Settings. Paint saves with Save. Blank new files are not saved until they have content.</p>
+<p>Planner, Calendar, Chats and Forms save as you work. Word and Text can autosave. Paint saves with Save. New files stay unsaved until they have content.</p>
 
-<p>Files holds your files and folders. See <a href="help.html#/sharing">Sharing</a>, <a href="help.html#/forms">Forms</a> and <a href="help.html#/backups">Backups</a>. Press <kbd>?</kbd> for shortcuts.</p>
+<p>Files holds everything you own. Read <a href="help.html#/sharing">Sharing</a>, <a href="help.html#/forms">Forms</a> and <a href="help.html#/backups">Backups</a>. Press <kbd>?</kbd> for shortcuts.</p>
 `,
         },
         {
@@ -28,11 +28,11 @@ const HELP = {
           icon: 'person',
           summary: 'Sign in, sync and account changes.',
           body: `
-<p>Your account holds files, forms, chats, planner, calendars, preferences and shares. Usernames are 3 to 24 characters: letters, numbers, dots, dashes or underscores. Passwords need at least 8 characters; a display name is optional.</p>
+<p>Your account holds files, forms, chats, planner, calendars, preferences and shares. Usernames are 3 to 24 characters, start with a letter or number, and may then use letters, numbers, dots, dashes or underscores. Passwords need at least 8 characters. A display name is optional.</p>
 
-<p>Settings → Account changes your name and icon. <strong>Manage</strong> changes your username or password, or deletes the account; each asks for your current password. A new password signs out your other devices.</p>
+<p>Settings → Account changes your name and icon. <strong>Manage</strong> changes your username or password, or deletes the account. Each action asks for your current password. Changing the password signs out your other devices.</p>
 
-<p>The account is the source of truth; the browser keeps a copy. The avatar ring shows sync, and editors warn before leaving with unsaved changes. Signing out or clearing the browser does not delete the account.</p>
+<p>The account is the source of truth; this browser keeps a copy. The avatar ring shows sync. Signing out or clearing the browser does not delete the account.</p>
 `,
         },
         {
@@ -63,25 +63,8 @@ const HELP = {
 </table>
 <p>After <kbd>g</kbd>, press the second key within about a second. Converter and Translate have no shortcut.</p>
 
-<h2>Word and Text</h2>
-<table>
-  <tr><th>Keys</th><th>What it does</th></tr>
-  <tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td>Save now</td></tr>
-  <tr><td><kbd>Ctrl</kbd> + <kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd></td><td>Bold, italic, underline in Word</td></tr>
-  <tr><td><kbd>Ctrl</kbd> + <kbd>P</kbd></td><td>Print, or save as PDF in Word</td></tr>
-  <tr><td><kbd>Tab</kbd></td><td>Insert a tab in Text</td></tr>
-</table>
-
-<h2>Other apps</h2>
-<table>
-  <tr><th>Keys</th><th>What it does</th></tr>
-  <tr><td><kbd>B</kbd> <kbd>E</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>O</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>I</kbd></td><td>Paint: brush, eraser, line, rectangle, ellipse, fill, text, picker</td></tr>
-  <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></td><td>Paint: undo / redo</td></tr>
-  <tr><td><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></td><td>Timeline: zoom in / out / fit</td></tr>
-  <tr><td><kbd>Enter</kbd> / <kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>Chats: send / new line</td></tr>
-  <tr><td><kbd>Esc</kbd></td><td>Cancel a reply or close a suggestion</td></tr>
-  <tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td>Save the form you are editing</td></tr>
-</table>
+<h2>Apps</h2>
+<p><kbd>Ctrl</kbd> + <kbd>S</kbd> saves Word, Text, Paint or a form; <kbd>Ctrl</kbd> + <kbd>P</kbd> prints in Word, and <kbd>Ctrl</kbd> + <kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd> format Word text. Paint uses <kbd>B</kbd> <kbd>E</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>O</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>I</kbd> for its tools, and <kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> for undo and redo. Timeline uses <kbd>+</kbd>, <kbd>-</kbd> and <kbd>0</kbd>. In Chats, <kbd>Enter</kbd> sends and <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a line. <kbd>Tab</kbd> inserts a tab in Text.</p>
 
 <p>On a Mac, use <kbd>Cmd</kbd> wherever this page says <kbd>Ctrl</kbd>.</p>
 `,
@@ -92,27 +75,17 @@ const HELP = {
           icon: 'settings',
           summary: 'What each setting does.',
           body: `
-<p>Settings is at the foot of the rail, or on Home on a phone. Changes preview at once; press <strong>Save changes</strong> to keep them. The Manage window applies when confirmed. The search box filters the page.</p>
+<p>Settings is at the foot of the rail; on a phone, open it from Home. Changes preview at once; press <strong>Save changes</strong> to keep them. The search box filters the page.</p>
 
 <h2>Appearance and writing</h2>
-<table>
-  <tr><th>Setting</th><th>What it does</th></tr>
-  <tr><td>Theme</td><td>Light, Dark or System.</td></tr>
-  <tr><td>Sidebar apps</td><td>Drag to order one to six apps in the desktop rail. All apps except Files, Settings and Help can be pinned; Home and Account stay fixed. The phone rail does not change.</td></tr>
-  <tr><td>Clock</td><td>12 or 24 hour.</td></tr>
-  <tr><td>Text size</td><td>Normal, Large or Larger.</td></tr>
-  <tr><td>Density</td><td>Comfortable or Compact.</td></tr>
-  <tr><td>Reduce motion</td><td>Stops transitions.</td></tr>
-  <tr><td>Document font</td><td>Serif or Sans.</td></tr>
-  <tr><td>Word / Text autosave</td><td>Save shortly after typing; off adds Save.</td></tr>
-  <tr><td>Code colours</td><td>Colours code in Text.</td></tr>
-  <tr><td>Spellcheck</td><td>Underlines unknown words.</td></tr>
-  <tr><td>Ask before deleting</td><td>Asks before deleting files.</td></tr>
-</table>
+<p><strong>Appearance:</strong> Theme (Light, Dark or System), Sidebar apps (one to six; drag to reorder; Files, Settings and Help cannot be pinned), Clock, Text size, Density, Reduce motion and Document font.</p>
 
-<h2>Other settings</h2>
-<p><strong>Desktop notifications</strong> lets a new group message alert you while Yoph Suite is in the background. <strong>File access</strong> sets what Yoph AI may read or change: Off, Read, or Read and write. <strong>Chat access</strong> sets whether it may read group chats outside Chats: Never, Ask, or Allow. Provider, API key, endpoint and model control the model; the built-in assistant needs no key.</p>
-<p><strong>Hide completed tasks</strong> keeps ticked tasks out of Planner. <strong>Week starts on</strong> sets the first Calendar column. <strong>Files and data</strong> shows storage, exports and restores backups, and deletes this browser's copy. <strong>Reset preferences</strong> in About restores defaults but keeps files and your API key.</p>
+<p><strong>Writing:</strong> Word and Text autosave (off adds Save), Code colours, Spellcheck and Ask before deleting.</p>
+
+<p><strong>Chats:</strong> Desktop notifications alert you to new group messages while Yoph Suite is in the background. <strong>Assistant:</strong> File access sets what Yoph AI may read or change: Off, Read, or Read and write. Chat access sets whether it may read group chats outside Chats: Never, Ask, or Allow. Provider, API key, endpoint and model control the model; the built-in assistant needs no key.</p>
+
+<p><strong>Planner and Calendar:</strong> Hide completed tasks keeps ticked tasks out of Planner. Week starts on sets the first Calendar column. <strong>Files and data:</strong> storage, backup export, restore, and deleting this browser's copy. <strong>About:</strong> Reset preferences restores defaults but keeps files and your API key.</p>
+
 <p>Preferences follow your account; the assistant API key stays in this browser.</p>
 `,
         },
@@ -128,11 +101,11 @@ const HELP = {
           icon: 'word',
           summary: 'Your document list: open, search, rename, download, delete.',
           body: `
-<p>Word lists your documents and shared documents. Open one or press <strong>New</strong>. Search filters title and preview; rows rename, download or delete. View-only shares cannot rename or delete.</p>
+<p>Word lists your documents and documents shared with you. Open one or press <strong>New</strong>. Search filters title and preview. Rename, download or delete from the row; view-only shares cannot be renamed or deleted.</p>
 
 <p><code>.yophdoc</code> is a formatted document. <code>.md</code> opens in Word and saves as Markdown; <code>.txt</code> opens in <a href="help.html#/text">Text</a>.</p>
 
-<p>Shared documents stay in the owner's list and show the owner's name. Deleting one in Files removes it from Word.</p>
+<p>Shared documents stay in the owner's list and show the owner's name. Deleting one in Files removes it from your Word list.</p>
 `,
         },
         {
@@ -141,13 +114,13 @@ const HELP = {
           icon: 'edit',
           summary: 'Toolbar, status bar, saving, read-only and print.',
           body: `
-<p>The editor has a title, toolbar, paper and status bar. The toolbar changes the selection or what you type next.</p>
+<p>The editor has a title, toolbar, paper and status bar. Formatting applies to the selection or to what you type next.</p>
 
-<p>Bold, italic, underline and strikethrough format text. H1, H2, H3 and Text set the current line. Lists, quote, link and a 3 × 3 table are beside them. Undo and redo step through changes; Print opens the browser dialog.</p>
+<p>Bold, italic, underline and strikethrough format text. H1, H2, H3 and Text set the current line. Lists, quote, link and a 3 × 3 table sit beside them. Undo and redo step through changes; Print opens the browser dialog.</p>
 
-<p>Word autosave is in Settings; with it off, use Save or <kbd>Ctrl</kbd> + <kbd>S</kbd>. Leaving with unsaved changes warns first. A blank document saves only when it has content. A view-only document locks the editor.</p>
+<p>Word autosave is in Settings. With it off, use Save or <kbd>Ctrl</kbd> + <kbd>S</kbd>. A blank document saves only when it has content. A view-only document locks the editor. Leaving with unsaved changes warns first.</p>
 
-<p>The status bar shows words, characters and save state. <kbd>Ctrl</kbd> + <kbd>P</kbd> or Print opens the browser dialog; choose <em>Save as PDF</em> there.</p>
+<p>The status bar shows words, characters and save state. <kbd>Ctrl</kbd> + <kbd>P</kbd> also prints; choose <em>Save as PDF</em> in the browser dialog.</p>
 `,
         },
         {
@@ -158,9 +131,9 @@ const HELP = {
           body: `
 <p>Text lists plain text, Markdown, JSON and source files, plus shared files. Open one or press <strong>New</strong>. Search filters; rows open, rename, download or delete.</p>
 
-<p>There is no formatting toolbar. Code colours highlight syntax, but the file stays plain text. <kbd>Tab</kbd> inserts a tab. Text autosave is separate from Word; with it off, use Save or <kbd>Ctrl</kbd> + <kbd>S</kbd>. A view-only file locks the editor.</p>
+<p>There is no formatting toolbar. Code colours can highlight syntax, but the file stays plain text. <kbd>Tab</kbd> inserts a tab. Text autosave is separate from Word; with it off, use Save or <kbd>Ctrl</kbd> + <kbd>S</kbd>. A view-only file locks the editor.</p>
 
-<p>The status bar shows lines, characters and save state. Files can open any text file here, including Markdown, HTML, JSON and document source. Word is safer for formatted documents.</p>
+<p>The status bar shows lines, characters and save state. Files can open any text file here; Word is safer for formatted documents.</p>
 `,
         },
         {
@@ -247,11 +220,8 @@ const HELP = {
 <p><strong>Multiple choice</strong> uses radio buttons or tick boxes; <strong>Text answer</strong> is one line or a larger box. <strong>Required</strong> blocks submission. Drag the grip or press Up/Down to reorder; the bin removes.</p>
 
 <h2>Links</h2>
-<table>
-  <tr><th>Link</th><th>What it does</th></tr>
-  <tr><td>Fill link</td><td>Made in Forms with <strong>Share</strong>. Anyone can answer; it never shows responses. Signed-in people are recorded by name and username; others as <strong>No login</strong>.</td></tr>
-  <tr><td>File share</td><td>Made here or in Files. <strong>Can view</strong> opens the form and its responses; <strong>Can edit</strong> also changes the form.</td></tr>
-</table>
+<p>A <strong>fill link</strong>, made in Forms with <strong>Share</strong>, lets anyone answer without seeing responses; signed-in people are recorded by name and username, others as <strong>No login</strong>. A <strong>file share</strong> opens the form and its responses; <strong>Can edit</strong> also changes the form.</p>
+
 <p>Only the owner can make a fill link, and it cannot read other answers. <strong>Try</strong> previews the form without saving a test response. <strong>Responses</strong> lists each answer and person, with CSV export and a bin to delete a single response. Turn off <strong>Accepting responses</strong> to close the form; deleting the form deletes its responses. Export long-running forms before the 10 MB limit.</p>
 `,
         },
@@ -263,7 +233,7 @@ const HELP = {
           body: `
 <p>Converts in the browser; nothing is uploaded. Drop a file, use <strong>Choose file</strong>, or pick one with <strong>From Yoph Suite</strong>. It is on Home and can be pinned to the desktop rail.</p>
 
-<p>Outputs: drawings and images → PNG, JPEG, WebP or one-page PDF; documents → HTML, text or Markdown; Markdown and text → HTML, text or Markdown; forms → CSV, JSON or an HTML table; assistant chats → HTML, text, Markdown or JSON; calendars → CSV or JSON; audio → WAV; PDF → PNG, JPEG or WebP of its first page.</p>
+<p>Images and drawings become PNG, JPEG, WebP or a one-page PDF. Documents become HTML, text or Markdown. Markdown and text become HTML, text or Markdown. Forms become CSV, JSON or an HTML table. Assistant chats become HTML, text, Markdown or JSON. Calendars become CSV or JSON. Audio becomes WAV. A PDF becomes a PNG, JPEG or WebP of its first page.</p>
 
 <p>Unusual images use ImageMagick; PDFs use PDF.js. <strong>Save to Yoph Suite</strong> writes to <strong>Converted</strong>; <strong>Download</strong> saves to your device. Saving replaces a same-name file after asking. Results over 10 MB are refused.</p>
 `,
@@ -292,12 +262,8 @@ const HELP = {
 <p>It can draft, summarise, rewrite, find and quote files; manage planner tasks and calendar events; list and read forms and responses and edit form questions or settings; explain apps from help; and read group chats when Chat access allows.</p>
 
 <h2>Access</h2>
-<table>
-  <tr><th>File access</th><th>What it allows</th></tr>
-  <tr><td>Off</td><td>The assistant will not answer.</td></tr>
-  <tr><td>Read</td><td>Read files, planner, calendar, forms and help.</td></tr>
-  <tr><td>Read and write</td><td>Also create, change and delete them.</td></tr>
-</table>
+<p><strong>File access</strong> is Off, Read or Read and write. Off stops answers; Read covers files, planner, calendar, forms and help; Read and write also creates, changes and deletes them.</p>
+
 <p>Chat access is separate: <strong>Never</strong>, <strong>Ask</strong> or <strong>Allow</strong>. Inside a group, <code>@yophai</code> always sees that group.</p>
 
 <p>It can read form responses and edit questions or settings, but cannot submit a form. It searches the same help library as Help and says when there is no answer.</p>
@@ -343,12 +309,9 @@ const HELP = {
 <p>Calendar and Timeline share the selected calendar. A link shows the item and owner; signed out it asks for sign-in, signed in it adds and opens. Opening twice is safe.</p>
 
 <h2>Access</h2>
-<table>
-  <tr><th>Access</th><th>What they can do</th></tr>
-  <tr><td>Can view</td><td>Read the file, calendar or chat; view a form and its responses. Editing is refused.</td></tr>
-  <tr><td>Can edit</td><td>Read and change it. Removing it from their list leaves the owner's copy.</td></tr>
-</table>
-<p>Folder shares cover files added later. Recipients can remove an item; the owner's copy stays.</p>
+<p><strong>Can view</strong> reads the file, calendar or chat and can view a form and its responses; editing is refused. <strong>Can edit</strong> also changes it. Removing a shared item from your list leaves the owner's copy.</p>
+
+<p>Folder shares cover files added later.</p>
 
 <p>If two people save before seeing each other, the second copy gets <code>(conflict)</code>; Word and Text switch to it. The owner removes people from Share and can switch a link to Can view. Anyone with a link can open it. A fill link never shows responses.</p>
 `,
@@ -376,9 +339,9 @@ const HELP = {
 
 <p><strong>Account:</strong> files, folders, forms and responses, chats, planner, calendars, preferences and shares. <strong>Browser:</strong> session token, preferences, local tree and your assistant API key if set.</p>
 
-<p>Files, settings and shares go to Yoph's server to sync and share. Yoph AI sends the message, files it reads, help articles and allowed group chats to the model: Yoph's server for built-in, or your provider. Nothing else is sent.</p>
+<p>Files, settings and shares go to Yoph's server to sync and share. Yoph AI sends the message, files it reads, help articles and allowed group chats to the model: through Yoph's server to Google's Gemini API for the built-in assistant, or to your provider. Nothing else is sent.</p>
 
-<p>Converter reads and writes in the tab; only <strong>Save to Yoph Suite</strong> sends the result to your account.</p>
+<p>Converter reads and writes in the tab; only <strong>Save to Yoph Suite</strong> sends the result to your account. Translate sends the text to MyMemory.</p>
 
 <p>View shares are read only; edit shares can change. A form fill link answers without showing responses; a normal form file share can show them.</p>
 
@@ -397,14 +360,8 @@ const HELP = {
 <h2>Changes do not reach another device</h2>
 <p>Refresh and watch the sync ring. If it stays still, sign out and back in. A file deleted by someone else, or a share removed by its owner, will not come back.</p>
 
-<h2>A file appears twice</h2>
-<p>A name ending in <code>(conflict)</code> means two people saved before seeing each other's work. Keep one and delete the other.</p>
-
 <h2>Saving fails, or the account is full</h2>
 <p>An account holds 10 MB. Delete drawings or large uploads; the uploader refuses files over 10 MB. Converter also refuses a result over the limit.</p>
-
-<h2>A page looks out of date</h2>
-<p>Hard refresh with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> (<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> on a Mac). Assets are versioned, so this only matters after an update.</p>
 
 <h2>No desktop notifications</h2>
 <p>Turn them on in Settings → Chats and allow them in the browser. They appear only while Yoph Suite is in the background, and muted groups stay quiet.</p>
@@ -414,15 +371,6 @@ const HELP = {
 
 <h2>The assistant does not answer</h2>
 <p>Check <strong>File access</strong> in Settings; Off turns it off. The built-in assistant has a daily limit. With your own provider, check the status chip and model name. For group chats outside Chats, check <strong>Chat access</strong>. It needs a connection.</p>
-
-<h2>A shared file is read only</h2>
-<p>Ask the owner for an edit share. A view share is locked.</p>
-
-<h2>Something is too small to read</h2>
-<p>Settings → Appearance → <strong>Text size</strong> → <strong>Large</strong> or <strong>Larger</strong>. Browser zoom still works.</p>
-
-<h2>I want a clean slate</h2>
-<p>Settings → Files and data → <strong>Delete all data</strong> signs this browser out and resets its copy and preferences. To remove the files, delete the account. <strong>Reset preferences</strong> in About keeps your files.</p>
 `,
         },
       ],
