@@ -323,12 +323,19 @@ const Chats = (() => {
     const background = patch && patch.background !== undefined
       ? (/^#[0-9a-f]{6}$/i.test(String(patch.background || '')) ? String(patch.background) : '')
       : (chat.background || '');
-    const data = await Cloud.call('chats.update', { fileId, name, icon, background });
-    mergeMeta(chat, data && data.chat);
+    let data = null;
+    try {
+      data = await Cloud.call('chats.update', { fileId, name, icon, background });
+      mergeMeta(chat, data && data.chat);
+    } catch (err) {
+      /* Older backends have no chats.update; the file write still syncs. */
+      if (!/unknown action/i.test(String(err && err.message || err))) throw err;
+    }
     chat.name = name;
     chat.icon = icon;
     chat.background = background;
-    VFS.inject(chat.path, serialise(chat));
+    if (data) VFS.inject(chat.path, serialise(chat));
+    else await VFS.write(chat.path, serialise(chat));
     emit(chat);
     return chat;
   }
