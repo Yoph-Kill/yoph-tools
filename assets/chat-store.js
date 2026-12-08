@@ -12,6 +12,10 @@ const Chats = (() => {
 
   const COLORS = ['#dd7e6b', '#f2b880', '#7fa99b', '#6b8afd', '#b39ddb', '#e57373', '#4db6ac',
     '#ffb74d', '#9575cd', '#4fc3f7', '#aed581', '#f06292'];
+  const BG_LABELS = ['Clay', 'Sand', 'Sage', 'Blue', 'Lilac', 'Rose', 'Teal', 'Amber', 'Purple', 'Cyan', 'Green', 'Pink'];
+  const BACKGROUNDS = [{ color: '', label: 'Default' }].concat(
+    COLORS.map((color, index) => ({ color, label: BG_LABELS[index] || 'Colour' }))
+  );
 
   const cache = new Map();
   const byPath = new Map();
@@ -26,6 +30,50 @@ const Chats = (() => {
     const found = String(text || '').match(/[\p{L}\p{N}]/u);
     return found ? found[0].toUpperCase() : 'G';
   };
+
+  function relativeLuminance(hex) {
+    const channels = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255)
+      .map(value => value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4));
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+
+  function inkFor(hex) {
+    const luminance = relativeLuminance(hex);
+    const darkContrast = (luminance + 0.05) / (0.014 + 0.05);
+    const lightContrast = 1.05 / (luminance + 0.05);
+    return darkContrast >= lightContrast ? '#151515' : '#ffffff';
+  }
+
+  function backgroundVars(color) {
+    if (!/^#[0-9a-f]{6}$/i.test(String(color || ''))) return {};
+    const ink = inkFor(color);
+    const dark = ink === '#151515';
+    return {
+      '--chat-bg': color,
+      '--chat-ink': ink,
+      '--chat-name': ink,
+      '--chat-muted': dark ? 'rgba(21, 21, 21, .94)' : 'rgba(255, 255, 255, .74)',
+      '--chat-other-bg': dark ? 'rgba(255, 255, 255, .78)' : 'rgba(255, 255, 255, .14)',
+      '--chat-other-border': dark ? 'rgba(31, 31, 31, .10)' : 'rgba(255, 255, 255, .18)',
+      '--chat-other-text': ink,
+      '--chat-quote-bg': dark ? 'rgba(31, 31, 31, .07)' : 'rgba(0, 0, 0, .18)',
+      '--chat-system-bg': dark ? 'rgba(255, 255, 255, .62)' : 'rgba(255, 255, 255, .12)',
+      '--chat-system-text': dark ? 'rgba(21, 21, 21, .94)' : 'rgba(255, 255, 255, .74)',
+      '--chat-file-bg': dark ? 'rgba(255, 255, 255, .82)' : 'rgba(255, 255, 255, .14)',
+      '--chat-file-border': dark ? 'rgba(31, 31, 31, .10)' : 'rgba(255, 255, 255, .18)',
+      '--chat-file-text': ink,
+      '--chat-file-muted': dark ? 'rgba(21, 21, 21, .94)' : 'rgba(255, 255, 255, .74)',
+      '--chat-file-icon': dark ? 'rgba(31, 31, 31, .07)' : 'rgba(255, 255, 255, .12)',
+      '--chat-file-icon-ink': ink,
+      '--chat-empty': dark ? 'rgba(21, 21, 21, .94)' : 'rgba(255, 255, 255, .74)',
+      '--chat-typing': dark ? 'rgba(31, 31, 31, .55)' : 'rgba(255, 255, 255, .60)',
+      '--chat-mine-bg': dark ? '#151515' : '#f4f4f4',
+      '--chat-mine-text': dark ? '#ffffff' : '#1f1f1f',
+      '--chat-mine-quote-bg': dark ? 'rgba(255, 255, 255, .16)' : 'rgba(0, 0, 0, .06)',
+      '--chat-danger': dark ? '#3d0000' : '#ff9d9d',
+    };
+  }
+
   const pathOf = id => DIR + '/' + id + '.json';
   const siteBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
   const fileUrl = token => siteBase() + 'share.html?t=' + encodeURIComponent(token);
@@ -719,7 +767,7 @@ const Chats = (() => {
   }
 
   return {
-    DIR, APP, MIN_MEMBERS, MAX_MESSAGES, COLORS, AI_COLOR, fileUrl, joinUrl,
+    DIR, APP, MIN_MEMBERS, MAX_MESSAGES, COLORS, BACKGROUNDS, AI_COLOR, backgroundVars, fileUrl, joinUrl,
     list, read, find, create, update, refresh, append, sendText, system, aiReply,
     shareFile, sendFile, members, addMember, removeMember, makeLink, join, leave, remove, retry,
     isMuted, setMuted, messagesOf, lastMessage, mentionsMe, mentionsAi, askAi,

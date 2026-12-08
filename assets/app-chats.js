@@ -26,6 +26,17 @@
   const el = id => document.getElementById(id);
   const me = () => Cloud.user || { id: '', username: '', displayName: 'You', avatar: {} };
   const esc = text => UI.esc(text);
+  let bgKeys = [];
+
+  function applyChatBackground(background) {
+    const main = el('chats-main');
+    if (!main) return;
+    for (const key of bgKeys) main.style.removeProperty(key);
+    bgKeys = [];
+    const vars = Chats.backgroundVars(background);
+    for (const [key, value] of Object.entries(vars)) main.style.setProperty(key, value);
+    bgKeys = Object.keys(vars);
+  }
 
   function groupAvatar(icon, size, label) {
     const px = size || 38;
@@ -253,12 +264,12 @@
     const blank = el('chats-blank');
     const thread = el('chats-thread');
     if (!state.current) {
-      el('chats-main').style.removeProperty('--chat-bg');
+      applyChatBackground('');
       blank.hidden = false;
       thread.hidden = true;
       return;
     }
-    el('chats-main').style.setProperty('--chat-bg', state.current.background || 'var(--bg)');
+    applyChatBackground(state.current.background);
     blank.hidden = true;
     thread.hidden = false;
     renderHead();
@@ -834,12 +845,11 @@
         <input class="input" id="chat-name" maxlength="80" value="${esc(chat.name)}" autofocus>
       </div>
       <div class="field">
-        <label for="chat-bg">Background colour</label>
-        <div class="chat-colour-row">
-          <input type="color" id="chat-bg" value="${background || '#f7f8fa'}">
-          <button class="btn sm ghost" id="chat-bg-default" type="button">Default</button>
-          <span class="hint" id="chat-bg-note">${background ? esc(background) : 'Theme default'}</span>
+        <label>Background colour</label>
+        <div class="chat-bg-pick" id="chat-bg-pick">
+          ${Chats.BACKGROUNDS.map(item => `<button type="button" class="chat-bg-swatch${item.color ? '' : ' is-default'}${item.color === background ? ' on' : ''}" data-bg="${item.color}"${item.color ? ` style="--swatch:${item.color}"` : ''} aria-label="${esc(item.label)}" aria-pressed="${item.color === background}" title="${esc(item.label)}">${item.color ? '' : 'Default'}</button>`).join('')}
         </div>
+        <span class="hint" id="chat-bg-note">${background ? esc((Chats.BACKGROUNDS.find(item => item.color === background) || {}).label || background) : 'Default — your theme background'}</span>
       </div>
       <div class="actions">
         <button class="btn ghost" data-close="1" type="button">Cancel</button>
@@ -848,8 +858,8 @@
 
     const name = box.root.querySelector('#chat-name');
     const emoji = box.root.querySelector('#chat-emoji');
-    const bg = box.root.querySelector('#chat-bg');
     const bgNote = box.root.querySelector('#chat-bg-note');
+    const bgLabel = color => (Chats.BACKGROUNDS.find(item => item.color === color) || {}).label || color;
     const letterFor = text => {
       const found = String(text || '').match(/[\p{L}\p{N}]/u);
       return found ? found[0].toUpperCase() : 'G';
@@ -867,14 +877,15 @@
     });
     emoji.addEventListener('input', preview);
     name.addEventListener('input', preview);
-    bg.addEventListener('input', () => {
-      background = bg.value;
-      bgNote.textContent = background;
-    });
-    box.root.querySelector('#chat-bg-default').addEventListener('click', () => {
-      background = '';
-      bg.value = '#f7f8fa';
-      bgNote.textContent = 'Theme default';
+    box.root.querySelector('#chat-bg-pick').addEventListener('click', event => {
+      const button = event.target.closest('[data-bg]');
+      if (!button) return;
+      background = button.dataset.bg || '';
+      box.root.querySelectorAll('#chat-bg-pick button').forEach(item => {
+        item.classList.toggle('on', item === button);
+        item.setAttribute('aria-pressed', String(item === button));
+      });
+      bgNote.textContent = background ? bgLabel(background) : 'Default — your theme background';
     });
 
     const save = box.root.querySelector('#chat-customise-save');

@@ -176,7 +176,7 @@ const HELP = {
 
 <p>Desktop notifications are in Settings → Chats. The bell mutes a group. Members can leave; the admin can remove people. Removing a chat from your list leaves everyone else's copy.</p>
 
-<p>The admin can open <strong>More</strong> → <strong>Customise chat</strong> to change the name, icon colour and emoji, and the message background colour. <strong>Default</strong> puts the background back to the theme.</p>
+<p>The admin can open <strong>More</strong> → <strong>Customise chat</strong> to change the name, icon colour and emoji, and pick a message background from a set of colours. <strong>Default</strong> uses your own theme background. Names, other bubbles and text switch between light and dark so they stay readable.</p>
 `,
         },
         {
