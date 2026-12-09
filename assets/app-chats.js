@@ -595,7 +595,7 @@
       html += `<div class="chats-msg ai typing" data-typing="1">
         ${personAvatar({ kind: 'ai', authorId: 'ai' }, 28)}
         <div class="chats-msg-main">
-          <div class="chats-who"><b>Yoph AI</b><span class="badge">AI</span><small>typing…</small></div>
+          <div class="chats-who"><b>Yoph AI</b><span class="badge">AI</span></div>
           <div class="chats-bubble chats-typing"><span></span><span></span><span></span></div>
         </div>
       </div>`;
