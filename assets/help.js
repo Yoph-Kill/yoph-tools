@@ -20,7 +20,7 @@ const HELPUI = (() => {
 
   function hubHTML() {
     return `<h1 style="font-size:26px;margin:0 0 6px">Help</h1>
-      <p class="help-lede">Guides for every part of the suite. Pick a topic on the left, or start with one of these.</p>
+      <p class="help-lede">Pick a topic or search.</p>
       <div id="help-list">
         ${HELP.sections.map(section => `
           <div data-section="${section.id}">

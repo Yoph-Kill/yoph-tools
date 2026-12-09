@@ -11,17 +11,17 @@ const HELP = {
           icon: 'home',
           summary: 'The suite, the rail and saving.',
           body: `
-<p>Yoph Suite keeps documents, text, tasks, calendars, chats, forms, drawings and an assistant in one account. Work syncs across devices.</p>
+<p>Yoph Suite keeps documents, text, tasks, calendars, chats, forms, drawings and an assistant in one account. Files and settings sync across devices.</p>
 
-<p>Help, share links and form fill links open without an account. <a href="signup.html">Create one</a> or <a href="signin.html">sign in</a> to use the tools.</p>
+<p>Help, share-link pages and form fill links open without signing in. <a href="signup.html">Create an account</a> or <a href="signin.html">sign in</a> to use the tools.</p>
 
 <h2>Navigation</h2>
-<p>On a computer, Home and up to six apps you choose in Settings appear in the rail. Drag to reorder; Files, Help and Settings stay at the foot. This changes the desktop rail only.</p>
+<p><strong>Desktop:</strong> the rail has Home, up to six apps chosen in Settings, then Files, Help and Settings. Drag apps in Settings to reorder them.</p>
 
-<p>On a phone, the rail keeps Home, Word, Planner, Calendar, Chats, Paint and Yoph AI. Text, Timeline, Forms, Converter and Translate are on Home. Admins also see Admin on Home.</p>
+<p><strong>Phone:</strong> the rail keeps Home, Word, Planner, Calendar, Chats and Yoph AI. Paint, Text, Timeline, Forms, Converter and Translate are on Home. Admins also see Admin on Home.</p>
 
 <h2>Saving</h2>
-<p>Planner, Calendar, Chats and Forms save as you work. Word and Text can autosave; Paint saves with Save. New files stay unsaved until they have content.</p>
+<p>Planner, Calendar, Chats and Forms save as you work. Word and Text autosave unless you turn it off; Paint saves with Save. New files stay unsaved until they have content.</p>
 
 <p>Files holds everything you own. See <a href="help.html#/sharing">Sharing</a>, <a href="help.html#/forms">Forms</a> and <a href="help.html#/backups">Backups</a>; press <kbd>?</kbd> for shortcuts.</p>
 `,
@@ -32,15 +32,15 @@ const HELP = {
           icon: 'person',
           summary: 'Sign in, sync and account changes.',
           body: `
-<p>An account holds files, forms, chats, planner, calendars, preferences and shares. Usernames are 3 to 24 lowercase letters, numbers, dots, dashes or underscores, starting with a letter or number. Passwords need at least 8 characters; a display name is optional.</p>
+<p>An account holds files, forms, chats, planner, calendars, preferences and shares. Usernames are 3 to 24 lowercase letters, numbers, dots, dashes or underscores, starting with a letter or number; passwords need 8 characters. Display names are optional.</p>
 
-<p>Settings → Account changes your display name and icon. Turn on <strong>Use a photo</strong> to upload a profile picture; it is cropped square, converted to WebP and compressed. The photo is stored with your account, not as a file in <strong>Images</strong>, so deleting images does not remove it, and it does not count toward the 400 MB file allowance. If it cannot load, the icon falls back to its colour and character. <strong>Manage</strong> changes your username or password, or deletes the account. Each asks for your current password.</p>
+<p>Settings → Account changes your name and icon. <strong>Use a photo</strong> uploads a square picture, converted to WebP and stored with the account; it does not use the 400 MB file allowance. <strong>Manage</strong> changes your username or password, or deletes the account; each asks for your current password.</p>
 
-<p>The account is the source of truth and this browser keeps a copy. The avatar ring shows sync. Signing out or clearing the browser does not delete the account.</p>
+<p>The account is the source of truth; this browser keeps a copy. Signing out or clearing the browser does not delete it.</p>
 
-<p>An account can hold 400 MB in total, with one file up to 15 MB. When Google Drive is configured, large files may be stored there and still count toward the same total.</p>
+<p>An account holds 400 MB, with one file up to 15 MB. With Google Drive configured, large files may live in Drive but still count toward the total.</p>
 
-<p>A one-off admin message may appear after sign-in. Close it once; it does not appear on public pages.</p>
+<p>An admin message may appear once after sign-in.</p>
 `,
         },
         {
@@ -70,15 +70,12 @@ const HELP = {
           summary: 'Every setting in one page.',
           body: `<p>Settings is at the foot of the rail and on Home. Changes preview at once; <strong>Save changes</strong> keeps them. Search filters the page.</p>
 
-<h2>Appearance and writing</h2>
-<p><strong>Appearance:</strong> theme, sidebar apps, clock, text size, density and reduce motion. Sidebar apps picks one to six desktop rail apps; Files, Help and Settings stay fixed.</p>
-<p><strong>Writing:</strong> document font, Word and Text autosave, code colours, spellcheck and ask before deleting. With autosave off, use Save.</p>
-<p><strong>Images:</strong> convert image uploads to WebP, on by default, and choose the compression target. A converted image is reduced until it fits that size.</p>
+<p><strong>Appearance:</strong> theme, sidebar apps, clock, text size, density and reduce motion. Sidebar apps picks one to six desktop rail apps; Files, Help and Settings stay fixed. <strong>Writing:</strong> document font, Word and Text autosave, code colours, spellcheck and ask before deleting. <strong>Images:</strong> convert uploads to WebP and set the compression target.</p>
 
-<h2>Chats, assistant and data</h2>
-<p><strong>Chats:</strong> desktop notifications for new group messages in the background.</p>
-<p><strong>Assistant:</strong> file access is Off, Read or Read and write; chat access is Never, Ask or Allow. Provider, API key, endpoint and model set the model; the built-in assistant needs no key.</p>
-<p><strong>Planner, Calendar and data:</strong> hide completed tasks, choose the week start, see storage used, export or restore a backup, and clear this browser's copy. <strong>About</strong> resets preferences without deleting files or your API key.</p>
+<p><strong>Chats:</strong> desktop notifications for new group messages. <strong>Assistant:</strong> file access (Off, Read, Read and write), chat access (Never, Ask, Allow), provider, API key, endpoint and model. The built-in assistant needs no key.</p>
+
+<p><strong>Planner, Calendar and data:</strong> hide completed tasks, choose the week start, see storage, export or restore a backup, and clear this browser's copy. <strong>About</strong> shows the version and resets most preferences; files and your API key stay.</p>
+
 <p>Preferences follow your account; the assistant API key stays in this browser.</p>
 `,
         },
@@ -158,19 +155,17 @@ const HELP = {
           title: 'Chats',
           icon: 'chat',
           summary: 'Groups, shared files, replies and notifications.',
-          body: `<p>Group conversations with people you add, separate from <a href="help.html#/ai">Yoph AI</a>. Press <strong>New group chat</strong>, name it and add people by username. A group needs at least two people; only the admin can change members.</p>
+          body: `<p>Group conversations with people you add, separate from <a href="help.html#/ai">Yoph AI</a>. <strong>New group chat</strong> → name it → add people by username. Add someone before messages can be sent; only the admin can change members.</p>
 
 <p><kbd>Enter</kbd> sends; <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a line. Messages can be up to 4,000 characters. Click a message to reply; <kbd>Esc</kbd> cancels. Replying to a Yoph AI message asks it again, like <code>@yophai</code>.</p>
 
-<p>The paperclip shares a file as <strong>Can view</strong> or <strong>Can edit</strong>. It makes a link and posts a card with <strong>Open</strong> and <strong>Copy link</strong>. Paste a Yoph share link on its own to make the same card.</p>
+<p>The paperclip shares a file as <strong>Can view</strong> or <strong>Can edit</strong> and posts a card with <strong>Open</strong> and <strong>Copy link</strong>. Pasting a Yoph share link on its own makes the same card. Links in messages are clickable; other sites open in a new tab.</p>
 
-<p>Links in messages are clickable. A link to another site opens in a new browser tab; a link to Yoph stays in the current tab.</p>
+<p>The picture button sends an image from Files, an upload or a camera. Pictures go to <strong>Images</strong> and appear in the chat. Click one to open it; the wheel or buttons zoom, drag moves, and <strong>×</strong> or <kbd>Esc</kbd> closes. Deleting the picture removes its message.</p>
 
-<p>The picture button sends an image. Pick one from Files, upload one, or take a photo; new pictures go to <strong>Images</strong> and appear in the chat as a picture, not a share link. Click a picture to open it; use the wheel or zoom buttons, drag to move, and press <strong>×</strong> or <kbd>Esc</kbd> to close. If the owner deletes the picture, its chat message is removed.</p>
+<p>Notifications are in Settings → Chats; the bell mutes a group. Members can leave; the admin can remove people or delete the chat.</p>
 
-<p>Notifications are in Settings → Chats. The bell mutes a group. Members can leave; the admin can remove people or delete the chat. Leaving removes it from your list and leaves everyone else's copy.</p>
-
-<p>The admin can open <strong>More</strong> → <strong>Customise chat</strong> to change the name, icon and message background. Turn on <strong>Use a photo</strong> in the icon customiser to upload or take a square group photo; it is stored with the chat, not as a file in <strong>Images</strong>. <strong>Default</strong> uses your theme background.</p>
+<p><strong>More</strong> → <strong>Customise chat</strong> changes the name, icon and background. Use a photo in the icon customiser for a square group photo; it is stored with the chat, not <strong>Images</strong>. <strong>Default</strong> uses your theme background.</p>
 `,
         },
         {
@@ -212,9 +207,9 @@ const HELP = {
 <p><strong>Multiple choice</strong> uses radio buttons or tick boxes; <strong>Text answer</strong> is one line or a larger box. <strong>Required</strong> blocks submission. Drag or press Up/Down to reorder; the bin removes.</p>
 
 <h2>Links</h2>
-<p>A <strong>fill link</strong>, made in Forms with <strong>Share</strong>, lets anyone answer without seeing responses. Signed-in people are recorded by name and username; others as <strong>No login</strong>. A <strong>file share</strong> opens the form and responses; <strong>Can edit</strong> also changes the form.</p>
+<p>A <strong>fill link</strong>, made with <strong>Share</strong>, lets anyone answer without seeing responses. Signed-in people are recorded by name and username; others as <strong>No login</strong>. A <strong>file share</strong> opens the form and responses; <strong>Can edit</strong> also changes the form.</p>
 
-<p>Only the owner can make a fill link, and it never shows responses. <strong>Try</strong> previews without saving a response. <strong>Responses</strong> lists answers and people, with CSV export and a delete button. Turn off <strong>Accepting responses</strong> to close the form; deleting the form deletes its responses.</p>
+<p>Only the owner can make a fill link, and it never shows responses. <strong>Try</strong> previews without saving. <strong>Responses</strong> lists answers and people, with CSV export and delete. <strong>Accepting responses</strong> closes the form when off; deleting the form deletes its responses.</p>
 `,
         },
         {
@@ -277,10 +272,10 @@ const HELP = {
 
 <p>Click a row to preview. Open, share, rename, download or delete from the buttons. Rename is for owned files; deleting a shared file removes it from your list. Drawings also export PNG. <strong>Open with…</strong> lists apps.</p>
 
-<p><strong>New folder</strong> and <strong>Upload</strong> add folders and files. One file can be up to 15 MB; an account can hold 400 MB in total. Images upload as WebP by default, and <strong>Images</strong> holds pictures sent in chats. Drag rows or desktop files. System folders keep their names. Deleting here removes from the app; there is no bin.</p>
+<p><strong>New folder</strong> and <strong>Upload</strong> add folders and files. One file can be up to 15 MB; an account can hold 400 MB. Images upload as WebP by default, and <strong>Images</strong> holds chat pictures. Drag rows or desktop files. System folders keep their names; there is no bin.</p>
 
 <h2>Where files live</h2>
-<p>Small files stay in Yoph's database. When Google Drive storage is configured, files over 3 MB, or files that would fill the local tier, go to Drive and are indexed here. Files and the download button fetch them through Yoph, so the Drive copy is never exposed directly. Hidden app data stays out of Files so chats and settings open quickly.</p>
+<p>Small files stay in Yoph's database. With Google Drive configured, files over 3 MB, or files that would fill the local tier, go to Drive and are indexed here. Downloads fetch through Yoph, so the Drive copy is never exposed. Hidden app data stays out of Files.</p>
 `,
         },
       ],
@@ -330,7 +325,7 @@ const HELP = {
 
 <p><strong>Account:</strong> files, folders, forms, chats, planner, calendars, preferences and shares. <strong>Browser:</strong> session token, preferences, local tree and your assistant API key.</p>
 
-<p>Files, settings and shares sync through Yoph's server. When Google Drive storage is configured, large files are stored in Drive and indexed by Yoph; opening one fetches it through Yoph. Yoph AI sends the message and the content its tools read to the model: through Yoph's server to Google's Gemini API for the built-in assistant, or to your provider. That can include files, tasks, events, forms, help articles and allowed group chats.</p>
+<p>Files, settings and shares sync through Yoph's server. With Google Drive configured, large files are stored in Drive and indexed by Yoph; opening one fetches it through Yoph. Yoph AI sends the message and the content its tools read to the model: through Yoph's server to Google's Gemini API for the built-in assistant, or to your provider. That can include files, tasks, events, forms, help articles and allowed group chats.</p>
 
 <p>Converter works in the tab; only <strong>Save to Yoph Suite</strong> sends the result to your account. Translate sends text to MyMemory.</p>
 
@@ -343,16 +338,16 @@ const HELP = {
           icon: 'help',
           summary: 'Common problems and fixes.',
           body: `<h2>A file is missing</h2>
-<p>Sign in to the right account and wait for sync. Search in Files; shared files can sit outside their usual folder. A link share appears after you open it; a share sent to you arrives on its own.</p>
+<p>Sign in to the right account and wait for sync. Search Files; shared files can sit outside their usual folder. A link share appears after you open it; a share sent to you arrives on its own.</p>
 
 <h2>Changes do not reach another device</h2>
 <p>Refresh and watch the sync ring. If it stays still, sign out and back in. A file deleted by someone else, or a share removed by its owner, stays gone.</p>
 
-<h2>Saving fails, or the account is full</h2>
-<p>An account holds 400 MB in total. Delete drawings or large uploads; the uploader refuses files over 15 MB. Converter refuses results over 15 MB. Pictures are compressed to WebP unless you turn that off in Settings → Images.</p>
+<h2>Saving fails or the account is full</h2>
+<p>An account holds 400 MB. Delete drawings or large uploads; uploads and converter results over 15 MB are refused. Pictures are compressed to WebP unless you turn that off in Settings → Images.</p>
 
 <h2>No notifications, form link or assistant answer</h2>
-<p>Turn notifications on in Settings → Chats and allow them in the browser; keep a tab open. A fill link comes from Forms → Share, and the owner must keep Accepting responses on. For the assistant, check File access, the daily limit, your provider's status and Chat access; it needs a connection.</p>
+<p>Turn notifications on in Settings → Chats and allow them in the browser; keep a tab open. A fill link comes from Forms → Share, and the owner must keep Accepting responses on. For the assistant, check File access, the daily limit, your provider's status and Chat access.</p>
 `,
         },
       ],
