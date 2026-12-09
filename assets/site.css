@@ -2374,6 +2374,7 @@ button[disabled] { cursor: not-allowed; }
 }
 .chats-msg.pending { opacity: .62; }
 .chats-msg.failed { opacity: .75; }
+.chats-bubble a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .chats-state {
   padding: 0 3px;
   color: var(--chat-muted, var(--dim));

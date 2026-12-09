@@ -410,7 +410,40 @@
   }
 
   function formatText(text) {
-    return esc(text).replace(/(^|\s)(@[a-z0-9][a-z0-9._-]{2,23})/gi, (all, before, mention) => before + '<span class="mention">' + mention + '</span>');
+    return linkedText(text);
+  }
+
+  function mentionHtml(text) {
+    return text.replace(/(^|\s)(@[a-z0-9][a-z0-9._-]{2,23})/gi, (all, before, mention) => before + '<span class="mention">' + mention + '</span>');
+  }
+
+  function trimLink(url) {
+    let out = url.replace(/[.,!?;:]+$/, '');
+    while (/\)$/.test(out) && (out.match(/\(/g) || []).length < (out.match(/\)/g) || []).length) out = out.slice(0, -1);
+    return out;
+  }
+
+  function linkHtml(url) {
+    const href = /^www\./i.test(url) ? 'https://' + url : url;
+    let external = true;
+    try { external = new URL(href, location.href).origin !== location.origin; } catch (_) { return esc(url); }
+    return `<a href="${esc(href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${esc(url)}</a>`;
+  }
+
+  function linkedText(text) {
+    const raw = String(text || '');
+    let out = '';
+    let last = 0;
+    const pattern = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+    let match;
+    while ((match = pattern.exec(raw))) {
+      const url = trimLink(match[0]);
+      if (!url) continue;
+      out += mentionHtml(esc(raw.slice(last, match.index))) + linkHtml(url);
+      last = match.index + url.length;
+      pattern.lastIndex = last;
+    }
+    return out + mentionHtml(esc(raw.slice(last)));
   }
 
   function sameChain(previous, message) {
