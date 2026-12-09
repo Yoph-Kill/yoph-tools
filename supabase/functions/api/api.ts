@@ -42,6 +42,26 @@ function avatarImage(value: unknown, fallback = ''): string {
   return value;
 }
 
+const AVATAR_FILE_RE = /^file:(f_[a-z0-9]+)$/i;
+
+async function checkedAvatar(value: unknown, store: ReturnType<typeof makeStore>, userId: string, fallback = ''): Promise<string> {
+  if (value === undefined) return fallback;
+  if (value === null || value === '') return '';
+  if (typeof value === 'string') {
+    const match = value.match(AVATAR_FILE_RE);
+    if (match) {
+      const row = await store.fileFor(userId, match[1]);
+      if (!row || row.type === 'folder') throw new ApiError(400, 'That profile image is gone.');
+      if (!/^image\//i.test(String(row.mime || mimeForName(String(row.name || ''))))) {
+        throw new ApiError(400, 'That file is not an image.');
+      }
+      requireWrite(row.access);
+      return 'file:' + String(row.id);
+    }
+  }
+  return avatarImage(value, fallback);
+}
+
 export function createApi(db: Db, env: Env) {
   const store = makeStore(db);
   const started = Date.now();
@@ -221,6 +241,18 @@ export function createApi(db: Db, env: Env) {
       fileCount: Number(row.file_count || 0),
       chatCount: Number(row.chat_count || 0),
       lastSeen: row.last_seen ? new Date(row.last_seen).toISOString() : '',
+    };
+  }
+
+  function desktopOut(row: any) {
+    return {
+      id: String(row.id || ''),
+      name: String(row.name || 'Yoph Desktop'),
+      platform: String(row.platform || ''),
+      access: String(row.access || 'ask'),
+      online: Boolean(row.online),
+      lastSeen: row.last_seen ? new Date(row.last_seen).toISOString() : '',
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : '',
     };
   }
 
@@ -621,6 +653,18 @@ export function createApi(db: Db, env: Env) {
       };
     },
 
+    async 'status.get'() {
+      const row = await store.serviceStatus();
+      const until = row && row.until ? new Date(row.until).toISOString() : '';
+      const offline = Boolean(row && row.offline) && (!until || Date.parse(until) > Date.now());
+      return {
+        offline,
+        message: String(row && row.message || ''),
+        until,
+        serverTime: nowIso(),
+      };
+    },
+
     async 'auth.register'(payload) {
       limit('register:' + String(payload.username || ''), 8, 60);
       const username = str(payload.username, 'Username', 24).toLowerCase();
@@ -629,6 +673,10 @@ export function createApi(db: Db, env: Env) {
       }
       if (usernameIsReserved(username)) throw new ApiError(409, 'That username is reserved for Yoph AI.');
       const password = typeof payload.password === 'string' ? payload.password : '';
+      const deleted = await store.deletedAccount(username);
+      if (deleted) {
+        throw new ApiError(403, String(deleted.message || 'That account was deleted by an admin.'));
+      }
       if (password.length < 8) throw new ApiError(400, 'Passwords need at least 8 characters.');
       if (await store.userByUsername(username)) throw new ApiError(409, 'That username is taken.');
       const displayName = String(payload.displayName || '').trim().slice(0, 40) || username;
@@ -647,6 +695,10 @@ export function createApi(db: Db, env: Env) {
     async 'auth.login'(payload) {
       const username = str(payload.username, 'Username', 24).toLowerCase();
       limit('login:' + username, 10, 60);
+      const deleted = await store.deletedAccount(username);
+      if (deleted) {
+        throw new ApiError(403, String(deleted.message || 'That account was deleted by an admin.'));
+      }
       let user = await store.userByUsername(username);
       if (!user) {
         /* Not in the live store: it may be waiting in the archive. */
@@ -733,7 +785,7 @@ export function createApi(db: Db, env: Env) {
         patch.avatar_emoji = payload.avatarEmoji.trim().slice(0, 4) || letterFor(ctx.user.display_name);
       }
       if (payload.avatarImage !== undefined) {
-        patch.avatar_image = avatarImage(payload.avatarImage);
+        patch.avatar_image = await checkedAvatar(payload.avatarImage, store, ctx.user.id);
       }
       await store.updateUser(ctx.user.id, patch);
       return { user: publicUser(await store.userById(ctx.user.id)) };
@@ -808,6 +860,60 @@ export function createApi(db: Db, env: Env) {
       await requireAdmin(ctx);
       const rows = await store.adminUsers();
       return { users: rows.map(adminUserOut) };
+    },
+
+    async 'admin.status.get'(payload, ctx) {
+      await requireAdmin(ctx);
+      const row = await store.serviceStatus();
+      return {
+        offline: Boolean(row && row.offline),
+        message: String(row && row.message || ''),
+        until: row && row.until ? new Date(row.until).toISOString() : '',
+        updatedAt: row && row.updated_at ? new Date(row.updated_at).toISOString() : '',
+        updatedBy: String(row && row.updated_by || ''),
+        serverTime: nowIso(),
+      };
+    },
+
+    async 'admin.status.save'(payload, ctx) {
+      await requireAdmin(ctx);
+      const offline = payload.offline === true;
+      const message = String(payload.message || '').trim().slice(0, 1000);
+      let until: string | null = null;
+      if (offline) {
+        const when = Date.parse(String(payload.until || ''));
+        if (!Number.isFinite(when) || when <= Date.now()) {
+          throw new ApiError(400, 'Choose an end time in the future.');
+        }
+        until = new Date(when).toISOString();
+        if (!message) throw new ApiError(400, 'Write a message for the outage page.');
+      }
+      const row = await store.saveServiceStatus(offline, message, until, ctx.user.id);
+      return {
+        offline: Boolean(row && row.offline),
+        message: String(row && row.message || ''),
+        until: row && row.until ? new Date(row.until).toISOString() : '',
+        updatedAt: row && row.updated_at ? new Date(row.updated_at).toISOString() : '',
+        serverTime: nowIso(),
+      };
+    },
+
+    async 'admin.account.delete'(payload, ctx) {
+      await requireAdmin(ctx);
+      const target = await store.userById(String(payload.userId || ''));
+      if (!target) throw new ApiError(404, 'No such account.');
+      if (target.id === ADMIN_USER_ID) throw new ApiError(403, 'The owner account cannot be deleted.');
+      if (target.id === ctx.user.id) throw new ApiError(403, 'You cannot delete your own account here.');
+      const message = String(payload.message || '').trim();
+      if (message.length < 3) throw new ApiError(400, 'Write a message for the account holder.');
+      if (message.length > 500) throw new ApiError(400, 'That message is too long.');
+      try { await archiveDelete(env, target.username); } catch { /* nothing archived */ }
+      for (const row of await store.ownedDriveFiles(target.id)) {
+        try { await driveDelete(env, String(row.remote_id || '')); } catch { /* already gone */ }
+      }
+      await store.deleteUser(target.id);
+      await store.rememberDeletedAccount(target.username, message, ctx.user.id);
+      return { ok: true, username: target.username };
     },
 
     async 'admin.files'(payload, ctx) {
@@ -944,7 +1050,101 @@ export function createApi(db: Db, env: Env) {
       return { ok: true };
     },
 
+    /* --------------------------------------------------------- desktop AI */
+    async 'desktop.register'(payload, ctx) {
+      const id = String(payload.deviceId || '').trim().slice(0, 80) || newId('d');
+      const existing = await store.desktopDevice(ctx.user.id, id);
+      const access = ['off', 'ask', 'allow'].includes(String(payload.access || ''))
+        ? String(payload.access)
+        : (existing && String(existing.access) || 'ask');
+      const device = await store.upsertDesktopDevice({
+        id,
+        userId: ctx.user.id,
+        name: String(payload.name || (existing && existing.name) || 'Yoph Desktop').slice(0, 80),
+        platform: String(payload.platform || (existing && existing.platform) || '').slice(0, 40),
+        access,
+      });
+      await store.pruneDesktopCommands();
+      return { device: desktopOut(device) };
+    },
+
+    async 'desktop.list'(payload, ctx) {
+      const rows = await store.desktopDevices(ctx.user.id);
+      return { devices: rows.map(desktopOut) };
+    },
+
+    async 'desktop.access'(payload, ctx) {
+      const id = String(payload.deviceId || '').trim();
+      if (!id) throw new ApiError(400, 'Missing desktop id.');
+      const access = String(payload.access || '');
+      if (!['off', 'ask', 'allow'].includes(access)) throw new ApiError(400, 'That access setting is not valid.');
+      const device = await store.setDesktopAccess(ctx.user.id, id, access);
+      if (!device) throw new ApiError(404, 'That desktop is not connected.');
+      return { device: desktopOut(device) };
+    },
+
+    async 'desktop.poll'(payload, ctx) {
+      const id = String(payload.deviceId || '').trim();
+      if (!id) throw new ApiError(400, 'Missing desktop id.');
+      const device = await store.desktopDevice(ctx.user.id, id);
+      if (!device) throw new ApiError(404, 'That desktop is not connected.');
+      await store.touchDesktopDevice(ctx.user.id, id);
+      if (String(device.access) === 'off') return { commands: [], access: 'off' };
+      const commands = await store.pendingDesktopCommands(id);
+      return {
+        access: String(device.access),
+        commands: commands.map(row => ({
+          id: String(row.id),
+          action: String(row.action),
+          payload: row.payload && typeof row.payload === 'object' ? row.payload : {},
+          createdAt: row.created_at ? new Date(row.created_at).toISOString() : '',
+        })),
+      };
+    },
+
+    async 'desktop.complete'(payload, ctx) {
+      const id = String(payload.deviceId || '').trim();
+      const requestId = String(payload.requestId || '').trim();
+      if (!id || !requestId) throw new ApiError(400, 'Missing desktop or request id.');
+      const command = await store.desktopCommand(requestId, ctx.user.id);
+      if (!command || String(command.device_id) !== id) throw new ApiError(404, 'That request is gone.');
+      await store.completeDesktopCommand(requestId, id, payload.ok !== false, payload.result, String(payload.error || ''));
+      return { ok: true };
+    },
+
+    async 'desktop.request'(payload, ctx) {
+      const id = String(payload.deviceId || '').trim();
+      const device = await store.desktopDevice(ctx.user.id, id);
+      if (!device) throw new ApiError(404, 'That desktop is not connected.');
+      if (String(device.access) === 'off') throw new ApiError(403, 'Yoph AI is turned off for that desktop.');
+      const action = String(payload.action || '').trim();
+      const allowed = new Set(['list', 'read', 'write', 'mkdir', 'move', 'delete', 'stat', 'search']);
+      if (!allowed.has(action)) throw new ApiError(400, 'That desktop action is not available.');
+      const args = payload.args && typeof payload.args === 'object' ? payload.args : {};
+      if (JSON.stringify(args).length > 30000) throw new ApiError(413, 'That desktop request is too large.');
+      const requestId = await store.createDesktopCommand(ctx.user.id, id, action, args);
+      return { requestId, device: desktopOut(device) };
+    },
+
+    async 'desktop.result'(payload, ctx) {
+      const requestId = String(payload.requestId || '').trim();
+      if (!requestId) throw new ApiError(400, 'Missing request id.');
+      const command = await store.desktopCommand(requestId, ctx.user.id);
+      if (!command) throw new ApiError(404, 'That request is gone.');
+      if (String(command.status) === 'pending') return { pending: true, status: 'pending' };
+      return {
+        pending: false,
+        status: String(command.status),
+        result: command.result == null ? null : command.result,
+        error: String(command.error || ''),
+      };
+    },
+
     async 'files.list'(payload, ctx) {
+      const stamp = await store.fileStamp(ctx.user.id);
+      if (payload.stamp && String(payload.stamp) === stamp) {
+        return { noChanges: true, stamp, serverTime: nowIso() };
+      }
       const rows = await store.listFiles(ctx.user.id);
       const files = rows.map(fileMeta);
       if (payload.content) {
@@ -960,7 +1160,7 @@ export function createApi(db: Db, env: Env) {
           }
         }
       }
-      return { files, serverTime: nowIso() };
+      return { files, stamp, serverTime: nowIso() };
     },
 
     async 'files.get'(payload, ctx) {
@@ -1112,6 +1312,7 @@ export function createApi(db: Db, env: Env) {
       const fileId = String(payload.fileId || '');
       const row = await store.fileFor(ctx.user.id, fileId);
       if (!row) throw new ApiError(404, 'That file is gone.');
+      if (String(row.owner_id) !== ctx.user.id) throw new ApiError(403, 'Only the owner can see sharing details.');
       const shares = await store.sharesFor(fileId);
       const linkRow = shares.find(share => !share.target_user_id);
       const people = shares.filter(share => share.target_user_id).map(share => ({
@@ -1196,7 +1397,7 @@ export function createApi(db: Db, env: Env) {
           ? String(nextIcon.color)
           : (/^#[0-9a-f]{6}$/i.test(String(currentIcon.color || '')) ? String(currentIcon.color) : '#dd7e6b'),
         emoji: String(nextIcon.emoji || currentIcon.emoji || 'G').slice(0, 4),
-        image: avatarImage(nextIcon.image, typeof currentIcon.image === 'string' ? currentIcon.image : ''),
+        image: await checkedAvatar(nextIcon.image, store, ctx.user.id, typeof currentIcon.image === 'string' ? currentIcon.image : ''),
       };
       const background = payload.background === undefined
         ? (/^#[0-9a-f]{6}$/i.test(String(parsed.background || '')) ? String(parsed.background) : '')
@@ -1240,7 +1441,7 @@ export function createApi(db: Db, env: Env) {
 
     async 'chats.system'(payload, ctx) {
       const row = await chatFor(ctx.user.id, payload.fileId);
-      requireWrite(row.access);
+      if (String(row.owner_id) !== ctx.user.id) throw new ApiError(403, 'Only the chat admin can post system messages.');
       return { message: chatMessageOut(await addChatMessage(row, ctx.user, payload, 'system')) };
     },
 

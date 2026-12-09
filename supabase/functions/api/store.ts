@@ -128,6 +128,27 @@ export function makeStore(db: Db) {
       await db.query('delete from users where id = $1', [id]);
     },
 
+    async deletedAccount(username: string) {
+      return one<{ username: string; message: string; deleted_at: string }>(
+        'select username, message, deleted_at from deleted_accounts where username = $1',
+        [username],
+      );
+    },
+
+    async rememberDeletedAccount(username: string, message: string, deletedBy: string) {
+      await db.query(
+        `insert into deleted_accounts (username, message, deleted_by)
+         values ($1, $2, $3)
+         on conflict (username) do update
+           set message = excluded.message, deleted_by = excluded.deleted_by, deleted_at = now()`,
+        [username, message, deletedBy],
+      );
+    },
+
+    async forgetDeletedAccount(username: string) {
+      await db.query('delete from deleted_accounts where username = $1', [username]);
+    },
+
     async ownedDriveFiles(userId: string) {
       return db.query<{ id: string; remote_id: string | null }>(
         `select id, remote_id from files
@@ -170,7 +191,11 @@ export function makeStore(db: Db) {
     },
 
     async touchSession(sessionId: string) {
-      await db.query('update sessions set seen_at = now() where id = $1', [sessionId]);
+      await db.query(
+        `update sessions set seen_at = now()
+          where id = $1 and seen_at < now() - interval '5 minutes'`,
+        [sessionId],
+      );
     },
 
     async deleteSession(token: string) {
@@ -345,6 +370,22 @@ export function makeStore(db: Db) {
           order by f.path`,
         [userId],
       );
+    },
+
+    async fileStamp(userId: string) {
+      const row = await one<{ n: number; revs: string; latest: string; last_id: string }>(
+        `${GRANTED}
+         select count(*)::int as n,
+                coalesce(sum(f.rev), 0)::bigint as revs,
+                coalesce(max(f.updated_at), 'epoch'::timestamptz) as latest,
+                coalesce(max(f.id), '') as last_id
+           from files f
+           left join granted g on g.id = f.id
+          where f.owner_id = $1 or g.id is not null`,
+        [userId],
+      );
+      if (!row) return '0:0:0:';
+      return [Number(row.n), String(row.revs), Date.parse(String(row.latest)) || 0, String(row.last_id)].join(':');
     },
 
     async listContents(userId: string) {
@@ -756,6 +797,110 @@ export function makeStore(db: Db) {
 
     async setFileContent(id: string, content: string) {
       await db.query('update files set content = $2, size = $3 where id = $1', [id, content, byteLength(content)]);
+    },
+
+    /* ------------------------------------------------------------- desktop AI */
+    async desktopDevice(userId: string, id: string) {
+      return one<any>(
+        'select * from desktop_devices where id = $1 and user_id = $2',
+        [id, userId],
+      );
+    },
+
+    async desktopDevices(userId: string) {
+      return db.query<any>(
+        `select id, name, platform, access, last_seen, created_at,
+                (last_seen > now() - interval '2 minutes') as online
+           from desktop_devices where user_id = $1 order by last_seen desc`,
+        [userId],
+      );
+    },
+
+    async upsertDesktopDevice(row: {
+      id: string; userId: string; name: string; platform: string; access: string;
+    }) {
+      await db.query(
+        `insert into desktop_devices (id, user_id, name, platform, access, last_seen)
+         values ($1, $2, $3, $4, $5, now())
+         on conflict (id) do update
+           set name = excluded.name, platform = excluded.platform,
+               access = excluded.access, last_seen = now()
+         where desktop_devices.user_id = excluded.user_id`,
+        [row.id, row.userId, row.name, row.platform, row.access],
+      );
+      return this.desktopDevice(row.userId, row.id);
+    },
+
+    async setDesktopAccess(userId: string, id: string, access: string) {
+      await db.query(
+        `update desktop_devices set access = $3, last_seen = now()
+          where id = $1 and user_id = $2`,
+        [id, userId, access],
+      );
+      return this.desktopDevice(userId, id);
+    },
+
+    async touchDesktopDevice(userId: string, id: string) {
+      await db.query(
+        `update desktop_devices set last_seen = now()
+          where id = $1 and user_id = $2`,
+        [id, userId],
+      );
+    },
+
+    async createDesktopCommand(userId: string, deviceId: string, action: string, payload: unknown) {
+      const id = newId('dc');
+      await db.query(
+        `insert into desktop_commands (id, user_id, device_id, action, payload)
+         values ($1, $2, $3, $4, $5::jsonb)`,
+        [id, userId, deviceId, action, JSON.stringify(payload || {})],
+      );
+      return id;
+    },
+
+    async pendingDesktopCommands(deviceId: string, limit = 20) {
+      return db.query<any>(
+        `select id, action, payload, created_at from desktop_commands
+          where device_id = $1 and status = 'pending'
+          order by created_at asc limit $2`,
+        [deviceId, limit],
+      );
+    },
+
+    async desktopCommand(id: string, userId: string) {
+      return one<any>(
+        'select * from desktop_commands where id = $1 and user_id = $2',
+        [id, userId],
+      );
+    },
+
+    async completeDesktopCommand(id: string, deviceId: string, ok: boolean, result: unknown, error: string) {
+      await db.query(
+        `update desktop_commands
+            set status = $3, result = $4::jsonb, error = $5, updated_at = now()
+          where id = $1 and device_id = $2 and status = 'pending'`,
+        [id, deviceId, ok ? 'done' : 'error', result == null ? null : JSON.stringify(result), String(error || '').slice(0, 1000)],
+      );
+    },
+
+    async pruneDesktopCommands() {
+      await db.query(`delete from desktop_commands where created_at < now() - interval '1 day'`);
+    },
+
+    async serviceStatus() {
+      return one<any>('select offline, message, until, updated_at, updated_by from service_status where id = $1', ['service']);
+    },
+
+    async saveServiceStatus(offline: boolean, message: string, until: string | null, by: string) {
+      await db.query(
+        `insert into service_status (id, offline, message, until, updated_at, updated_by)
+         values ('service', $1, $2, $3::timestamptz, now(), $4)
+         on conflict (id) do update
+           set offline = excluded.offline, message = excluded.message,
+               until = excluded.until, updated_at = now(), updated_by = excluded.updated_by`,
+        [offline, message, until, by],
+      );
+      return this.serviceStatus();
     },
 
     /* -------------------------------------------------------------- archiving */

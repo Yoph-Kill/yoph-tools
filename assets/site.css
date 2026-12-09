@@ -3048,6 +3048,19 @@ html[data-theme="dark"] .converter-status.error { color: #ff9d9d; }
 .chats-image.is-ready .chats-image-loading { display: none; }
 .chats-image.is-missing { cursor: default; }
 .chats-image.is-missing img { display: none; }
+
+/* Files on a phone: the tree and search get their own rows, and a long name
+   never pushes the size column off the screen. */
+@media (max-width: 760px) {
+  .files-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .files-bar .crumbs { min-width: 0; overflow-x: auto; white-space: nowrap; padding-bottom: 2px; }
+  .files-bar .search { width: 100%; max-width: none; }
+  .files-split, .file-table, .preview { min-width: 0; }
+  .file-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .file-row .nm, .file-row .nm span { min-width: 0; }
+  .file-row .badge { display: none; }
+  .file-row .sz { padding-left: 8px; white-space: nowrap; }
+}
 .image-viewer {
   position: fixed;
   inset: 0;
@@ -3063,9 +3076,10 @@ html[data-theme="dark"] .converter-status.error { color: #ff9d9d; }
   max-width: 92vw;
   max-height: 88vh;
   user-select: none;
+  -webkit-user-select: none;
   cursor: grab;
+  touch-action: none;
   transform-origin: center;
-  transition: transform .08s ease-out;
 }
 .image-viewer img:active { cursor: grabbing; }
 .image-viewer-close {

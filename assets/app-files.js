@@ -133,7 +133,11 @@
         renderTable();
         renderPreview();
       });
-      row.addEventListener('dblclick', () => { if (row.dataset.dir !== '1') openInTool(path); });
+      row.addEventListener('dblclick', () => {
+        if (row.dataset.dir === '1') return;
+        if (IMAGE.test(path)) openImage(path);
+        else openInTool(path);
+      });
       const drop = row.querySelector('[data-drop-dir]');
       if (drop) {
         drop.addEventListener('click', async e => {
@@ -222,6 +226,19 @@
     a.href = off.toDataURL('image/png');
     a.download = base(path).replace(/\.yophpaint$/i, '') + '.png';
     a.click();
+  }
+
+  async function openImage(path) {
+    let body = VFS.read(path);
+    if ((body == null || body === '') && VFS.meta(path) && VFS.meta(path).remote) {
+      try { body = await VFS.hydrate(path); }
+      catch (err) { return UI.toast(err.message || 'Could not fetch that image.'); }
+    }
+    if (!body || !/^data:image\//i.test(body)) {
+      try { body = await VFS.hydrate(path); } catch (_) { body = VFS.read(path); }
+    }
+    if (!body || !/^data:image\//i.test(body)) return UI.toast('That image is not ready yet.');
+    if (typeof ImageViewer !== 'undefined') ImageViewer.open(body, base(path));
   }
 
   async function openInTool(path) {
@@ -331,6 +348,8 @@
       const holder = preview.querySelector('.pv-body');
       if (!holder) return;
       holder.outerHTML = previewBody(path);
+      const picture = preview.querySelector('.pv-body img');
+      if (picture && IMAGE.test(path)) picture.addEventListener('click', () => openImage(path));
     }, 90);
 
     preview.querySelectorAll('[data-act]').forEach(btn => {

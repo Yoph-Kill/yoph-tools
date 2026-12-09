@@ -179,6 +179,26 @@ const ImageTools = (() => {
     return { content: dataUrl(output, 'image/webp'), mime: 'image/webp', size: output.length };
   }
 
+  /* Profile pictures live as ordinary compressed files in /Images. The record
+     keeps a file:<id> reference, so the picture follows the account without
+     putting a data URL in every user and chat row. */
+  async function storeProfile(content, prefix) {
+    if (typeof VFS === 'undefined') throw new Error('Files are not ready yet.');
+    await VFS.mkdir('/Images');
+    const stem = String(prefix || 'avatar').replace(/[^a-z0-9_-]+/gi, '-').slice(0, 30) || 'avatar';
+    let path = '/Images/' + stem + '-' + Date.now() + '.webp';
+    let n = 2;
+    while (VFS.stat(path)) path = '/Images/' + stem + '-' + Date.now() + '-' + (n++) + '.webp';
+    await VFS.write(path, content);
+    const until = Date.now() + 20000;
+    while (Date.now() < until) {
+      const meta = VFS.meta(path);
+      if (meta && meta.id) return 'file:' + meta.id;
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    throw new Error('That image is still saving. Try again in a moment.');
+  }
+
   /* ImageMagick is loaded only when the browser cannot decode an input. It is
      the same WASM build the Converter uses. */
   let magickPromise = null;
@@ -208,5 +228,5 @@ const ImageTools = (() => {
     });
   }
 
-  return { isImage, mimeForName, dataUrl, dataUrlParts, blobFromContent, prepare, profile, targetBytes, autoWebp };
+  return { isImage, mimeForName, dataUrl, dataUrlParts, blobFromContent, prepare, profile, storeProfile, targetBytes, autoWebp };
 })();

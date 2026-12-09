@@ -60,7 +60,10 @@ How to work:
     const chats = options && options.chatTools && config().chatAccess !== 'never'
       ? '\n\nYou can read the user\'s group chats with list_chats and read_chat when they allow it. Chat access is separate from file access. These tools are read only; never change a chat.'
       : '';
-    return SYSTEM + chats + `\n\nThe current date and time is ${stamp} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Use it whenever the user asks about today, this week or how long something is until a date.`;
+    const desktop = options && options.chatTools
+      ? '\n\nThe user may also have Yoph Desktop computers connected. Call list_desktops to see them. The desktop tools reach only that computer\'s Yoph folder, and the person is asked before access unless they chose to allow it. Use desktop_* only when the user names a computer or asks about files on their computer.'
+      : '';
+    return SYSTEM + chats + desktop + `\n\nThe current date and time is ${stamp} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Use it whenever the user asks about today, this week or how long something is until a date.`;
   }
 
   const TOOL_DECLS = {
@@ -138,6 +141,85 @@ How to work:
           limit: { type: 'integer', description: 'How many recent messages to read, up to 100. Defaults to 50.' },
         },
         required: ['chat'],
+      },
+    },
+    list_desktops: {
+      name: 'list_desktops',
+      description: 'List the signed-in person’s Yoph Desktop computers that are online, with their ids, names and access setting.',
+      parameters: { type: 'object', properties: {} },
+    },
+    desktop_list: {
+      name: 'desktop_list',
+      description: 'List folders and files inside a folder on one connected Yoph Desktop. Paths are relative to that computer’s Yoph folder and start with "/".',
+      parameters: {
+        type: 'object',
+        properties: {
+          desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
+          path: { type: 'string', description: 'Absolute path inside the Yoph folder. Defaults to /.' },
+        },
+        required: ['desktop'],
+      },
+    },
+    desktop_read: {
+      name: 'desktop_read',
+      description: 'Read a text file on a connected Yoph Desktop.',
+      parameters: {
+        type: 'object',
+        properties: {
+          desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
+          path: { type: 'string', description: 'Absolute path inside the Yoph folder.' },
+        },
+        required: ['desktop', 'path'],
+      },
+    },
+    desktop_write: {
+      name: 'desktop_write',
+      description: 'Create or replace a text file on a connected Yoph Desktop. Parent folders are created as needed.',
+      parameters: {
+        type: 'object',
+        properties: {
+          desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
+          path: { type: 'string', description: 'Absolute path inside the Yoph folder.' },
+          content: { type: 'string', description: 'The full new contents of the file.' },
+        },
+        required: ['desktop', 'path', 'content'],
+      },
+    },
+    desktop_mkdir: {
+      name: 'desktop_mkdir',
+      description: 'Create a folder on a connected Yoph Desktop.',
+      parameters: {
+        type: 'object',
+        properties: {
+          desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
+          path: { type: 'string', description: 'Absolute folder path inside the Yoph folder.' },
+        },
+        required: ['desktop', 'path'],
+      },
+    },
+    desktop_move: {
+      name: 'desktop_move',
+      description: 'Rename or move a file or folder on a connected Yoph Desktop.',
+      parameters: {
+        type: 'object',
+        properties: {
+          desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
+          path: { type: 'string', description: 'Current absolute path.' },
+          new_path: { type: 'string', description: 'New absolute path.' },
+        },
+        required: ['desktop', 'path', 'new_path'],
+      },
+    },
+    desktop_delete: {
+      name: 'desktop_delete',
+      description: 'Delete a file, or a folder and everything inside it, on a connected Yoph Desktop.',
+      parameters: {
+        type: 'object',
+        properties: {
+          desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
+          path: { type: 'string', description: 'Absolute path inside the Yoph folder.' },
+        },
+        required: ['desktop', 'path'],
       },
     },
     delete_file: {
@@ -370,11 +452,12 @@ How to work:
     },
   };
 
-  const READ_TOOLS = ['list_files', 'read_file', 'read_help', 'list_planner', 'list_calendars', 'list_events', 'list_forms', 'read_form', 'form_responses'];
+  const READ_TOOLS = ['list_files', 'read_file', 'read_help', 'list_planner', 'list_calendars', 'list_events', 'list_forms', 'read_form', 'form_responses', 'list_desktops', 'desktop_list', 'desktop_read'];
   const WRITE_TOOLS = [
     'write_file', 'create_folder', 'rename_file', 'delete_file',
     'create_list', 'rename_list', 'delete_list', 'add_task', 'update_task', 'complete_task', 'delete_task',
     'create_calendar', 'add_event', 'update_event', 'move_event', 'delete_event', 'edit_form',
+    'desktop_write', 'desktop_mkdir', 'desktop_move', 'desktop_delete',
   ];
   const CHAT_TOOLS = ['list_chats', 'read_chat'];
 
@@ -571,6 +654,34 @@ How to work:
     return value == null ? '' : String(value);
   }
 
+  async function findDesktop(ref) {
+    const data = await Cloud.call('desktop.list');
+    const all = Array.isArray(data.devices) ? data.devices : [];
+    const key = String(ref || '').trim().toLowerCase();
+    return all.find(item => item.id === key)
+      || all.find(item => String(item.name || '').toLowerCase() === key)
+      || all.find(item => String(item.name || '').toLowerCase().includes(key))
+      || null;
+  }
+
+  async function desktopCommand(desktop, action, args) {
+    const device = await findDesktop(desktop);
+    if (!device) return 'No connected desktop matches "' + desktop + '". Call list_desktops first.';
+    if (!device.online) return 'That computer is offline. Ask the person to open Yoph Desktop.';
+    if (device.access === 'off') return 'Yoph AI access is turned off for that computer.';
+    const started = await Cloud.call('desktop.request', { deviceId: device.id, action, args });
+    if (!started || !started.requestId) return 'The desktop request could not be sent.';
+    const until = Date.now() + 45000;
+    while (Date.now() < until) {
+      await new Promise(resolve => setTimeout(resolve, 700));
+      const data = await Cloud.call('desktop.result', { requestId: started.requestId });
+      if (data.pending) continue;
+      if (data.status === 'done') return typeof data.result === 'string' ? data.result : JSON.stringify(data.result);
+      return 'The desktop could not do that: ' + (data.error || 'the request was refused.');
+    }
+    return 'The desktop did not answer in time. The person may not have allowed access.';
+  }
+
   async function runTool(name, args, options) {
     switch (name) {
       case 'read_help':
@@ -589,6 +700,22 @@ How to work:
         }
         return readGroupChat(args);
       }
+      case 'list_desktops': {
+        const data = await Cloud.call('desktop.list');
+        return JSON.stringify({ devices: (data.devices || []).filter(item => item.access !== 'off') });
+      }
+      case 'desktop_list':
+        return desktopCommand(args.desktop, 'list', { path: args.path || '/' });
+      case 'desktop_read':
+        return desktopCommand(args.desktop, 'read', { path: args.path });
+      case 'desktop_write':
+        return desktopCommand(args.desktop, 'write', { path: args.path, content: args.content == null ? '' : String(args.content) });
+      case 'desktop_mkdir':
+        return desktopCommand(args.desktop, 'mkdir', { path: args.path });
+      case 'desktop_move':
+        return desktopCommand(args.desktop, 'move', { path: args.path, newPath: args.new_path });
+      case 'desktop_delete':
+        return desktopCommand(args.desktop, 'delete', { path: args.path });
       case 'list_files':
         return describe(args.path || '/');
       case 'read_file': {

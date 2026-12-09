@@ -146,10 +146,13 @@ const AccountSection = (() => {
       box.ok.disabled = true;
       const done = usePhoto ? UI.busy('Uploading image…') : null;
       try {
+        const avatarImage = usePhoto
+          ? (/^data:image\//i.test(photo) ? await ImageTools.storeProfile(photo, 'account-' + (Cloud.user && Cloud.user.username || 'me')) : photo)
+          : '';
         await Cloud.updateAccount({
           avatarColor: picked,
           avatarEmoji: emoji.value || '🙂',
-          avatarImage: usePhoto ? photo : '',
+          avatarImage,
         });
         if (done) done();
         UI.toast('Icon saved.');

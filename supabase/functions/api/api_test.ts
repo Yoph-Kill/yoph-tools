@@ -17,6 +17,8 @@ const MIGRATIONS = [
   new URL("../../migrations/20261208000000_drive_images.sql", import.meta.url),
   new URL("../../migrations/20261209000000_chat_file_json.sql", import.meta.url),
   new URL("../../migrations/20261209010000_profile_images.sql", import.meta.url),
+  new URL("../../migrations/20261210000000_hotfix.sql", import.meta.url),
+  new URL("../../migrations/20261211000000_service_status.sql", import.meta.url),
 ];
 
 type Caller = {
@@ -1122,6 +1124,48 @@ Deno.test("admin: owner is permanent, other admins can be added and removed", as
   assert(!removed.error, "an added admin can be removed");
   const after = await person.call("admin.users");
   equal(after.error.code, 403, "removal takes effect immediately");
+});
+
+Deno.test("an admin can take the site offline until an end time", async () => {
+  const world = await makeWorld();
+  const owner = await fixedUser(world, ADMIN_USER_ID, "yoph");
+  const person = await newUser(world, "visitor");
+
+  const refused = await person.call("admin.status.save", {
+    offline: true,
+    message: "Back soon",
+    until: new Date(Date.now() + 3600000).toISOString(),
+  });
+  equal(refused.error.code, 403, "only an admin can change the outage");
+
+  const past = await owner.call("admin.status.save", {
+    offline: true,
+    message: "Back soon",
+    until: new Date(Date.now() - 60000).toISOString(),
+  });
+  equal(past.error.code, 400, "the end time must be in the future");
+
+  const until = new Date(Date.now() + 3600000).toISOString();
+  const saved = await owner.call("admin.status.save", {
+    offline: true,
+    message: "We are moving the database.",
+    until,
+  });
+  assert(!saved.error, "the admin can save an outage: " + JSON.stringify(saved));
+  equal(saved.offline, true, "the saved status is offline");
+
+  const publicStatus = await world.caller().call("status.get");
+  equal(publicStatus.offline, true, "the public page sees the outage");
+  equal(publicStatus.message, "We are moving the database.", "with its message");
+  equal(publicStatus.until, until, "and its end time");
+
+  await world.pg.query("update service_status set until = now() - interval '1 minute' where id = 'service'");
+  const expired = await world.caller().call("status.get");
+  equal(expired.offline, false, "the site returns by itself after the end time");
+
+  const back = await owner.call("admin.status.save", { offline: false, message: "", until: "" });
+  assert(!back.error, "the admin can bring the site back");
+  equal((await world.caller().call("status.get")).offline, false, "it stays online");
 });
 
 Deno.test("admin: files and chats are readable without a share", async () => {

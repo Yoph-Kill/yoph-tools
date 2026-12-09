@@ -13,6 +13,7 @@
     openChat: null,
     loadingUser: false,
     loaded: false,
+    status: null,
   };
 
   const main = document.getElementById('admin-main');
@@ -70,10 +71,13 @@
       ? 'Read-only access to other accounts. This is separate from sharing.'
       : state.view === 'admins'
         ? 'Admins can read every account. They cannot change other people’s files or chats.'
-        : 'Shown once to signed-in users. Never on form, share or sign-in pages.';
+        : state.view === 'service'
+          ? 'Take the site offline and write the message everyone sees until the end time.'
+          : 'Shown once to signed-in users. Never on form, share or sign-in pages.';
 
     if (state.view === 'admins') renderAdmins();
     else if (state.view === 'popup') renderPopup();
+    else if (state.view === 'service') renderService();
     else renderAccounts();
   }
 
@@ -108,6 +112,7 @@
           <div class="admin-note">@${esc(person.username)} · ${esc(person.id)}${entry.lastSeen ? ' · seen ' + esc(UI.fmtDate(entry.lastSeen)) : ''}</div>
         </div>
         <button class="btn ghost sm" type="button" data-refresh-user="${esc(person.id)}">Refresh</button>
+        ${person.id !== (Cloud.user && Cloud.user.id) ? `<button class="btn ghost sm danger" type="button" data-delete-account="${esc(person.id)}">Delete account</button>` : ''}
       </div>
       <div class="admin-card-body">
         <div class="admin-tabs">
@@ -219,6 +224,32 @@
         </div>
       </div>
     </div>`;
+  }
+
+  async function loadStatus() {
+    state.status = await Cloud.adminStatus();
+    render();
+  }
+
+  async function saveStatus() {
+    const offline = document.getElementById('status-offline').checked;
+    const message = document.getElementById('status-message').value.trim();
+    const untilInput = document.getElementById('status-until').value;
+    if (offline && !untilInput) return UI.toast('Choose an end time for the outage.');
+    if (offline && Date.parse(untilInput) <= Date.now()) return UI.toast('Choose an end time in the future.');
+    if (offline && !message) return UI.toast('Write a message for the outage page.');
+    const button = document.getElementById('status-save');
+    button.disabled = true;
+    button.textContent = 'Saving…';
+    try {
+      state.status = await Cloud.saveStatus(offline, message, untilInput ? new Date(untilInput).toISOString() : '');
+      render();
+      UI.toast(offline ? 'Outage page is live.' : 'Yoph is back online.');
+    } catch (err) {
+      button.disabled = false;
+      button.textContent = 'Save outage';
+      UI.toast(err.message || 'Could not save the outage.');
+    }
   }
 
   async function loadUsers() {
@@ -379,6 +410,107 @@
     }
   }
 
+  function localInput(iso) {
+    if (!iso) return '';
+    const date = new Date(iso);
+    if (!Number.isFinite(date.getTime())) return '';
+    const pad = value => String(value).padStart(2, '0');
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+      + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
+
+  function renderService() {
+    if (!state.status) {
+      main.innerHTML = loading('Reading service status…');
+      return;
+    }
+    const status = state.status;
+    const until = status.until ? new Date(status.until) : null;
+    const expired = status.offline && until && until.getTime() <= Date.now();
+    main.innerHTML = `<div class="admin-card">
+      <div class="admin-card-head"><h2>Outage page</h2><div class="grow"></div><span class="badge">${status.offline && !expired ? 'Offline' : 'Online'}</span></div>
+      <div class="admin-card-body">
+        <p class="admin-note">When this is on, every tool page sends people to the outage page. The site comes back by itself at the end time. Admins can still open this page.</p>
+        <label class="setting" style="margin-top:12px">
+          <span><b>Service is offline</b><small>Show the outage page instead of the tools.</small></span>
+          <input class="switch" id="status-offline" type="checkbox"${status.offline ? ' checked' : ''}>
+        </label>
+        <div class="field">
+          <label for="status-message">Message on the outage page</label>
+          <textarea class="textarea" id="status-message" rows="4" maxlength="1000" placeholder="Tell people what is happening and when Yoph will be back.">${esc(status.message || '')}</textarea>
+        </div>
+        <div class="field">
+          <label for="status-until">End time</label>
+          <input class="input" id="status-until" type="datetime-local" value="${esc(localInput(status.until))}">
+        </div>
+        ${expired ? '<p class="admin-note">The end time has passed, so the site is back online. Turn the service offline again to set a new end time.</p>' : ''}
+        <div class="actions" style="margin-top:14px">
+          <button class="btn" id="status-save" type="button">Save outage</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function deleteAccount(person) {
+    const scrim = document.createElement('div');
+    scrim.className = 'scrim';
+    scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
+      <h2>Delete @${esc(person.username)}?</h2>
+      <p class="admin-note">This removes every file, chat, share and setting for this account. It cannot be undone. Write the message the account holder will see when they try to sign in.</p>
+      <div class="field" style="margin-top:14px">
+        <label for="admin-delete-message">Message for the account holder</label>
+        <textarea id="admin-delete-message" maxlength="500" rows="4" placeholder="Explain why this account was removed."></textarea>
+      </div>
+      <div class="actions">
+        <button class="btn ghost" type="button" data-close="1">Cancel</button>
+        <button class="btn danger" type="button" data-confirm="1" disabled>Delete in 3…</button>
+      </div>
+    </div>`;
+    document.body.appendChild(scrim);
+    const message = scrim.querySelector('#admin-delete-message');
+    const confirm = scrim.querySelector('[data-confirm]');
+    let left = 3;
+    let ready = false;
+    const timer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        ready = true;
+        clearInterval(timer);
+        confirm.disabled = !message.value.trim();
+        confirm.textContent = 'Delete account';
+      } else {
+        confirm.textContent = 'Delete in ' + left + '…';
+      }
+    }, 1000);
+    const close = () => { clearInterval(timer); scrim.remove(); };
+    message.addEventListener('input', () => {
+      if (ready) confirm.disabled = !message.value.trim();
+    });
+    scrim.addEventListener('click', event => {
+      if (event.target === scrim || event.target.closest('[data-close]')) close();
+    });
+    confirm.addEventListener('click', async () => {
+      const text = message.value.trim();
+      if (!ready || !text) return;
+      confirm.disabled = true;
+      confirm.textContent = 'Deleting…';
+      try {
+        await Cloud.adminDeleteAccount(person.id, text);
+        close();
+        state.selected = '';
+        state.openChat = null;
+        await loadUsers();
+        render();
+        UI.toast('Account deleted.');
+      } catch (err) {
+        confirm.disabled = false;
+        confirm.textContent = 'Delete account';
+        UI.toast(err.message || 'That account could not be deleted.');
+      }
+    });
+    message.focus();
+  }
+
   function setView(view) {
     state.view = view;
     if (view === 'accounts') {
@@ -394,6 +526,16 @@
     button.addEventListener('click', () => setView(button.dataset.view));
   });
   search.addEventListener('input', renderUserList);
+  document.addEventListener('change', event => {
+    if (event.target.id !== 'status-offline' || !event.target.checked) return;
+    const until = document.getElementById('status-until');
+    if (until && !until.value) {
+      const date = new Date(Date.now() + 60 * 60 * 1000);
+      const pad = value => String(value).padStart(2, '0');
+      until.value = date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+        + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+    }
+  });
 
   document.addEventListener('click', event => {
     const user = event.target.closest('[data-user-id]');
@@ -417,12 +559,19 @@
     if (event.target.closest('[data-refresh-user]')) {
       return openUser(state.selected);
     }
+    const del = event.target.closest('[data-delete-account]');
+    if (del) {
+      const entry = userEntry(del.dataset.deleteAccount);
+      if (entry) deleteAccount(entry.user);
+      return;
+    }
     const remove = event.target.closest('[data-remove-admin]');
     if (remove) return removeAdmin(remove.dataset.removeAdmin);
     if (event.target.closest('#admin-add')) return addAdmin();
     if (event.target.closest('#admin-popup-save')) return savePopup(false);
     if (event.target.closest('#admin-popup-new')) return savePopup(true);
     if (event.target.closest('#admin-popup-delete')) return deletePopup();
+    if (event.target.closest('#status-save')) return saveStatus();
   });
 
   UI.boot({ active: 'admin' }).then(async booted => {
@@ -433,7 +582,7 @@
     }
     document.getElementById('admin-user').textContent = '@' + Cloud.user.username;
     try {
-      await Promise.all([loadUsers(), loadAdmins(), loadPopup()]);
+      await Promise.all([loadUsers(), loadAdmins(), loadPopup(), loadStatus()]);
     } catch (err) {
       UI.toast(err.message);
     }

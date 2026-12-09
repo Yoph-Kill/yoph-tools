@@ -41,10 +41,12 @@
 
   function groupAvatar(icon, size, label) {
     const px = size || 38;
-    const image = icon && icon.image;
+    const ref = icon && icon.image;
+    const image = Cloud.avatarImage(ref);
+    const fileId = image ? '' : Cloud.avatarFileId(ref);
     const emoji = (icon && icon.emoji) || '💬';
-    return `<span class="avatar chats-avatar${image ? ' has-photo' : ''}" style="--av:${esc(icon && icon.color || Chats.COLORS[0])};width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" title="${esc(label || '')}" aria-hidden="true"><span class="avatar-fallback">${esc(emoji)}</span>${image
-      ? `<img class="avatar-photo" src="${esc(image)}" alt="" onerror="this.parentNode.classList.remove('has-photo');this.remove()">`
+    return `<span class="avatar chats-avatar${image || fileId ? ' has-photo' : ''}" style="--av:${esc(icon && icon.color || Chats.COLORS[0])};width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" title="${esc(label || '')}" aria-hidden="true"><span class="avatar-fallback">${esc(emoji)}</span>${image || fileId
+      ? `<img class="avatar-photo"${fileId ? ` data-avatar-file="${esc(fileId)}"` : ` src="${esc(image)}"`} alt="" onerror="this.parentNode.classList.remove('has-photo');this.remove()">`
       : ''}</span>`;
   }
 
@@ -666,62 +668,8 @@
     }
   }
 
-  function closeImageViewer() {
-    const viewer = document.querySelector('.image-viewer');
-    if (!viewer) return;
-    viewer.remove();
-    document.removeEventListener('keydown', onViewerKey);
-  }
-
-  function onViewerKey(event) {
-    if (event.key === 'Escape') closeImageViewer();
-  }
-
   function openImageViewer(src, name) {
-    closeImageViewer();
-    const viewer = document.createElement('div');
-    viewer.className = 'image-viewer';
-    viewer.innerHTML = `<div class="image-viewer-stage"><img src="${esc(src)}" alt="${esc(name || 'Image')}"></div>
-      <button class="image-viewer-close" type="button" aria-label="Close image">${UI.icon('close', 22)}</button>
-      <div class="image-viewer-zoom">
-        <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
-        <button type="button" data-zoom="reset" aria-label="Reset zoom">1×</button>
-        <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
-      </div>`;
-    document.body.appendChild(viewer);
-    const img = viewer.querySelector('img');
-    let scale = 1;
-    let x = 0;
-    let y = 0;
-    let drag = null;
-    const paint = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
-    const zoom = (next) => { scale = Math.max(0.25, Math.min(8, next)); paint(); };
-    viewer.addEventListener('click', event => {
-      if (event.target === viewer || event.target.classList.contains('image-viewer-stage') || event.target.closest('.image-viewer-close')) return closeImageViewer();
-      const button = event.target.closest('[data-zoom]');
-      if (!button) return;
-      if (button.dataset.zoom === 'in') zoom(scale * 1.25);
-      else if (button.dataset.zoom === 'out') zoom(scale / 1.25);
-      else { scale = 1; x = 0; y = 0; paint(); }
-    });
-    viewer.addEventListener('wheel', event => {
-      event.preventDefault();
-      zoom(scale * (event.deltaY < 0 ? 1.12 : 0.89));
-    }, { passive: false });
-    img.addEventListener('pointerdown', event => {
-      drag = { id: event.pointerId, x: event.clientX - x, y: event.clientY - y };
-      img.setPointerCapture(event.pointerId);
-    });
-    img.addEventListener('pointermove', event => {
-      if (!drag || drag.id !== event.pointerId) return;
-      x = event.clientX - drag.x;
-      y = event.clientY - drag.y;
-      paint();
-    });
-    img.addEventListener('pointerup', () => { drag = null; });
-    img.addEventListener('pointercancel', () => { drag = null; });
-    document.addEventListener('keydown', onViewerKey);
-    paint();
+    if (typeof ImageViewer !== 'undefined') ImageViewer.open(src, name);
   }
 
   async function sendImageFile(file) {
@@ -1210,9 +1158,12 @@
       save.textContent = 'Saving…';
       const done = photo.usePhoto ? UI.busy('Uploading image…') : null;
       try {
+        const iconImage = photo.usePhoto
+          ? (/^data:image\//i.test(photo.photo) ? await ImageTools.storeProfile(photo.photo, 'chat-' + chat.id) : photo.photo)
+          : '';
         state.current = await Chats.update(chat, {
           name: nextName,
-          icon: { ...icon, image: photo.usePhoto ? photo.photo : '' },
+          icon: { ...icon, image: iconImage },
           background,
         });
         if (done) done();
@@ -1293,17 +1244,23 @@
         .split(/[,\s]+/).map(value => value.replace(/^@/, '').trim()).filter(Boolean);
       create.disabled = true;
       create.textContent = 'Creating…';
+      const done = photo.usePhoto ? UI.busy('Uploading image…') : null;
       try {
+        const iconImage = photo.usePhoto
+          ? (/^data:image\//i.test(photo.photo) ? await ImageTools.storeProfile(photo.photo, 'chat-new') : photo.photo)
+          : '';
         const chat = await Chats.create({
           name: groupName,
-          icon: { color: icon.color, emoji: icon.emoji, image: photo.usePhoto ? photo.photo : '' },
+          icon: { color: icon.color, emoji: icon.emoji, image: iconImage },
           usernames,
         });
+        if (done) done();
         box.close();
         await refreshAll();
         await openChat(chat.path);
         if (usernames.length < 1) UI.toast('Group created. Add someone or copy a join link to start.');
       } catch (err) {
+        if (done) done();
         create.disabled = false;
         create.textContent = 'Create group';
         handleError(err);

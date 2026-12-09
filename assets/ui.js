@@ -97,7 +97,7 @@ const UI = (() => {
     aiModel: '',
     aiBase: '',
     aiAccess: 'write',       // off | read | write
-    aiChatAccess: 'never',   // never | ask | allow
+    aiChatAccess: 'ask',     // never | ask | allow
     railApps: 'word,planner,calendar,chats,paint,ai', // one to six desktop rail apps, in order
     imageWebp: 'on',         // on | off - convert image uploads to WebP
     imageTargetMb: '15',     // target ceiling for a converted image
@@ -228,7 +228,7 @@ const UI = (() => {
       model: p.aiModel || '',
       base: p.aiBase || '',
       access: ['off', 'read', 'write'].includes(p.aiAccess) ? p.aiAccess : 'write',
-      chatAccess: ['never', 'ask', 'allow'].includes(p.aiChatAccess) ? p.aiChatAccess : 'never',
+      chatAccess: ['never', 'ask', 'allow'].includes(p.aiChatAccess) ? p.aiChatAccess : 'ask',
     };
     try { cfg.key = localStorage.getItem(AI_KEY) || ''; } catch (_) { cfg.key = ''; }
     if (!AI_PROVIDERS[cfg.provider]) cfg.provider = 'builtin';
@@ -586,6 +586,7 @@ const UI = (() => {
     const here = active || activeKey(currentFile());
     const rail = document.querySelector('.rail');
     let signedIn = true;
+    if (typeof Cloud !== 'undefined' && Cloud.checkStatus && await Cloud.checkStatus()) return null;
     if (typeof Cloud !== 'undefined') {
       if (open) {
         if (Cloud.hasToken) Cloud.boot().catch(() => {});

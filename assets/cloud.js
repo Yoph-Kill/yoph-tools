@@ -17,6 +17,8 @@ const Cloud = (() => {
   let token = localStorage.getItem(K_TOKEN) || '';
   let user = null;
   let admin = false;
+  const avatarFiles = new Map();
+  const avatarLoading = new Set();
   try { user = JSON.parse(localStorage.getItem(K_USER) || 'null'); } catch (_) { user = null; }
   let adapter = null;
   let lastSync = '';
@@ -135,17 +137,77 @@ const Cloud = (() => {
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  function avatarFileId(ref) {
+    const match = String(ref || '').match(/^file:(f_[a-z0-9]+)$/i);
+    return match ? match[1] : '';
+  }
+
+  function avatarImage(ref) {
+    if (!ref) return '';
+    if (/^data:image\//i.test(String(ref))) return String(ref);
+    const id = avatarFileId(ref);
+    return id ? (avatarFiles.get(id) || '') : '';
+  }
+
   function avatar(target, size) {
     const person = target || user || { avatar: { color: '#9aa0a6', emoji: '?' }, displayName: '?' };
     const colour = (person.avatar && person.avatar.color) || '#dd7e6b';
     const emoji = (person.avatar && person.avatar.emoji) || '🙂';
-    const image = person.avatar && person.avatar.image;
+    const ref = person.avatar && person.avatar.image;
+    const image = avatarImage(ref);
+    const fileId = image ? '' : avatarFileId(ref);
     const px = size || 22;
-    return '<span class="avatar' + (image ? ' has-photo' : '') + '" style="--av:' + esc(colour) + ';width:' + px + 'px;height:' + px
+    return '<span class="avatar' + (image || fileId ? ' has-photo' : '') + '" style="--av:' + esc(colour) + ';width:' + px + 'px;height:' + px
       + 'px;font-size:' + Math.round(px * 0.55) + 'px" title="' + esc(person.displayName || person.username || '')
-      + '" aria-hidden="true"><span class="avatar-fallback">' + esc(emoji) + '</span>' + (image
-        ? '<img class="avatar-photo" src="' + esc(image) + '" alt="" onerror="this.parentNode.classList.remove(\'has-photo\');this.remove()">'
+      + '" aria-hidden="true"><span class="avatar-fallback">' + esc(emoji) + '</span>' + (image || fileId
+        ? '<img class="avatar-photo"' + (fileId ? ' data-avatar-file="' + esc(fileId) + '"' : ' src="' + esc(image) + '"') + ' alt="" onerror="this.parentNode.classList.remove(\'has-photo\');this.remove()">'
         : '') + '</span>';
+  }
+
+  async function hydrateAvatar(image) {
+    if (!image || !image.dataset || !image.dataset.avatarFile) return;
+    const id = image.dataset.avatarFile;
+    delete image.dataset.avatarFile;
+    if (!id || avatarFiles.has(id)) {
+      if (avatarFiles.has(id)) image.src = avatarFiles.get(id);
+      return;
+    }
+    if (avatarLoading.has(id)) return;
+    avatarLoading.add(id);
+    try {
+      const data = await call('files.get', { ids: [id] });
+      const hit = (data.files || [])[0];
+      if (hit && /^data:image\//i.test(String(hit.content || ''))) {
+        avatarFiles.set(id, hit.content);
+        if (image.isConnected) image.src = hit.content;
+        return;
+      }
+    } catch (_) { /* fall back to the letter or emoji */ }
+    finally { avatarLoading.delete(id); }
+    if (image.isConnected) {
+      image.parentNode.classList.remove('has-photo');
+      image.remove();
+    }
+  }
+
+  function scanAvatars(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    if (scope.querySelectorAll) scope.querySelectorAll('img[data-avatar-file]').forEach(hydrateAvatar);
+    if (scope.matches && scope.matches('img[data-avatar-file]')) hydrateAvatar(scope);
+  }
+
+  if (typeof MutationObserver !== 'undefined') {
+    const observer = new MutationObserver(records => {
+      records.forEach(record => record.addedNodes.forEach(node => {
+        if (node.nodeType === 1) scanAvatars(node);
+      }));
+    });
+    const start = () => {
+      observer.observe(document.body, { childList: true, subtree: true });
+      scanAvatars(document);
+    };
+    if (document.body) start();
+    else document.addEventListener('DOMContentLoaded', start, { once: true });
   }
 
   function nameOf(person) {
@@ -231,11 +293,11 @@ const Cloud = (() => {
   /* Only the files this account owns go in the cache. A file shared with you
      is read from the account every time, so you always get the owner's latest
      version instead of a copy that may have moved on. */
-  function writeCache(files) {
+  function writeCache(files, stamp) {
     try {
       const mine = files.filter(file => !file.access || file.access === 'owner');
       localStorage.setItem(CACHE_KEY, JSON.stringify({
-        at: Date.now(), endpoint: ENDPOINT, user: user && user.id, files: mine,
+        at: Date.now(), endpoint: ENDPOINT, user: user && user.id, stamp: stamp || '', files: mine,
       }));
     } catch (_) {}
   }
@@ -275,6 +337,7 @@ const Cloud = (() => {
     const snapshot = new Map();  // path -> content at the last successful sync
     const renameHints = new Map(); // local path -> new path, before the next push
     let live = null;             // the VFS state object
+    let syncStamp = '';
     let queue = Promise.resolve();
     /* A pull that started before a write landed must not paint the old tree
        over the new one. Every push bumps this, and refreshInto retries. */
@@ -420,6 +483,7 @@ const Cloud = (() => {
       const contents = new Map();
       cached.files.forEach(file => { if (file.type !== 'folder') contents.set(file.id, file.content || ''); });
       applyFiles(state, cached.files, contents);
+      syncStamp = String(cached.stamp || '');
       lastSync = cached.at ? new Date(cached.at).toISOString() : '';
       return state;
     }
@@ -430,11 +494,19 @@ const Cloud = (() => {
       try {
         /* One call brings the tree and the small files' text. A backend that
            predates that answers without content, and the rest is fetched. */
-        const list = await call('files.list', { content: true });
+        const list = await call('files.list', { content: true, stamp: syncStamp });
+        if (list.noChanges) {
+          lastSync = list.serverTime || lastSync;
+          synced = true;
+          return false;
+        }
         const files = list.files || [];
         const contents = new Map();
         files.forEach(file => {
-          if (file.type !== 'folder' && typeof file.content === 'string') contents.set(file.id, file.content);
+          if (file.type !== 'folder' && typeof file.content === 'string') {
+            contents.set(file.id, file.content);
+            if (/^data:image\//i.test(file.content)) avatarFiles.set(String(file.id), file.content);
+          }
         });
         /* Drive-backed pictures, PDFs and audio stay lazy: they can be large,
            and a page only pays for one when it is shown. Remote text is small
@@ -459,9 +531,10 @@ const Cloud = (() => {
           return false;
         }
         const changed = applyFiles(state, files, contents);
+        syncStamp = String(list.stamp || syncStamp || '');
         lastSync = list.serverTime || '';
         synced = true;
-        writeCache(files.map(file => Object.assign({}, file, { content: contents.get(file.id) || '' })));
+        writeCache(files.map(file => Object.assign({}, file, { content: contents.get(file.id) || '' })), syncStamp);
         return changed;
       } catch (err) {
         throw err;
@@ -839,7 +912,28 @@ const Cloud = (() => {
 
     function startPolling() {
       if (pollTimer) return;
-      pollTimer = setInterval(pull, 12000);
+      pollTimer = setInterval(pull, 30000);
+    }
+
+    /* The outage page must appear before a tool boots. One cached check per
+       minute keeps this from adding a request to every page. */
+    async function checkStatus() {
+      const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+      if (file === 'offline.html' || file === 'admin.html' || file === 'signin.html' || file === 'signup.html') return false;
+      let data = null;
+      try {
+        const cached = JSON.parse(sessionStorage.getItem('yoph.status') || 'null');
+        if (cached && Date.now() - cached.at < 60000) data = cached.data;
+      } catch (_) { /* storage is optional */ }
+      if (!data) {
+        try { data = await call('status.get'); } catch (_) { return false; }
+        try { sessionStorage.setItem('yoph.status', JSON.stringify({ at: Date.now(), data })); } catch (_) { /* ignore */ }
+      }
+      if (data && data.offline) {
+        location.replace('offline.html');
+        return true;
+      }
+      return false;
     }
 
     return {
@@ -879,11 +973,15 @@ const Cloud = (() => {
     requireAuth,
     nextUrl,
     avatar,
+    avatarImage,
+    avatarFileId,
+    scanAvatars,
     nameOf,
     call,
     onBusy,
     get busy() { return busyCount; },
     clearCache,
+    checkStatus,
     adapter: getAdapter,
     async boot() {
       try {
@@ -912,7 +1010,11 @@ const Cloud = (() => {
     deleteAccount(password) { return call('account.delete', { password }); },
     getSettings() { return call('settings.get'); },
     saveSettings(settings) { return call('settings.set', { settings }); },
+    status() { return call('status.get'); },
+    adminStatus() { return call('admin.status.get'); },
+    saveStatus(offline, message, until) { return call('admin.status.save', { offline, message, until }); },
     adminUsers() { return call('admin.users'); },
+    adminDeleteAccount(userId, message) { return call('admin.account.delete', { userId, message }); },
     adminFiles(userId) { return call('admin.files', { userId }); },
     adminFile(fileId) { return call('admin.file', { fileId }); },
     adminChats(userId) { return call('admin.chats', { userId }); },
