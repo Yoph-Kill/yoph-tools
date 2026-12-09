@@ -1,9 +1,9 @@
 {
-  "version": "1.0.0",
-  "notes": "Yoph Desktop 1.0.0 for Windows and macOS.",
+  "version": "1.1.0",
+  "notes": "Yoph Desktop 1.1.0 adds a synced Yoph folder and drive, file associations, startup tray mode and a message summary notification.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.0.0/Yoph-Setup-1.0.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.0.0/Yoph-1.0.0.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.0.0/Yoph-1.0.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.1.0/Yoph-Setup-1.1.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.1.0/Yoph-1.1.0.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.1.0/Yoph-1.1.0-arm64.dmg"
   }
 }
