@@ -164,6 +164,8 @@ const HELP = {
 
 <p>The paperclip shares a file as <strong>Can view</strong> or <strong>Can edit</strong>. It makes a link and posts a card with <strong>Open</strong> and <strong>Copy link</strong>. Paste a Yoph share link on its own to make the same card.</p>
 
+<p>Links in messages are clickable. A link to another site opens in a new browser tab; a link to Yoph stays in the current tab.</p>
+
 <p>The picture button sends an image. Pick one from Files, upload one, or take a photo; new pictures go to <strong>Images</strong> and appear in the chat as a picture, not a share link. Click a picture to open it; use the wheel or zoom buttons, drag to move, and press <strong>×</strong> or <kbd>Esc</kbd> to close. If the owner deletes the picture, its chat message is removed.</p>
 
 <p>Notifications are in Settings → Chats. The bell mutes a group. Members can leave; the admin can remove people or delete the chat. Leaving removes it from your list and leaves everyone else's copy.</p>
