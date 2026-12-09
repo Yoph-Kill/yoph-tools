@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
+<title>Downloads — Yoph Suite</title>
+<script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.dataset.motion='full';r.dataset.text='normal';r.dataset.density='comfortable';r.dataset.docfont='serif'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=94">
+<style>
+.downloads-card { width: min(760px, 100%); }
+.downloads-kicker { margin: 2px 0 4px; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.downloads-card h1 { font-size: 28px; line-height: 1.2; margin-bottom: 8px; }
+.downloads-card .form-public-desc { margin-bottom: 4px; }
+.downloads-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0 8px; }
+.download-option { display: flex; flex-direction: column; gap: 9px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.download-option h2 { font-size: 17px; }
+.download-option p { margin: 0; color: var(--dim); font-size: 13px; }
+.download-option .btn { justify-content: center; }
+.download-meta { margin-top: auto !important; font-size: 11.5px !important; }
+.downloads-card h2 { margin-top: 24px; font-size: 18px; }
+.downloads-steps { margin: 8px 0 0; padding-left: 22px; color: var(--text-2); font-size: 13.5px; line-height: 1.7; }
+.downloads-steps li { margin-bottom: 6px; }
+.downloads-list { margin: 8px 0 0; padding-left: 20px; color: var(--text-2); font-size: 13.5px; line-height: 1.7; }
+.downloads-note { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); color: var(--dim); font-size: 12.5px; line-height: 1.6; }
+@media (max-width: 640px) {
+  .downloads-grid { grid-template-columns: 1fr; }
+  .downloads-card h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body class="form-public-body">
+<main class="form-public-wrap">
+  <div class="form-public-card downloads-card">
+    <a class="form-public-brand" href="index.html" aria-label="Yoph Suite"><img src="Profile-Hero.png" alt="" width="40" height="40"></a>
+    <p class="downloads-kicker">Yoph Desktop</p>
+    <h1>Download Yoph for your computer</h1>
+    <p class="form-public-desc">A small tray app that signs in to your account, checks group chats every 20 seconds and shows native notifications. Your files stay in Yoph.</p>
+
+    <div class="downloads-grid">
+      <section class="download-option">
+        <h2>Windows</h2>
+        <p>Windows 10 or 11, 64-bit.</p>
+        <a class="btn primary" href="https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.0.0/Yoph-Setup-1.0.0.exe">Download for Windows</a>
+        <p class="download-meta">Yoph Setup 1.0.0 · 115 MB</p>
+      </section>
+      <section class="download-option">
+        <h2>macOS</h2>
+        <p>macOS 12 or later.</p>
+        <a class="btn primary" href="https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.0.0/Yoph-1.0.0-arm64.dmg">Download for Apple silicon</a>
+        <a class="btn outline" href="https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.0.0/Yoph-1.0.0.dmg">Download for Intel</a>
+        <p class="download-meta">Version 1.0.0 · 115–120 MB</p>
+      </section>
+    </div>
+
+    <h2>How to install</h2>
+    <ol class="downloads-steps">
+      <li><strong>Windows:</strong> run the downloaded .exe. If SmartScreen appears, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+      <li><strong>macOS:</strong> open the .dmg and drag Yoph to Applications. The first time, right-click Yoph and choose <strong>Open</strong>.</li>
+      <li>Open Yoph, sign in with your existing account and allow notifications.</li>
+    </ol>
+
+    <h2>What it does</h2>
+    <ul class="downloads-list">
+      <li>Lives in the tray or menu bar and can start when you sign in.</li>
+      <li>Checks chats in the background and shows a notification for new group messages.</li>
+      <li>Opens the right chat in Yoph when you click a notification.</li>
+      <li>Checks for a newer version and links you to the installer.</li>
+    </ul>
+
+    <p class="downloads-note">No Node.js or developer tools are needed. The installers include everything the app needs. The builds are unsigned, so Windows and macOS may ask you to confirm the first launch.</p>
+
+    <p class="form-public-foot"><a href="index.html">Open Yoph</a> · <a href="https://github.com/Yoph-Kill/yoph-tools/releases/tag/desktop-v1.0.0">All downloads</a> · <a href="signin.html">Sign in</a></p>
+  </div>
+</main>
+<script src="assets/viewport.js?v=1"></script>
+</body>
+</html>

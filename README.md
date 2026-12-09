@@ -28,6 +28,8 @@ settings.html       every preference in one page
 help.html           help library            help-*.html        redirects to #/slug
 signin.html         sign in                 signup.html        create an account
 share.html          landing page for a share link
+downloads.html      public desktop app downloads
+desktop/            latest.json, the desktop update manifest
 assets/             site.css, ui.js (shell, theme, preferences), viewport.js
                     (phone keyboard and safe-area sizing), vfs.js (tree),
                     cloud.js (session, transport, VFS adapter, shares),
@@ -46,7 +48,7 @@ seed.json           folders a new account starts with
 
 ## Accounts, sync and sharing
 
-Every app requires an account; Help, shared links and form fill links open without one. `assets/cloud.js` signs in, stores the session token in `localStorage`, and swaps the VFS cookie store for the cloud adapter. Files and preferences then follow the account to every device; `yoph.cache` keeps a local copy so pages paint before the network answers.
+Every app requires an account; Help, downloads, shared links and form fill links open without one. `assets/cloud.js` signs in, stores the session token in `localStorage`, and swaps the VFS cookie store for the cloud adapter. Files and preferences then follow the account to every device; `yoph.cache` keeps a local copy so pages paint before the network answers.
 
 Sharing is per file. A link has a mode (`view` or `edit`), and people can be added by username. A grant on a folder covers everything inside it. Recipients can edit, rename and move with `edit`; removing an item from their list leaves the owner's copy. `assets/share.js` is the sheet used by Files, Calendar and Timeline; `share.html` is the link landing page.
 

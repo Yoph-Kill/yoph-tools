@@ -285,6 +285,12 @@
         control: `<a class="btn ghost sm" href="help.html#/privacy">Read more</a>`,
       }) +
       row({
+        keys: 'download desktop app windows mac installer about',
+        label: 'Desktop app',
+        desc: 'Windows and macOS installers.',
+        control: `<a class="btn ghost sm" href="downloads.html">Downloads</a>`,
+      }) +
+      row({
         keys: 'help docs about',
         label: 'Help',
         desc: '',
