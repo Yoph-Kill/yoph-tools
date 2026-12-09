@@ -1,21 +1,25 @@
 /* Text home: pick a text file or start a new one. */
 (() => {
   const DIR = '/documents';
-  const TEXT = /\.(txt|md|json|js|css|html|py|csv|log|ics|yophcal|yophtime|yophchat)$/i;
+  const TEXT = /\.txt$/i;
+  const HIDDEN = ['/data'];
   let filter = '';
+
+  const hidden = path => HIDDEN.some(h => path === h || path.startsWith(h + '/'))
+    || path.split('/').some(part => part.startsWith('.'));
 
   function sharedRecord(path) {
     const record = VFS.meta(path);
     return record && record.access && record.access !== 'owner' ? record : null;
   }
 
-  /* Text can open code and data files too, so list every text file the
-     editor understands, not only the ones created here. */
+  /* Quick open is for plain text files only. Chat data lives under /data and
+     must never appear here, even when the chat is shared with this account. */
   function texts() {
     const own = VFS.children(DIR).filter(e => !e.dir).map(e => e.path);
     const shared = VFS.files().filter(path => sharedRecord(path));
     return [...new Set(own.concat(shared))]
-      .filter(path => TEXT.test(path))
+      .filter(path => !hidden(path) && TEXT.test(path))
       .map(path => {
         const stat = VFS.stat(path) || { size: 0, mtime: 0 };
         const name = path.split('/').pop();

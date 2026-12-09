@@ -122,11 +122,11 @@ const HELP = {
           icon: 'text',
           summary: 'Plain text files and the code editor.',
           body: `
-<p>Text lists plain text, Markdown, JSON and source files, plus shared files. Open one or press <strong>New</strong>. Search filters; rows open, rename, download or delete.</p>
+<p>Text lists your <code>.txt</code> files and <code>.txt</code> files shared with you. Hidden app data, including chat files, stays out. Open one or press <strong>New</strong>. Search filters; rows open, rename, download or delete.</p>
 
 <p>There is no formatting toolbar. Code colours can highlight syntax, but the file stays plain text. <kbd>Tab</kbd> inserts a tab. Text autosave is separate from Word; with it off, use Save or <kbd>Ctrl</kbd> + <kbd>S</kbd>. A view-only file locks the editor.</p>
 
-<p>Any text file can open here; Word is better for formatted documents.</p>
+<p>Text edits <code>.txt</code> files. Use Word for <code>.md</code> and <code>.yophdoc</code>, and the matching app for other formats.</p>
 `,
         },
         {
