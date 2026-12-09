@@ -129,11 +129,11 @@
   `sessionStorage`, serve the copy with `python3 -m http.server`, and read it with the browser tool.
 
 ## Current build notes (2026-12-04)
-- Help is 21 articles in `assets/help-data.js`; `help.html` renders the hub and `#/<slug>`, and
+- Help is 22 articles in `assets/help-data.js`; `help.html` renders the hub and `#/<slug>`, and
   `tools/build_help.py` regenerates the `help-*.html` redirects. Cache-bust `help-data.js` on
-  `help.html`, `ai.html` and `chats.html` after edits (currently `?v=103`).
+  `help.html`, `ai.html` and `chats.html` after edits (currently `?v=116`).
 - Supabase is the live backend: `supabase/functions/api` with migrations through `form_links`.
-  Limits are 10 MB per file, 15 MB per account, 16 MB per request body.
+  Limits are 15 MB per file, 400 MB per account, 16 MB per request body.
 - Forms have a public fill link (`forms.public` / `forms.submit`) separate from a file share.
 - Chat notifications use `notify-sw.js` with a page fallback; poll is 10 s and only notifies while
   the page is hidden or unfocused. Tests used the group at `/data/chats/g_mxecukovkdw0.json`.
