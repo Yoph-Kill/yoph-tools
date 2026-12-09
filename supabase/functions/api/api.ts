@@ -751,6 +751,9 @@ export function createApi(db: Db, env: Env) {
       }
       /* Gone means gone: drop any archived copy as well. */
       try { await archiveDelete(env, ctx.user.username); } catch { /* nothing archived */ }
+      for (const row of await store.ownedDriveFiles(ctx.user.id)) {
+        await driveDelete(env, String(row.remote_id || ''));
+      }
       await store.deleteUser(ctx.user.id);
       return { ok: true };
     },

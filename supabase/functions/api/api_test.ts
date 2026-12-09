@@ -1298,6 +1298,15 @@ Deno.test("files over the threshold go to Drive and come back through the API", 
 
     await person.call("files.delete", { ids: [file.id] });
     equal(deletes, 1, "deleting the index also trashes the Drive file");
+
+    const second = await person.call("files.put", {
+      files: [{ name: "second.txt", parentId: "", content: text, mime: "text/plain" }],
+    });
+    assert(!second.files[0].error, "the second file was written");
+    equal(second.files[0].storage, "drive", "the second file also uses Drive");
+    await person.call("account.delete", { password: "testing1234" });
+    equal(deletes, 2, "deleting the account trashes its Drive files");
+    equal(remote.size, 0, "no Drive files are left behind");
   } finally {
     await server.shutdown();
   }

@@ -122,6 +122,14 @@ export function makeStore(db: Db) {
       await db.query('delete from users where id = $1', [id]);
     },
 
+    async ownedDriveFiles(userId: string) {
+      return db.query<{ id: string; remote_id: string | null }>(
+        `select id, remote_id from files
+          where owner_id = $1 and type = 'file' and coalesce(storage, 'supabase') = 'drive'`,
+        [userId],
+      );
+    },
+
     async touchUser(id: string) {
       await db.query('update users set seen_at = now() where id = $1', [id]);
     },
