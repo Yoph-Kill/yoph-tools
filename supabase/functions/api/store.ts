@@ -728,7 +728,7 @@ export function makeStore(db: Db) {
         `insert into chat_messages
            (id, file_id, client_id, author_id, author_name, author_username,
             avatar_color, avatar_emoji, kind, text, file, reply_to, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text::jsonb, $12, $13)
          on conflict do nothing`,
         [row.id, row.file_id, row.client_id || null, row.author_id, row.author_name,
           row.author_username, row.avatar_color || null, row.avatar_emoji || null,

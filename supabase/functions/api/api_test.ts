@@ -15,6 +15,7 @@ const MIGRATIONS = [
   new URL("../../migrations/20261206000000_ai_chat_app.sql", import.meta.url),
   new URL("../../migrations/20261207000000_admin_popup.sql", import.meta.url),
   new URL("../../migrations/20261208000000_drive_images.sql", import.meta.url),
+  new URL("../../migrations/20261209000000_chat_file_json.sql", import.meta.url),
 ];
 
 type Caller = {
@@ -1338,6 +1339,11 @@ Deno.test("a chat image is readable by members and removed with its file", async
   });
   assert(!sent.error, "image message: " + JSON.stringify(sent));
   equal(sent.message.kind, "image", "the message keeps its image kind");
+  const stored = await world.pg.query<{ kind: string }>(
+    "select jsonb_typeof(file) as kind from chat_messages where id = $1",
+    [sent.message.id],
+  );
+  equal(stored.rows[0].kind, "object", "the image attachment is a JSON object");
 
   const got = await bob.call("files.get", { ids: [image.id] });
   equal(got.files[0].content, content, "a chat member can fetch the image");
@@ -1356,4 +1362,42 @@ Deno.test("a chat image is readable by members and removed with its file", async
     knownIds: [sent.message.id],
   });
   equal(after.removed[0], sent.message.id, "deleting the image removes its message");
+});
+
+Deno.test("legacy string image attachments are migrated and removed", async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, "legacy");
+  const chat = await makeChat(alice, "Legacy pictures", "g_legacy");
+  const content = "data:image/png;base64," + btoa("PNGDATA");
+  const uploaded = await alice.call("files.put", {
+    files: [{ name: "old.png", parentId: "", content, mime: "image/png" }],
+  });
+  const image = uploaded.files[0];
+  const sent = await alice.call("chats.send", {
+    fileId: chat.id,
+    kind: "image",
+    file: { name: "old.png", fileId: image.id, path: image.path, mime: "image/png", size: 7, image: true },
+  });
+  assert(!sent.error, "legacy image message: " + JSON.stringify(sent));
+
+  await world.pg.query(
+    "update chat_messages set file = to_jsonb(file::text) where id = $1",
+    [sent.message.id],
+  );
+  await world.pg.exec(await Deno.readTextFile(
+    new URL("../../migrations/20261209000000_chat_file_json.sql", import.meta.url),
+  ));
+  const stored = await world.pg.query<{ kind: string }>(
+    "select jsonb_typeof(file) as kind from chat_messages where id = $1",
+    [sent.message.id],
+  );
+  equal(stored.rows[0].kind, "object", "the old string attachment is migrated");
+
+  await alice.call("files.delete", { ids: [image.id] });
+  const after = await alice.call("chats.messages", {
+    fileId: chat.id,
+    after: 0,
+    knownIds: [sent.message.id],
+  });
+  equal(after.removed[0], sent.message.id, "the migrated image message is removed");
 });
