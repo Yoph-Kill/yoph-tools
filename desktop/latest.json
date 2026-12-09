@@ -1,9 +1,9 @@
 {
-  "version": "1.3.0",
-  "notes": "Yoph Desktop 1.3.0 adds inline replies to message notifications, moves Open Yoph beside Sign out, and removes the Outlook calendar sync feature.",
+  "version": "1.4.0",
+  "notes": "Yoph Desktop 1.4.0 adds a built-in AI assistant, .yophchat file support, automatic reconnect after dropped connections, and fixes for missed message notifications.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.3.0/Yoph-Setup-1.3.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.3.0/Yoph-1.3.0.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.3.0/Yoph-1.3.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.0/Yoph-Setup-1.4.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.0/Yoph-1.4.0.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.0/Yoph-1.4.0-arm64.dmg"
   }
 }
