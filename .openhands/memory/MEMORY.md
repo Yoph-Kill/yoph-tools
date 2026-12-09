@@ -131,7 +131,7 @@
 ## Current build notes (2026-12-04)
 - Help is 22 articles in `assets/help-data.js`; `help.html` renders the hub and `#/<slug>`, and
   `tools/build_help.py` regenerates the `help-*.html` redirects. Cache-bust `help-data.js` on
-  `help.html`, `ai.html` and `chats.html` after edits (currently `?v=116`).
+  `help.html`, `ai.html` and `chats.html` after edits (currently `?v=121`).
 - Supabase is the live backend: `supabase/functions/api` with migrations through `form_links`.
   Limits are 15 MB per file, 400 MB per account, 16 MB per request body.
 - Forms have a public fill link (`forms.public` / `forms.submit`) separate from a file share.
