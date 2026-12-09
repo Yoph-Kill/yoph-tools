@@ -915,27 +915,6 @@ const Cloud = (() => {
       pollTimer = setInterval(pull, 30000);
     }
 
-    /* The outage page must appear before a tool boots. One cached check per
-       minute keeps this from adding a request to every page. */
-    async function checkStatus() {
-      const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-      if (file === 'offline.html' || file === 'admin.html' || file === 'signin.html' || file === 'signup.html') return false;
-      let data = null;
-      try {
-        const cached = JSON.parse(sessionStorage.getItem('yoph.status') || 'null');
-        if (cached && Date.now() - cached.at < 60000) data = cached.data;
-      } catch (_) { /* storage is optional */ }
-      if (!data) {
-        try { data = await call('status.get'); } catch (_) { return false; }
-        try { sessionStorage.setItem('yoph.status', JSON.stringify({ at: Date.now(), data })); } catch (_) { /* ignore */ }
-      }
-      if (data && data.offline) {
-        location.replace('offline.html');
-        return true;
-      }
-      return false;
-    }
-
     return {
       load,
     refresh: refreshPublic,
@@ -953,6 +932,27 @@ const Cloud = (() => {
   function getAdapter() {
     if (!adapter) adapter = makeAdapter();
     return adapter;
+  }
+
+  /* The outage page must appear before a tool boots. One cached check per
+     minute keeps this from adding a request to every page. */
+  async function checkStatus() {
+    const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+    if (file === 'offline.html' || file === 'admin.html' || file === 'signin.html' || file === 'signup.html') return false;
+    let data = null;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem('yoph.status') || 'null');
+      if (cached && Date.now() - cached.at < 60000) data = cached.data;
+    } catch (_) { /* storage is optional */ }
+    if (!data) {
+      try { data = await call('status.get'); } catch (_) { return false; }
+      try { sessionStorage.setItem('yoph.status', JSON.stringify({ at: Date.now(), data })); } catch (_) { /* ignore */ }
+    }
+    if (data && data.offline) {
+      location.replace('offline.html');
+      return true;
+    }
+    return false;
   }
 
   return {
