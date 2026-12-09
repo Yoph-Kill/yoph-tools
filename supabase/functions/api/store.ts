@@ -8,7 +8,7 @@ import {
 
 export type UserRow = {
   id: string; username: string; display_name: string; salt: string; hash: string;
-  avatar_color: string; avatar_emoji: string; settings: Record<string, unknown>;
+  avatar_color: string; avatar_emoji: string; avatar_image?: string; settings: Record<string, unknown>;
   created_at: string; seen_at: string;
 };
 
@@ -24,7 +24,7 @@ export type Access = { file: FileRow; access: string };
 export type ChatMessageRow = {
   seq: number; id: string; file_id: string; client_id: string | null;
   author_id: string; author_name: string; author_username: string;
-  avatar_color: string | null; avatar_emoji: string | null;
+  avatar_color: string | null; avatar_emoji: string | null; avatar_image: string | null;
   kind: string; text: string; file: unknown; reply_to: string | null; created_at: string;
 };
 
@@ -44,7 +44,11 @@ export function publicUser(row: Partial<UserRow> | null | undefined) {
     id: String(row.id),
     username: String(row.username || ''),
     displayName: String(row.display_name || row.username || ''),
-    avatar: { color: String(row.avatar_color || '#6b8afd'), emoji: String(row.avatar_emoji || '?') },
+    avatar: {
+      color: String(row.avatar_color || '#6b8afd'),
+      emoji: String(row.avatar_emoji || '?'),
+      image: String(row.avatar_image || ''),
+    },
     createdAt: String(row.created_at || ''),
   };
 }
@@ -67,7 +71,8 @@ export function fileMeta(row: any) {
     access: String(row.access || 'owner'),
     owner: row.owner_username === undefined ? undefined : publicUser({
       id: row.owner_id, username: row.owner_username, display_name: row.owner_name,
-      avatar_color: row.owner_color, avatar_emoji: row.owner_emoji, created_at: row.owner_created,
+      avatar_color: row.owner_color, avatar_emoji: row.owner_emoji,
+      avatar_image: row.owner_image, created_at: row.owner_created,
     }),
   };
 }
@@ -101,13 +106,14 @@ export function makeStore(db: Db) {
 
     async createUser(row: {
       id: string; username: string; displayName: string; salt: string; hash: string;
-      color: string; emoji: string; createdAt?: string;
+      color: string; emoji: string; image?: string; createdAt?: string;
     }) {
       await db.query(
-        `insert into users (id, username, display_name, salt, hash, avatar_color, avatar_emoji, created_at, seen_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+        `insert into users (id, username, display_name, salt, hash, avatar_color, avatar_emoji, avatar_image, created_at, seen_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
          on conflict (id) do nothing`,
-        [row.id, row.username, row.displayName, row.salt, row.hash, row.color, row.emoji, row.createdAt || nowIso()],
+        [row.id, row.username, row.displayName, row.salt, row.hash, row.color, row.emoji,
+          row.image || '', row.createdAt || nowIso()],
       );
     },
 
@@ -196,7 +202,7 @@ export function makeStore(db: Db) {
     async adminList() {
       return db.query<any>(
         `select au.user_id, au.created_at as added_at,
-                u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.created_at
+                u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.avatar_image, u.created_at
            from admin_users au left join users u on u.id = au.user_id
           order by au.created_at`,
       );
@@ -215,7 +221,7 @@ export function makeStore(db: Db) {
 
     async adminUsers() {
       return db.query<any>(
-        `select u.id, u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.created_at,
+        `select u.id, u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.avatar_image, u.created_at,
                 (select count(*)::int from files f where f.owner_id = u.id and f.type = 'file') as file_count,
                 (select count(*)::int from files f where f.owner_id = u.id
                    and (f.app in ('yoph-chats', 'yoph-ai')
@@ -230,7 +236,7 @@ export function makeStore(db: Db) {
     async adminFiles(userId: string) {
       return db.query<any>(
         `select f.*, u.username as owner_username, u.display_name as owner_name,
-                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.created_at as owner_created
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.avatar_image as owner_image, u.created_at as owner_created
            from files f join users u on u.id = f.owner_id
           where f.owner_id = $1
           order by f.path`,
@@ -241,7 +247,7 @@ export function makeStore(db: Db) {
     async adminFile(fileId: string) {
       return one<any>(
         `select f.*, u.username as owner_username, u.display_name as owner_name,
-                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.created_at as owner_created
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.avatar_image as owner_image, u.created_at as owner_created
            from files f join users u on u.id = f.owner_id
           where f.id = $1`,
         [fileId],
@@ -251,7 +257,7 @@ export function makeStore(db: Db) {
     async adminChats(userId: string) {
       return db.query<any>(
         `select f.*, u.username as owner_username, u.display_name as owner_name,
-                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.created_at as owner_created,
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.avatar_image as owner_image, u.created_at as owner_created,
                 (select count(*)::int from chat_messages cm where cm.file_id = f.id) as message_count
            from files f join users u on u.id = f.owner_id
           where f.owner_id = $1
@@ -331,7 +337,7 @@ export function makeStore(db: Db) {
                 f.storage, f.mime, f.updated_at, f.created_at,
                 coalesce(g.mode, case when f.owner_id = $1 then 'owner' end) as access,
                 u.username as owner_username, u.display_name as owner_name,
-                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.created_at as owner_created
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.avatar_image as owner_image, u.created_at as owner_created
            from files f
            join users u on u.id = f.owner_id
            left join granted g on g.id = f.id
@@ -546,7 +552,7 @@ export function makeStore(db: Db) {
     /* ---------------------------------------------------------------- shares */
     async sharesFor(fileId: string) {
       return db.query<any>(
-        `select s.*, u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.created_at
+        `select s.*, u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.avatar_image, u.created_at
            from shares s left join users u on u.id = s.target_user_id
           where s.file_id = $1 and not s.revoked
           order by s.created_at`,
@@ -557,7 +563,7 @@ export function makeStore(db: Db) {
     async shareByToken(token: string) {
       return one<any>(
         `select s.*, f.name as file_name, f.type as file_type, f.path as file_path,
-                u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.created_at
+                u.username, u.display_name, u.avatar_color, u.avatar_emoji, u.avatar_image, u.created_at
            from shares s
            join files f on f.id = s.file_id
            join users u on u.id = s.owner_id
@@ -647,7 +653,7 @@ export function makeStore(db: Db) {
                 f.created_at, f.updated_at,
                 coalesce(g.mode, case when f.owner_id = $1 then 'owner' end) as access,
                 u.username as owner_username, u.display_name as owner_name,
-                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji,
+                u.avatar_color as owner_color, u.avatar_emoji as owner_emoji, u.avatar_image as owner_image,
                 u.created_at as owner_created,
                 m.seq as last_seq, m.id as last_id, m.text as last_text,
                 m.kind as last_kind, m.author_id as last_author_id,
@@ -721,18 +727,18 @@ export function makeStore(db: Db) {
     async insertChatMessage(row: {
       id: string; file_id: string; client_id?: string | null; author_id: string;
       author_name: string; author_username: string; avatar_color?: string | null;
-      avatar_emoji?: string | null; kind: string; text: string; file?: unknown;
+      avatar_emoji?: string | null; avatar_image?: string | null; kind: string; text: string; file?: unknown;
       reply_to?: string | null; created_at?: string;
     }) {
       await db.query(
         `insert into chat_messages
            (id, file_id, client_id, author_id, author_name, author_username,
-            avatar_color, avatar_emoji, kind, text, file, reply_to, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text::jsonb, $12, $13)
+            avatar_color, avatar_emoji, avatar_image, kind, text, file, reply_to, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text::jsonb, $13, $14)
          on conflict do nothing`,
         [row.id, row.file_id, row.client_id || null, row.author_id, row.author_name,
           row.author_username, row.avatar_color || null, row.avatar_emoji || null,
-          row.kind, row.text, row.file == null ? null : JSON.stringify(row.file),
+          row.avatar_image || null, row.kind, row.text, row.file == null ? null : JSON.stringify(row.file),
           row.reply_to || null, row.created_at || nowIso()],
       );
       const byClient = row.client_id

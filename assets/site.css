@@ -1595,6 +1595,8 @@ body.rail-dragging { user-select: none; cursor: grabbing; }
   flex: none;
   user-select: none;
 }
+.avatar.has-photo { overflow: hidden; background: transparent; }
+.avatar-photo { width: 100%; height: 100%; object-fit: cover; display: block; }
 .account-chip {
   display: flex;
   align-items: center;
@@ -1763,6 +1765,10 @@ html[data-theme="dark"] .btn.danger-soft { color: #ff9d9d; }
 .acc-icon-pop { display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .acc-icon-big { display: inline-grid; place-items: center; }
 .acc-icon-big .avatar { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); }
+.icon-photo { width: 100%; border-top: 1px solid var(--line); padding-top: 12px; }
+.icon-photo-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.icon-photo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.icon-photo-tools .hint { flex-basis: 100%; }
 .danger-zone {
   display: flex;
   align-items: center;

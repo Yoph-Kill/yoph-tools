@@ -16,6 +16,7 @@ const MIGRATIONS = [
   new URL("../../migrations/20261207000000_admin_popup.sql", import.meta.url),
   new URL("../../migrations/20261208000000_drive_images.sql", import.meta.url),
   new URL("../../migrations/20261209000000_chat_file_json.sql", import.meta.url),
+  new URL("../../migrations/20261209010000_profile_images.sql", import.meta.url),
 ];
 
 type Caller = {
@@ -371,6 +372,33 @@ Deno.test("settings live on the account", async () => {
   const both = await person.call("settings.get");
   equal(both.settings.prefs.time24, "on", "a second save keeps the first");
   equal(both.settings.ai.access, "read", "and adds the new key");
+});
+
+Deno.test("account and chat icons can use a WebP photo", async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, "photo");
+  const image = "data:image/webp;base64," + btoa("RIFFxxxxWEBP");
+  const saved = await alice.call("account.update", { avatarImage: image });
+  equal(saved.user.avatar.image, image, "the account keeps the photo");
+  const bad = await alice.call("account.update", {
+    avatarImage: "data:image/png;base64,AAAA",
+  });
+  equal(bad.error.code, 400, "only WebP profile images are accepted");
+
+  const chat = await makeChat(alice, "Photos", "g_photos");
+  const updated = await alice.call("chats.update", {
+    fileId: chat.id,
+    name: "Photos",
+    icon: { color: "#dd7e6b", emoji: "P", image },
+  });
+  equal(updated.chat.icon.image, image, "the group keeps its photo");
+  const listed = await alice.call("chats.list");
+  equal(listed.chats[0].icon.image, image, "the chat list carries the photo");
+  const sent = await alice.call("chats.send", {
+    fileId: chat.id,
+    text: "Hello",
+  });
+  equal(sent.message.avatar.image, image, "the message carries the author photo");
 });
 
 Deno.test("an idle account is archived to the sheet and comes back on sign in", async () => {

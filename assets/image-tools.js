@@ -148,6 +148,37 @@ const ImageTools = (() => {
     }
   }
 
+  /* Profile pictures are square, small and always WebP. The centre of the
+     source is cropped, so a wide or tall photo keeps its subject. */
+  async function profile(file, size = 256, limit = 128 * 1024) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const mime = file.type || mimeForName(file.name) || 'application/octet-stream';
+    if (!isImage(file.name, mime)) throw new Error('Pick an image file.');
+    let canvas = await toCanvas(bytes, mime);
+    const side = Math.min(canvas.width, canvas.height);
+    if (!side) throw new Error('That image has no size.');
+    const outputSize = Math.min(size, side);
+    const square = document.createElement('canvas');
+    square.width = outputSize;
+    square.height = outputSize;
+    const ctx = square.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2,
+      side, side, 0, 0, outputSize, outputSize);
+    canvas = square;
+    let output = null;
+    for (const quality of [0.9, 0.82, 0.72, 0.62, 0.52]) {
+      output = await canvasBytes(canvas, 'image/webp', quality);
+      if (output.length <= limit) break;
+    }
+    for (let factor = 0.8; factor >= 0.4 && output.length > limit; factor -= 0.1) {
+      canvas = scaled(canvas, factor);
+      output = await canvasBytes(canvas, 'image/webp', 0.62);
+    }
+    if (output.length > limit) throw new Error('That image is too large. Try a smaller one.');
+    return { content: dataUrl(output, 'image/webp'), mime: 'image/webp', size: output.length };
+  }
+
   /* ImageMagick is loaded only when the browser cannot decode an input. It is
      the same WASM build the Converter uses. */
   let magickPromise = null;
@@ -177,5 +208,5 @@ const ImageTools = (() => {
     });
   }
 
-  return { isImage, mimeForName, dataUrl, dataUrlParts, blobFromContent, prepare, targetBytes, autoWebp };
+  return { isImage, mimeForName, dataUrl, dataUrlParts, blobFromContent, prepare, profile, targetBytes, autoWebp };
 })();

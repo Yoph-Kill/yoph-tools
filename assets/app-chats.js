@@ -41,7 +41,70 @@
 
   function groupAvatar(icon, size, label) {
     const px = size || 38;
-    return `<span class="avatar chats-avatar" style="--av:${esc(icon && icon.color || Chats.COLORS[0])};width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" title="${esc(label || '')}" aria-hidden="true">${esc(icon && icon.emoji || '💬')}</span>`;
+    const image = icon && icon.image;
+    return `<span class="avatar chats-avatar${image ? ' has-photo' : ''}" style="--av:${esc(icon && icon.color || Chats.COLORS[0])};width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" title="${esc(label || '')}" aria-hidden="true">${image
+      ? `<img class="avatar-photo" src="${esc(image)}" alt="">`
+      : esc(icon && icon.emoji || '💬')}</span>`;
+  }
+
+  function iconPhotoMarkup(prefix, usePhoto) {
+    return `<div class="icon-photo">
+        <div class="icon-photo-row">
+          <span class="set-label">Use a photo</span>
+          <button class="switch${usePhoto ? ' on' : ''}" id="${prefix}-photo-toggle" type="button" role="switch" aria-checked="${usePhoto}" aria-label="Use a photo"><span></span></button>
+        </div>
+        <div class="icon-photo-tools" id="${prefix}-photo-tools"${usePhoto ? '' : ' hidden'}>
+          <button class="btn outline sm" id="${prefix}-photo-upload" type="button">Upload image</button>
+          <button class="btn outline sm" id="${prefix}-photo-camera" type="button">Take photo</button>
+          <button class="btn ghost sm" id="${prefix}-photo-remove" type="button">Remove</button>
+          <div class="hint">Cropped square, converted to WebP and compressed.</div>
+        </div>
+        <input type="file" id="${prefix}-photo-file" accept="image/*" hidden>
+        <input type="file" id="${prefix}-photo-camera-file" accept="image/*" capture="environment" hidden>
+      </div>`;
+  }
+
+  function wireIconPhoto(box, prefix, state, paint) {
+    const toggle = box.root.querySelector('#' + prefix + '-photo-toggle');
+    const tools = box.root.querySelector('#' + prefix + '-photo-tools');
+    const upload = box.root.querySelector('#' + prefix + '-photo-upload');
+    const camera = box.root.querySelector('#' + prefix + '-photo-camera');
+    const file = box.root.querySelector('#' + prefix + '-photo-file');
+    const cameraFile = box.root.querySelector('#' + prefix + '-photo-camera-file');
+    const setPhoto = on => {
+      state.usePhoto = on;
+      toggle.classList.toggle('on', state.usePhoto);
+      toggle.setAttribute('aria-checked', String(state.usePhoto));
+      tools.hidden = !state.usePhoto;
+      paint();
+    };
+    const useFile = async source => {
+      const picked = source.files && source.files[0];
+      if (!picked) return;
+      const button = source === cameraFile ? camera : upload;
+      button.disabled = true;
+      button.textContent = 'Preparing…';
+      try {
+        const prepared = await ImageTools.profile(picked);
+        state.photo = prepared.content;
+        setPhoto(true);
+      } catch (err) {
+        UI.toast(err.message || 'That image could not be used.');
+      } finally {
+        button.disabled = false;
+        button.textContent = source === cameraFile ? 'Take photo' : 'Upload image';
+        source.value = '';
+      }
+    };
+    toggle.addEventListener('click', () => setPhoto(!state.usePhoto));
+    upload.addEventListener('click', () => file.click());
+    camera.addEventListener('click', () => cameraFile.click());
+    file.addEventListener('change', () => useFile(file));
+    cameraFile.addEventListener('change', () => useFile(cameraFile));
+    box.root.querySelector('#' + prefix + '-photo-remove').addEventListener('click', () => {
+      state.photo = '';
+      setPhoto(false);
+    });
   }
 
   function personAvatar(message, size) {
@@ -667,13 +730,17 @@
         </div>
       </div>
       <input type="file" id="chats-image-file" accept="image/*" hidden>
+      <input type="file" id="chats-image-camera" accept="image/*" capture="environment" hidden>
       <div class="actions">
         <button class="btn ghost" data-close="1" type="button">Cancel</button>
+        <button class="btn outline" id="chats-image-camera-btn" type="button">Take photo</button>
         <button class="btn outline" id="chats-image-upload" type="button">${UI.icon('upload')}Upload</button>
         <button class="btn primary" id="chats-image-send" type="button"${images.length ? '' : ' disabled'}>Send</button>
       </div>`);
     const upload = box.root.querySelector('#chats-image-upload');
     const input = box.root.querySelector('#chats-image-file');
+    const camera = box.root.querySelector('#chats-image-camera-btn');
+    const cameraInput = box.root.querySelector('#chats-image-camera');
     const send = box.root.querySelector('#chats-image-send');
     const pick = box.root.querySelector('#chats-image-pick');
     const finish = file => {
@@ -686,14 +753,26 @@
       box.close();
       el('chats-input').focus();
     };
-    upload.addEventListener('click', () => input.click());
-    input.addEventListener('change', async () => {
-      if (!input.files || !input.files[0]) return;
+    const useFile = async (source, button) => {
+      if (!source.files || !source.files[0]) return;
+      const label = button.innerHTML;
       upload.disabled = true;
+      camera.disabled = true;
       send.disabled = true;
-      try { finish(await sendImageFile(input.files[0])); }
-      catch (err) { upload.disabled = false; send.disabled = false; handleError(err); }
-    });
+      button.textContent = 'Preparing…';
+      try { finish(await sendImageFile(source.files[0])); }
+      catch (err) {
+        upload.disabled = false;
+        camera.disabled = false;
+        send.disabled = false;
+        button.innerHTML = label;
+        handleError(err);
+      } finally { source.value = ''; }
+    };
+    upload.addEventListener('click', () => input.click());
+    camera.addEventListener('click', () => cameraInput.click());
+    input.addEventListener('change', () => useFile(input, upload));
+    cameraInput.addEventListener('change', () => useFile(cameraInput, camera));
     send.addEventListener('click', async () => {
       if (!pick || !pick.value) return;
       const meta = VFS.meta(pick.value);
@@ -1020,12 +1099,17 @@
       color: (chat.icon && chat.icon.color) || Chats.COLORS[0],
       emoji: (chat.icon && chat.icon.emoji) || 'G',
     };
+    const photo = {
+      photo: (chat.icon && chat.icon.image) || '',
+      usePhoto: Boolean(chat.icon && chat.icon.image),
+    };
     let background = chat.background || '';
     const box = openSheet(`<h2>Customise chat</h2>
       <div class="acc-icon-pop">
-        <div id="chat-preview">${groupAvatar(icon, 64, chat.name)}</div>
+        <div id="chat-preview">${groupAvatar({ ...icon, image: photo.usePhoto ? photo.photo : '' }, 64, chat.name)}</div>
         <div class="avatar-pick" id="chat-colors">${Chats.COLORS.map(color => `<button type="button" data-colour="${color}" class="${color === icon.color ? 'on' : ''}" style="background:${color}" aria-label="${color}"></button>`).join('')}</div>
         <input class="input emoji-pick" id="chat-emoji" maxlength="4" value="${esc(icon.emoji)}" aria-label="Chat icon emoji">
+        ${iconPhotoMarkup('chat', photo.usePhoto)}
       </div>
       <div class="field" style="margin-top:14px">
         <label for="chat-name">Chat name</label>
@@ -1050,7 +1134,10 @@
     };
     const preview = () => {
       icon.emoji = emoji.value || letterFor(name.value);
-      box.root.querySelector('#chat-preview').innerHTML = groupAvatar(icon, 64, name.value || chat.name);
+      box.root.querySelector('#chat-preview').innerHTML = groupAvatar({
+        ...icon,
+        image: photo.usePhoto ? photo.photo : '',
+      }, 64, name.value || chat.name);
     };
     box.root.querySelector('#chat-colors').addEventListener('click', event => {
       const button = event.target.closest('[data-colour]');
@@ -1061,6 +1148,7 @@
     });
     emoji.addEventListener('input', preview);
     name.addEventListener('input', preview);
+    wireIconPhoto(box, 'chat', photo, preview);
     box.root.querySelector('#chat-bg-pick').addEventListener('click', event => {
       const button = event.target.closest('[data-bg]');
       if (!button) return;
@@ -1081,7 +1169,11 @@
       save.disabled = true;
       save.textContent = 'Saving…';
       try {
-        state.current = await Chats.update(chat, { name: nextName, icon, background });
+        state.current = await Chats.update(chat, {
+          name: nextName,
+          icon: { ...icon, image: photo.usePhoto ? photo.photo : '' },
+          background,
+        });
         box.close();
         renderMain();
         renderList();
@@ -1098,12 +1190,14 @@
   /* new group ----------------------------------------------------------- */
   function newGroup() {
     let icon = { color: Chats.COLORS[0], emoji: 'G' };
+    const photo = { photo: '', usePhoto: false };
     let iconTouched = false;
     const box = openSheet(`<h2>New group chat</h2>
       <div class="acc-icon-pop">
         <div id="group-preview">${groupAvatar(icon, 64, 'New group')}</div>
         <div class="avatar-pick" id="group-colors">${Chats.COLORS.map(color => `<button type="button" data-colour="${color}" class="${color === icon.color ? 'on' : ''}" style="background:${color}" aria-label="${color}"></button>`).join('')}</div>
         <input class="input emoji-pick" id="group-emoji" maxlength="4" value="${esc(icon.emoji)}" aria-label="Group icon emoji">
+        ${iconPhotoMarkup('group', photo.usePhoto)}
       </div>
       <div class="field" style="margin-top:14px">
         <label for="group-name">Group name</label>
@@ -1127,7 +1221,10 @@
     };
     const preview = () => {
       icon.emoji = emoji.value || letterFor(name.value);
-      box.root.querySelector('#group-preview').innerHTML = groupAvatar(icon, 64, name.value || 'New group');
+      box.root.querySelector('#group-preview').innerHTML = groupAvatar({
+        ...icon,
+        image: photo.usePhoto ? photo.photo : '',
+      }, 64, name.value || 'New group');
     };
     box.root.querySelector('#group-colors').addEventListener('click', event => {
       const button = event.target.closest('[data-colour]');
@@ -1137,6 +1234,7 @@
       preview();
     });
     emoji.addEventListener('input', () => { iconTouched = true; preview(); });
+    wireIconPhoto(box, 'group', photo, preview);
     name.addEventListener('input', () => {
       if (!iconTouched) emoji.value = letterFor(name.value);
       preview();
@@ -1153,7 +1251,11 @@
       create.disabled = true;
       create.textContent = 'Creating…';
       try {
-        const chat = await Chats.create({ name: groupName, icon: { color: icon.color, emoji: icon.emoji }, usernames });
+        const chat = await Chats.create({
+          name: groupName,
+          icon: { color: icon.color, emoji: icon.emoji, image: photo.usePhoto ? photo.photo : '' },
+          usernames,
+        });
         box.close();
         await refreshAll();
         await openChat(chat.path);

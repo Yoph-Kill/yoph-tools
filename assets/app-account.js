@@ -44,7 +44,7 @@ const AccountSection = (() => {
       ${row({
         keys: 'account icon avatar colour color emoji face picture',
         label: 'Account icon',
-        desc: 'The colour and the character shown next to your name.',
+        desc: 'A colour and character, or a square photo shown next to your name.',
         control: `<span class="acc-icon-preview">${Cloud.avatar(me, 26)}</span><button class="btn outline sm" id="acc-icon" type="button">Change</button>`,
       })}
       ${row({
@@ -65,6 +65,8 @@ const AccountSection = (() => {
   function iconPopup() {
     const me = Cloud.user;
     let picked = (me.avatar && me.avatar.color) || COLORS[0];
+    let photo = (me.avatar && me.avatar.image) || '';
+    let usePhoto = Boolean(photo);
     const preview = person => `<span class="acc-icon-big">${Cloud.avatar(person, 64)}</span>`;
     const box = popup({
       title: 'Account icon',
@@ -74,10 +76,38 @@ const AccountSection = (() => {
           <div class="avatar-pick" id="icon-colors">${COLORS.map(c => `<button type="button" data-colour="${c}" class="${c === picked ? 'on' : ''}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
           <label class="hint" for="icon-emoji">Emoji or letter</label>
           <input class="input emoji-pick" id="icon-emoji" maxlength="4" value="${UI.esc((me.avatar && me.avatar.emoji) || '🙂')}">
+          <div class="icon-photo">
+            <div class="icon-photo-row">
+              <span class="set-label">Use a photo</span>
+              <button class="switch${usePhoto ? ' on' : ''}" id="icon-photo-toggle" type="button" role="switch" aria-checked="${usePhoto}" aria-label="Use a photo"><span></span></button>
+            </div>
+            <div class="icon-photo-tools" id="icon-photo-tools"${usePhoto ? '' : ' hidden'}>
+              <button class="btn outline sm" id="icon-photo-upload" type="button">Upload image</button>
+              <button class="btn ghost sm" id="icon-photo-remove" type="button">Remove</button>
+              <div class="hint">Cropped square, converted to WebP and compressed.</div>
+            </div>
+            <input type="file" id="icon-photo-file" accept="image/*" hidden>
+          </div>
         </div>`,
     });
     const emoji = box.body.querySelector('#icon-emoji');
-    const paint = () => { box.body.querySelector('#icon-preview').innerHTML = preview({ avatar: { color: picked, emoji: emoji.value || '🙂' } }); };
+    const toggle = box.body.querySelector('#icon-photo-toggle');
+    const tools = box.body.querySelector('#icon-photo-tools');
+    const upload = box.body.querySelector('#icon-photo-upload');
+    const file = box.body.querySelector('#icon-photo-file');
+    const paint = () => {
+      const image = usePhoto ? photo : '';
+      box.body.querySelector('#icon-preview').innerHTML = preview({
+        avatar: { color: picked, emoji: emoji.value || '🙂', image },
+      });
+    };
+    const setPhoto = on => {
+      usePhoto = on;
+      toggle.classList.toggle('on', usePhoto);
+      toggle.setAttribute('aria-checked', String(usePhoto));
+      tools.hidden = !usePhoto;
+      paint();
+    };
     box.body.querySelector('#icon-colors').addEventListener('click', event => {
       const button = event.target.closest('[data-colour]');
       if (!button) return;
@@ -86,10 +116,38 @@ const AccountSection = (() => {
       paint();
     });
     emoji.addEventListener('input', paint);
+    toggle.addEventListener('click', () => setPhoto(!usePhoto));
+    upload.addEventListener('click', () => file.click());
+    file.addEventListener('change', async () => {
+      const pickedFile = file.files && file.files[0];
+      if (!pickedFile) return;
+      upload.disabled = true;
+      upload.textContent = 'Preparing…';
+      try {
+        const prepared = await ImageTools.profile(pickedFile);
+        photo = prepared.content;
+        setPhoto(true);
+      } catch (err) {
+        UI.toast(err.message || 'That image could not be used.');
+      } finally {
+        upload.disabled = false;
+        upload.textContent = 'Upload image';
+        file.value = '';
+      }
+    });
+    box.body.querySelector('#icon-photo-remove').addEventListener('click', () => {
+      photo = '';
+      setPhoto(false);
+    });
     box.ok.addEventListener('click', async () => {
+      if (usePhoto && !photo) return UI.toast('Upload a photo first.');
       box.ok.disabled = true;
       try {
-        await Cloud.updateAccount({ avatarColor: picked, avatarEmoji: emoji.value || '🙂' });
+        await Cloud.updateAccount({
+          avatarColor: picked,
+          avatarEmoji: emoji.value || '🙂',
+          avatarImage: usePhoto ? photo : '',
+        });
         UI.toast('Icon saved.');
         box.close();
         location.reload();

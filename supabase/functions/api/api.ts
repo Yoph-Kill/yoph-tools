@@ -17,6 +17,8 @@ const MODES = ['view', 'edit'];
 const FORM_APP = 'yoph-form';
 const SWEEP_EVERY_MS = 60 * 60 * 1000;      // look for idle accounts hourly
 const SWEEP_BATCH = 2;                      // and move at most two per look
+const AVATAR_IMAGE_RE = /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/;
+const AVATAR_IMAGE_MAX = 300 * 1024;
 
 /* A small limiter for the two routes that take a password. It lives in the
    isolate, which is enough to blunt a script guessing passwords. */
@@ -29,6 +31,15 @@ function limit(key: string, max: number, seconds: number) {
   }
   if (!entry || entry.until <= now) attempts.set(key, { count: 1, until: now + seconds * 1000 });
   else entry.count += 1;
+}
+
+function avatarImage(value: unknown, fallback = ''): string {
+  if (value === undefined) return fallback;
+  if (value === null || value === '') return '';
+  if (typeof value !== 'string' || value.length > AVATAR_IMAGE_MAX || !AVATAR_IMAGE_RE.test(value)) {
+    throw new ApiError(400, 'That profile image is not valid.');
+  }
+  return value;
 }
 
 export function createApi(db: Db, env: Env) {
@@ -74,7 +85,7 @@ export function createApi(db: Db, env: Env) {
       user: {
         id: user.id, username: user.username, display_name: user.display_name, salt: user.salt,
         hash: user.hash, avatar_color: user.avatar_color, avatar_emoji: user.avatar_emoji,
-        settings: user.settings, created_at: user.created_at, seen_at: user.seen_at,
+        avatar_image: user.avatar_image || '', settings: user.settings, created_at: user.created_at, seen_at: user.seen_at,
       },
       files: files.map(row => ({
         id: row.id, parent_id: row.parent_id, name: row.name, path: row.path, type: row.type,
@@ -89,7 +100,8 @@ export function createApi(db: Db, env: Env) {
       chatMessages: chatMessages.map(row => ({
         id: row.id, file_id: row.file_id, client_id: row.client_id,
         author_id: row.author_id, author_name: row.author_name, author_username: row.author_username,
-        avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji, kind: row.kind,
+        avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji,
+        avatar_image: row.avatar_image || null, kind: row.kind,
         text: row.text, file: row.file, reply_to: row.reply_to, created_at: row.created_at,
       })),
     };
@@ -111,7 +123,7 @@ export function createApi(db: Db, env: Env) {
       id: String(person.id), username: String(person.username),
       displayName: String(person.display_name || ''), salt: String(person.salt), hash: String(person.hash),
       color: String(person.avatar_color || '#6b8afd'), emoji: String(person.avatar_emoji || '?'),
-      createdAt: String(person.created_at || nowIso()),
+      image: String(person.avatar_image || ''), createdAt: String(person.created_at || nowIso()),
     });
     await store.updateUser(String(person.id), { settings: JSON.stringify(person.settings || {}) });
     for (const file of blob.files || []) {
@@ -143,13 +155,13 @@ export function createApi(db: Db, env: Env) {
         await db.query(
           `insert into chat_messages
              (id, file_id, client_id, author_id, author_name, author_username,
-              avatar_color, avatar_emoji, kind, text, file, reply_to, created_at)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)
+              avatar_color, avatar_emoji, avatar_image, kind, text, file, reply_to, created_at)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text::jsonb, $13, $14)
            on conflict (id) do nothing`,
           [message.id, message.file_id, message.client_id || null, message.author_id || '',
             message.author_name || 'Someone', message.author_username || '',
             message.avatar_color || null, message.avatar_emoji || null,
-            message.kind || 'text', message.text || '',
+            message.avatar_image || null, message.kind || 'text', message.text || '',
             message.file == null ? null : JSON.stringify(message.file),
             message.reply_to || null, message.created_at || nowIso()],
         );
@@ -203,7 +215,8 @@ export function createApi(db: Db, env: Env) {
     return {
       user: publicUser({
         id: row.id, username: row.username, display_name: row.display_name,
-        avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji, created_at: row.created_at,
+        avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji,
+        avatar_image: row.avatar_image, created_at: row.created_at,
       }),
       fileCount: Number(row.file_count || 0),
       chatCount: Number(row.chat_count || 0),
@@ -450,6 +463,7 @@ export function createApi(db: Db, env: Env) {
       icon: {
         color: /^#[0-9a-f]{6}$/i.test(String(icon.color || '')) ? String(icon.color) : '#dd7e6b',
         emoji: String(icon.emoji || 'G').slice(0, 4),
+        image: String(icon.image || ''),
       },
       background: /^#[0-9a-f]{6}$/i.test(String(parsed.background || '')) ? String(parsed.background) : '',
       adminId: String(parsed.adminId || row.owner_id || ''),
@@ -459,7 +473,8 @@ export function createApi(db: Db, env: Env) {
       access: String(row.access || 'owner'),
       owner: row.owner_username === undefined ? undefined : publicUser({
         id: row.owner_id, username: row.owner_username, display_name: row.owner_name,
-        avatar_color: row.owner_color, avatar_emoji: row.owner_emoji, created_at: row.owner_created,
+        avatar_color: row.owner_color, avatar_emoji: row.owner_emoji,
+        avatar_image: row.owner_image, created_at: row.owner_created,
       }),
     };
   }
@@ -478,8 +493,8 @@ export function createApi(db: Db, env: Env) {
       authorId: String(row.author_id || ''),
       authorName: String(row.author_name || 'Someone'),
       authorUsername: String(row.author_username || ''),
-      avatar: row.avatar_color || row.avatar_emoji
-        ? { color: row.avatar_color || '', emoji: row.avatar_emoji || '' }
+      avatar: row.avatar_color || row.avatar_emoji || row.avatar_image
+        ? { color: row.avatar_color || '', emoji: row.avatar_emoji || '', image: row.avatar_image || '' }
         : null,
       kind: row.kind,
       text: String(row.text || ''),
@@ -529,6 +544,7 @@ export function createApi(db: Db, env: Env) {
         author_username: String(item.authorUsername || '').slice(0, 24),
         avatar_color: item.avatar && item.avatar.color ? String(item.avatar.color) : null,
         avatar_emoji: item.avatar && item.avatar.emoji ? String(item.avatar.emoji) : null,
+        avatar_image: item.avatar && item.avatar.image ? String(item.avatar.image) : null,
         kind: item.kind === 'file' || item.kind === 'image' || item.kind === 'system' || item.kind === 'ai' ? item.kind : 'text',
         text: String(item.text || '').slice(0, 4000),
         file: item.file && typeof item.file === 'object' ? item.file : null,
@@ -551,7 +567,7 @@ export function createApi(db: Db, env: Env) {
       : kind === 'ai'
         ? { id: 'ai', name: 'Yoph AI', username: 'yophai', color: '#dd7e6b', emoji: '✦' }
         : { id: user.id, name: user.display_name || user.username, username: user.username,
-            color: user.avatar_color, emoji: user.avatar_emoji };
+            color: user.avatar_color, emoji: user.avatar_emoji, image: user.avatar_image || null };
     const text = String(payload.text || '').slice(0, 4000);
     const file = payload.file && typeof payload.file === 'object' ? {
       name: String(payload.file.name || 'Shared file').slice(0, 120),
@@ -581,7 +597,7 @@ export function createApi(db: Db, env: Env) {
     const saved = await store.insertChatMessage({
       id: newId('m'), file_id: String(row.id), client_id: clientId,
       author_id: author.id, author_name: author.name, author_username: author.username,
-      avatar_color: author.color, avatar_emoji: author.emoji,
+      avatar_color: author.color, avatar_emoji: author.emoji, avatar_image: author.image,
       kind, text, file, reply_to: String(payload.replyTo || '').slice(0, 80) || null,
     });
     await store.touchFile(row.id);
@@ -654,7 +670,8 @@ export function createApi(db: Db, env: Env) {
         mode: String(share.mode),
         owner: publicUser({
           id: share.owner_id, username: share.username, display_name: share.display_name,
-          avatar_color: share.avatar_color, avatar_emoji: share.avatar_emoji, created_at: share.created_at,
+          avatar_color: share.avatar_color, avatar_emoji: share.avatar_emoji,
+          avatar_image: share.avatar_image, created_at: share.created_at,
         }),
       };
     },
@@ -714,6 +731,9 @@ export function createApi(db: Db, env: Env) {
       }
       if (typeof payload.avatarEmoji === 'string') {
         patch.avatar_emoji = payload.avatarEmoji.trim().slice(0, 4) || letterFor(ctx.user.display_name);
+      }
+      if (payload.avatarImage !== undefined) {
+        patch.avatar_image = avatarImage(payload.avatarImage);
       }
       await store.updateUser(ctx.user.id, patch);
       return { user: publicUser(await store.userById(ctx.user.id)) };
@@ -869,7 +889,8 @@ export function createApi(db: Db, env: Env) {
         admins.push({
           user: publicUser({
             id: row.user_id, username: row.username, display_name: row.display_name,
-            avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji, created_at: row.created_at,
+            avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji,
+            avatar_image: row.avatar_image, created_at: row.created_at,
           }),
           permanent: false,
           addedAt: row.added_at ? new Date(row.added_at).toISOString() : '',
@@ -1098,7 +1119,8 @@ export function createApi(db: Db, env: Env) {
         mode: share.mode,
         user: publicUser({
           id: share.target_user_id, username: share.username, display_name: share.display_name,
-          avatar_color: share.avatar_color, avatar_emoji: share.avatar_emoji, created_at: share.created_at,
+          avatar_color: share.avatar_color, avatar_emoji: share.avatar_emoji,
+          avatar_image: share.avatar_image, created_at: share.created_at,
         }),
       }));
       return {
@@ -1174,6 +1196,7 @@ export function createApi(db: Db, env: Env) {
           ? String(nextIcon.color)
           : (/^#[0-9a-f]{6}$/i.test(String(currentIcon.color || '')) ? String(currentIcon.color) : '#dd7e6b'),
         emoji: String(nextIcon.emoji || currentIcon.emoji || 'G').slice(0, 4),
+        image: avatarImage(nextIcon.image, typeof currentIcon.image === 'string' ? currentIcon.image : ''),
       };
       const background = payload.background === undefined
         ? (/^#[0-9a-f]{6}$/i.test(String(parsed.background || '')) ? String(parsed.background) : '')

@@ -9,6 +9,7 @@ const Chats = (() => {
   const MAX_TEXT = 4000;
   const MUTE_KEY = 'yoph.chats.muted';
   const AI_COLOR = '#dd7e6b';
+  const ICON_IMAGE = /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/;
 
   const COLORS = ['#dd7e6b', '#f2b880', '#7fa99b', '#6b8afd', '#b39ddb', '#e57373', '#4db6ac',
     '#ffb74d', '#9575cd', '#4fc3f7', '#aed581', '#f06292'];
@@ -30,6 +31,7 @@ const Chats = (() => {
     const found = String(text || '').match(/[\p{L}\p{N}]/u);
     return found ? found[0].toUpperCase() : 'G';
   };
+  const iconImage = value => ICON_IMAGE.test(String(value || '')) ? String(value) : '';
 
   function relativeLuminance(hex) {
     const channels = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255)
@@ -153,6 +155,7 @@ const Chats = (() => {
       icon: {
         color: /^#[0-9a-f]{6}$/i.test((raw.icon && raw.icon.color) || '') ? raw.icon.color : COLORS[0],
         emoji: String((raw.icon && raw.icon.emoji) || letterFor(raw.name)).slice(0, 4),
+        image: iconImage(raw.icon && raw.icon.image),
       },
       background: /^#[0-9a-f]{6}$/i.test(String(raw.background || '')) ? String(raw.background) : '',
       adminId: String(raw.adminId || ''),
@@ -180,6 +183,7 @@ const Chats = (() => {
       chat.icon = {
         color: /^#[0-9a-f]{6}$/i.test(raw.icon.color || '') ? raw.icon.color : chat.icon.color,
         emoji: String(raw.icon.emoji || chat.icon.emoji).slice(0, 4),
+        image: raw.icon.image !== undefined ? iconImage(raw.icon.image) : (chat.icon.image || ''),
       };
     }
     if (raw.background !== undefined) {
@@ -373,6 +377,7 @@ const Chats = (() => {
       ? {
         color: /^#[0-9a-f]{6}$/i.test(String(patch.icon.color || '')) ? String(patch.icon.color) : chat.icon.color,
         emoji: String(patch.icon.emoji || chat.icon.emoji || 'G').slice(0, 4),
+        image: patch.icon.image !== undefined ? iconImage(patch.icon.image) : (chat.icon.image || ''),
       }
       : chat.icon;
     const background = patch && patch.background !== undefined
@@ -404,6 +409,7 @@ const Chats = (() => {
       icon: {
         color: (icon && icon.color) || COLORS[0],
         emoji: String((icon && icon.emoji) || letterFor(name)).slice(0, 4),
+        image: iconImage(icon && icon.image),
       },
       adminId: person.id,
       adminName: person.displayName || person.username || 'Admin',

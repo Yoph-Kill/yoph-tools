@@ -139,10 +139,13 @@ const Cloud = (() => {
     const person = target || user || { avatar: { color: '#9aa0a6', emoji: '?' }, displayName: '?' };
     const colour = (person.avatar && person.avatar.color) || '#dd7e6b';
     const emoji = (person.avatar && person.avatar.emoji) || '🙂';
+    const image = person.avatar && person.avatar.image;
     const px = size || 22;
-    return '<span class="avatar" style="--av:' + esc(colour) + ';width:' + px + 'px;height:' + px
+    return '<span class="avatar' + (image ? ' has-photo' : '') + '" style="--av:' + esc(colour) + ';width:' + px + 'px;height:' + px
       + 'px;font-size:' + Math.round(px * 0.55) + 'px" title="' + esc(person.displayName || person.username || '')
-      + '" aria-hidden="true">' + esc(emoji) + '</span>';
+      + '" aria-hidden="true">' + (image
+        ? '<img class="avatar-photo" src="' + esc(image) + '" alt="">'
+        : esc(emoji)) + '</span>';
   }
 
   function nameOf(person) {

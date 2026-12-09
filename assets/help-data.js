@@ -34,7 +34,7 @@ const HELP = {
           body: `
 <p>An account holds files, forms, chats, planner, calendars, preferences and shares. Usernames are 3 to 24 lowercase letters, numbers, dots, dashes or underscores, starting with a letter or number. Passwords need at least 8 characters; a display name is optional.</p>
 
-<p>Settings → Account changes your display name and icon. <strong>Manage</strong> changes your username or password, or deletes the account. Each asks for your current password.</p>
+<p>Settings → Account changes your display name and icon. Turn on <strong>Use a photo</strong> to upload a profile picture; it is cropped square, converted to WebP and compressed. <strong>Manage</strong> changes your username or password, or deletes the account. Each asks for your current password.</p>
 
 <p>The account is the source of truth and this browser keeps a copy. The avatar ring shows sync. Signing out or clearing the browser does not delete the account.</p>
 
@@ -164,11 +164,11 @@ const HELP = {
 
 <p>The paperclip shares a file as <strong>Can view</strong> or <strong>Can edit</strong>. It makes a link and posts a card with <strong>Open</strong> and <strong>Copy link</strong>. Paste a Yoph share link on its own to make the same card.</p>
 
-<p>The picture button sends an image. Pick one from Files or upload a new one; new pictures go to <strong>Images</strong> and appear in the chat as a picture, not a share link. Click a picture to open it; use the wheel or zoom buttons, drag to move, and press <strong>×</strong> or <kbd>Esc</kbd> to close. If the owner deletes the picture, its chat message is removed.</p>
+<p>The picture button sends an image. Pick one from Files, upload one, or take a photo; new pictures go to <strong>Images</strong> and appear in the chat as a picture, not a share link. Click a picture to open it; use the wheel or zoom buttons, drag to move, and press <strong>×</strong> or <kbd>Esc</kbd> to close. If the owner deletes the picture, its chat message is removed.</p>
 
 <p>Notifications are in Settings → Chats. The bell mutes a group. Members can leave; the admin can remove people or delete the chat. Leaving removes it from your list and leaves everyone else's copy.</p>
 
-<p>The admin can open <strong>More</strong> → <strong>Customise chat</strong> to change the name, icon and message background. <strong>Default</strong> uses your theme background.</p>
+<p>The admin can open <strong>More</strong> → <strong>Customise chat</strong> to change the name, icon and message background. Turn on <strong>Use a photo</strong> in the icon customiser to upload or take a square group photo. <strong>Default</strong> uses your theme background.</p>
 `,
         },
         {
