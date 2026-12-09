@@ -49,7 +49,7 @@ const data = await res.json();
 | --- | --- | --- |
 | `auth.session` | – | `{user, admin, serverTime}` |
 | `auth.logout` | – | `{ok}` |
-| `account.update` | `displayName?, avatarColor?, avatarEmoji?` | `{user}` |
+| `account.update` | `displayName?, avatarColor?, avatarEmoji?, avatarImage?` | `{user}` |
 | `account.credentials` | `currentPassword, username?, password?` | `{user}` |
 | `account.delete` | `password` | `{ok}` |
 | `settings.get` / `settings.set` | `settings?` | `{settings}` / `{settings}` |
@@ -92,17 +92,17 @@ const data = await res.json();
 
 Every `admin.*` action requires an admin and is read only for other accounts. `admin.admins.*` and `admin.popup.*` change only the admin list and the popup.
 
-A `file` object is `{id, name, path, parentId, type, app, rev, size, updatedAt, createdAt, access, owner}`. `size` is the decoded file size, not the length of its data URL. `access` is `owner`, `edit` or `view`. `owner` is `{id, username, displayName, avatar:{color, emoji}}`.
+A `file` object is `{id, name, path, parentId, type, app, rev, size, updatedAt, createdAt, access, owner}`. `size` is the decoded file size, not the length of its data URL. `access` is `owner`, `edit` or `view`. `owner` is `{id, username, displayName, avatar:{color, emoji, image}}`.
 
 ## Data model
 
 | Table | One row per | Notes |
 | --- | --- | --- |
-| `users` | account | `salt` + PBKDF2-SHA256 hash; display name, avatar colour and emoji, settings JSON |
+| `users` | account | `salt` + PBKDF2-SHA256 hash; display name, avatar colour, emoji and image, settings JSON |
 | `sessions` | device | `id` is `SHA-256(token)`, so a leaked row cannot be replayed |
 | `files` | file or folder | `parent_id` builds the tree, `path` is cached, `rev` counts writes, `owner_id` owns it |
 | `shares` | grant | `target_user_id` for a person, `token` for a link, never both |
-| `chat_messages` | group-chat message | one row per message, `seq` orders it, `file_id` points at the hidden chat file |
+| `chat_messages` | group-chat message | one row per message, `seq` orders it, `file_id` points at the hidden chat file, `avatar_image` keeps the author photo snapshot |
 | `form_links` | form fill link | `file_id` and `owner_id`, with one `token` per form |
 | `admin_users` | extra admin | the permanent owner comes from `ADMIN_USER_ID`, not this table |
 | `popups` | popup | latest row is the live message; editing keeps its id |

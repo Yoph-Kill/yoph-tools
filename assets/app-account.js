@@ -123,6 +123,7 @@ const AccountSection = (() => {
       if (!pickedFile) return;
       upload.disabled = true;
       upload.textContent = 'Preparing…';
+      const done = UI.busy('Uploading image…');
       try {
         const prepared = await ImageTools.profile(pickedFile);
         photo = prepared.content;
@@ -130,6 +131,7 @@ const AccountSection = (() => {
       } catch (err) {
         UI.toast(err.message || 'That image could not be used.');
       } finally {
+        done();
         upload.disabled = false;
         upload.textContent = 'Upload image';
         file.value = '';
@@ -142,16 +144,19 @@ const AccountSection = (() => {
     box.ok.addEventListener('click', async () => {
       if (usePhoto && !photo) return UI.toast('Upload a photo first.');
       box.ok.disabled = true;
+      const done = usePhoto ? UI.busy('Uploading image…') : null;
       try {
         await Cloud.updateAccount({
           avatarColor: picked,
           avatarEmoji: emoji.value || '🙂',
           avatarImage: usePhoto ? photo : '',
         });
+        if (done) done();
         UI.toast('Icon saved.');
         box.close();
         location.reload();
       } catch (err) {
+        if (done) done();
         UI.toast(err.message);
         box.ok.disabled = false;
       }

@@ -417,6 +417,29 @@ button, input, select, textarea { font: inherit; color: inherit; }
   animation: pop 0.16s ease-out;
 }
 
+/* busy popup ------------------------------------------------------------ */
+.busy-scrim { z-index: 90; }
+.busy-pop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+  box-shadow: var(--shadow-2);
+}
+.busy-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: busy-spin 0.7s linear infinite;
+}
+@keyframes busy-spin { to { transform: rotate(360deg); } }
+
 /* settings -------------------------------------------------------------- */
 .setting { padding: 16px 0; border-top: 1px solid var(--line); }
 .setting:first-of-type { border-top: 0; padding-top: 4px; }
@@ -1459,6 +1482,8 @@ body.rail-dragging { user-select: none; cursor: grabbing; }
   .input, .select, .textarea, .composer textarea { font-size: 16px; }
 
   .scrim { padding: 0; place-items: end stretch; bottom: var(--keyboard-inset, 0px); }
+  .busy-scrim { padding: 20px; place-items: center; }
+  .busy-pop { width: auto; }
   .sheet {
     width: 100%;
     max-width: 100%;
@@ -1588,6 +1613,7 @@ body.rail-dragging { user-select: none; cursor: grabbing; }
 .avatar {
   display: inline-grid;
   place-items: center;
+  position: relative;
   border-radius: 50%;
   background: var(--av, #dd7e6b);
   color: #fff;
@@ -1596,7 +1622,13 @@ body.rail-dragging { user-select: none; cursor: grabbing; }
   user-select: none;
 }
 .avatar.has-photo { overflow: hidden; background: transparent; }
-.avatar-photo { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar.has-photo .avatar-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.avatar-photo { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
 .account-chip {
   display: flex;
   align-items: center;

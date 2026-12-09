@@ -42,9 +42,10 @@
   function groupAvatar(icon, size, label) {
     const px = size || 38;
     const image = icon && icon.image;
-    return `<span class="avatar chats-avatar${image ? ' has-photo' : ''}" style="--av:${esc(icon && icon.color || Chats.COLORS[0])};width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" title="${esc(label || '')}" aria-hidden="true">${image
-      ? `<img class="avatar-photo" src="${esc(image)}" alt="">`
-      : esc(icon && icon.emoji || '💬')}</span>`;
+    const emoji = (icon && icon.emoji) || '💬';
+    return `<span class="avatar chats-avatar${image ? ' has-photo' : ''}" style="--av:${esc(icon && icon.color || Chats.COLORS[0])};width:${px}px;height:${px}px;font-size:${Math.round(px * 0.5)}px" title="${esc(label || '')}" aria-hidden="true"><span class="avatar-fallback">${esc(emoji)}</span>${image
+      ? `<img class="avatar-photo" src="${esc(image)}" alt="" onerror="this.parentNode.classList.remove('has-photo');this.remove()">`
+      : ''}</span>`;
   }
 
   function iconPhotoMarkup(prefix, usePhoto) {
@@ -84,6 +85,7 @@
       const button = source === cameraFile ? camera : upload;
       button.disabled = true;
       button.textContent = 'Preparing…';
+      const done = UI.busy('Uploading image…');
       try {
         const prepared = await ImageTools.profile(picked);
         state.photo = prepared.content;
@@ -91,6 +93,7 @@
       } catch (err) {
         UI.toast(err.message || 'That image could not be used.');
       } finally {
+        done();
         button.disabled = false;
         button.textContent = source === cameraFile ? 'Take photo' : 'Upload image';
         source.value = '';
@@ -760,6 +763,7 @@
       camera.disabled = true;
       send.disabled = true;
       button.textContent = 'Preparing…';
+      const done = UI.busy('Uploading image…');
       try { finish(await sendImageFile(source.files[0])); }
       catch (err) {
         upload.disabled = false;
@@ -767,7 +771,10 @@
         send.disabled = false;
         button.innerHTML = label;
         handleError(err);
-      } finally { source.value = ''; }
+      } finally {
+        done();
+        source.value = '';
+      }
     };
     upload.addEventListener('click', () => input.click());
     camera.addEventListener('click', () => cameraInput.click());
@@ -1168,17 +1175,20 @@
       }
       save.disabled = true;
       save.textContent = 'Saving…';
+      const done = photo.usePhoto ? UI.busy('Uploading image…') : null;
       try {
         state.current = await Chats.update(chat, {
           name: nextName,
           icon: { ...icon, image: photo.usePhoto ? photo.photo : '' },
           background,
         });
+        if (done) done();
         box.close();
         renderMain();
         renderList();
         UI.toast('Chat customised.');
       } catch (err) {
+        if (done) done();
         save.disabled = false;
         save.textContent = 'Save changes';
         handleError(err);

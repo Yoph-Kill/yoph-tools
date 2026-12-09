@@ -112,7 +112,7 @@ Each page sets the four `data-*` attributes in an inline script in `<head>`, bef
 - `/data` — planner, calendar and group-chat data, hidden in Files
 - `/data/chats` — group chat files, hidden in Files
 
-Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Plain text opens in Text; formatted documents open in Word. A drawing exports as PNG from Files. Text is stored as text; binary files are stored as data URLs. Images become WebP by default, and an upload is refused above 15 MB. When Google Drive is configured, files over 3 MB live in Drive and are fetched through Yoph.
+Files has one default app per file type, plus an **Open with** sheet that lists every app that can read it. Plain text opens in Text; formatted documents open in Word. A drawing exports as PNG from Files. Text is stored as text; binary files are stored as data URLs. Images become WebP by default, and an upload is refused above 15 MB. When Google Drive is configured, files over 3 MB live in Drive and are fetched through Yoph. Account and group-chat photos are stored with those records, not under `/Images`, so deleting an image file cannot remove an icon that is in use.
 
 Chats is the exception to the file-app rule: a group chat is a hidden `/data/chats` file, so it has no Files row and no Open with entry. The Chats page reads it directly.
 

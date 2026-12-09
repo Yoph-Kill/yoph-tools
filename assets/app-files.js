@@ -424,6 +424,8 @@
           const ok = await UI.confirm({ title: 'Replace ' + file.name + '?', body: 'That name is already here.', confirm: 'Replace', danger: true });
           if (!ok) continue;
         }
+        const imageUpload = ImageTools.isImage(file.name, file.type);
+        const busyDone = imageUpload ? UI.busy('Uploading image…') : null;
         try {
           const prepared = isTextUpload(file)
             ? { content: await file.text(), name: file.name, size: file.size, converted: false }
@@ -440,6 +442,8 @@
           if (prepared.warning) UI.toast('Could not convert ' + file.name + '; the original was kept.');
         } catch (err) {
           UI.toast(err.message || 'Could not import ' + file.name + '.');
+        } finally {
+          if (busyDone) busyDone();
         }
       }
       render();

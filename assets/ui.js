@@ -381,6 +381,28 @@ const UI = (() => {
     setTimeout(() => el.remove(), 2600);
   }
 
+  let busyCount = 0;
+  let busyNode = null;
+  function busy(message) {
+    if (!busyNode) {
+      busyNode = document.createElement('div');
+      busyNode.className = 'scrim busy-scrim';
+      busyNode.innerHTML = `<div class="busy-pop" role="status" aria-live="polite">
+        <span class="busy-spinner" aria-hidden="true"></span>
+        <span class="busy-text"></span>
+      </div>`;
+      document.body.appendChild(busyNode);
+    }
+    busyNode.querySelector('.busy-text').textContent = message || 'Working…';
+    busyCount += 1;
+    return () => {
+      busyCount = Math.max(0, busyCount - 1);
+      if (busyCount) return;
+      busyNode.remove();
+      busyNode = null;
+    };
+  }
+
   function dialog({ title, body, confirm = 'Confirm', cancel = 'Cancel', danger = false }) {
     return new Promise(resolve => {
       const scrim = document.createElement('div');
@@ -694,7 +716,7 @@ const UI = (() => {
 
   return {
     version: VERSION,
-    icon, boot, toast, dialog, prompt, choose, confirm, openSettings, prefs, dirty,
+    icon, boot, toast, dialog, prompt, choose, confirm, openSettings, prefs, dirty, busy,
     theme, aiConfig, aiBuiltinKey: () => AI_BUILTIN_KEY, saveAIConfig, fmtBytes, fmtDate, fmtTime, esc, currentFile,
     providers: () => AI_PROVIDERS, activeKey,
     railApps, isAdmin,

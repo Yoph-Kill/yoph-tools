@@ -143,9 +143,9 @@ const Cloud = (() => {
     const px = size || 22;
     return '<span class="avatar' + (image ? ' has-photo' : '') + '" style="--av:' + esc(colour) + ';width:' + px + 'px;height:' + px
       + 'px;font-size:' + Math.round(px * 0.55) + 'px" title="' + esc(person.displayName || person.username || '')
-      + '" aria-hidden="true">' + (image
-        ? '<img class="avatar-photo" src="' + esc(image) + '" alt="">'
-        : esc(emoji)) + '</span>';
+      + '" aria-hidden="true"><span class="avatar-fallback">' + esc(emoji) + '</span>' + (image
+        ? '<img class="avatar-photo" src="' + esc(image) + '" alt="" onerror="this.parentNode.classList.remove(\'has-photo\');this.remove()">'
+        : '') + '</span>';
   }
 
   function nameOf(person) {
