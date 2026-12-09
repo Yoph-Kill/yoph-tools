@@ -45,9 +45,9 @@ const HELP = {
           icon: 'monitor',
           summary: 'Tray app, folder sync and notifications.',
           body: `
-<p>The Yoph desktop app adds a tray or menu-bar icon, chat notifications and a synced Yoph folder. It runs on Windows 10 or 11 (64-bit) and macOS 12 or later; download it from <a href="downloads.html">Downloads</a>.</p>
+<p>The Yoph desktop app adds a tray or menu-bar icon, chat notifications, dark mode and a synced Yoph folder. It runs on Windows 10 or 11 (64-bit) and macOS 12 or later; download it from <a href="downloads.html">Downloads</a>.</p>
 
-<p>Sign in with your existing account. The app checks chats and opens the right chat when you click a notification. On Windows the folder appears as a drive letter; on macOS it is a folder. It can start when you sign in.</p>
+<p>Sign in with your existing account. The app checks chats and opens the right chat when you click a notification. On Windows the folder appears as a drive letter with the Yoph icon and shows the actual synced size; on macOS it is a folder. It can start when you sign in. On Windows you can also copy your Yoph calendar into Outlook for the Windows calendar.</p>
 
 <p><strong>Windows:</strong> run the installer; if SmartScreen appears, choose <strong>More info</strong> → <strong>Run anyway</strong>. <strong>macOS:</strong> drag Yoph to Applications, then right-click Yoph and choose <strong>Open</strong> the first time. Files opened from the folder use the web editor for <code>.yophdoc</code>, <code>.yophpaint</code> and <code>.yophform</code>.</p>
 `,
