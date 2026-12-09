@@ -49,7 +49,7 @@ const HELP = {
 
 <p>Sign in with your existing account. The app checks chats and opens the right chat when you click a notification. On Windows the folder appears as a drive letter with the Yoph icon and shows the actual synced size; on macOS it is a folder. It can start when you sign in. On Windows you can also copy your Yoph calendar into Outlook for the Windows calendar.</p>
 
-<p><strong>Windows:</strong> run the installer; if SmartScreen appears, choose <strong>More info</strong> → <strong>Run anyway</strong>. <strong>macOS:</strong> drag Yoph to Applications, then right-click Yoph and choose <strong>Open</strong> the first time. Files opened from the folder use the web editor for <code>.yophdoc</code>, <code>.yophpaint</code> and <code>.yophform</code>.</p>
+<p><strong>Windows:</strong> run the installer; if SmartScreen appears, choose <strong>More info</strong> → <strong>Run anyway</strong>. <strong>macOS:</strong> drag Yoph to Applications, then right-click Yoph and choose <strong>Open</strong> the first time. If macOS says Yoph is damaged, run <code>xattr -cr /Applications/Yoph.app</code> and open it again. Files opened from the folder use the web editor for <code>.yophdoc</code>, <code>.yophpaint</code> and <code>.yophform</code>.</p>
 `,
         },
         {
