@@ -268,6 +268,13 @@ Deno.test('worker: sharing with a person and with a link', async () => {
   equal(details.people.length, 1, 'the guest is listed once');
   assert(details.link && details.link.token, 'the link is listed');
 
+  /* A member needs the roster to render a group header, but must not be handed
+     the token that lets anyone else in. */
+  const seenByGuest = await guest.call('shares.list', { fileId });
+  equal(seenByGuest.canManage, false, 'a member cannot manage');
+  equal(seenByGuest.people.length, 1, 'a member sees who else is in it');
+  equal(seenByGuest.link, null, 'a member never sees the invite link');
+
   await owner.call('shares.revoke', { shareId: details.people[0].id });
   const after = await guest.call('files.list', {});
   equal(after.files.length, 0, 'revoking takes it back');
@@ -497,7 +504,7 @@ Deno.test('worker: a desktop request is queued, polled and answered', async () =
   const person = await newUser(world, 'remote');
   await person.call('desktop.register', { deviceId: 'd1', name: 'Box', platform: 'linux', access: 'allow' });
 
-  const asked = await person.call('desktop.request', { deviceId: 'd1', action: 'list', args: { path: '/' } });
+  const asked = await person.call('desktop.request', { deviceId: 'd1', command: 'list', args: { path: '/' } });
   assert(asked.requestId, 'the request was queued');
 
   const polled = await person.call('desktop.poll', { deviceId: 'd1' });
@@ -512,8 +519,33 @@ Deno.test('worker: a desktop request is queued, polled and answered', async () =
   equal(done.pending, false, 'the answer arrived');
   equal(done.status, 'done', 'and is marked done');
 
-  const refused = await person.call('desktop.request', { deviceId: 'd1', action: 'format-disk' });
+  const refused = await person.call('desktop.request', { deviceId: 'd1', command: 'format-disk' });
   equal(refused.error.code, 400, 'an action outside the list is refused');
+
+  /* The verb travels in `command` because `action` names the route: sending it
+     in `action` replaces the route and the call never arrives. */
+  const noVerb = await person.call('desktop.request', { deviceId: 'd1' });
+  equal(noVerb.error.code, 400, 'a request with no verb is refused');
+});
+
+Deno.test('worker: two people can name their desktop the same thing', async () => {
+  const world = await makeWorld();
+  const first = await newUser(world, 'first');
+  const second = await newUser(world, 'second');
+
+  const one = await first.call('desktop.register', { deviceId: 'my-pc', name: 'PC', access: 'ask' });
+  assert(one.device && one.device.id, 'the first machine registers under its own name');
+
+  /* The device id is a name the app picked, not a key the server gave out. */
+  const two = await second.call('desktop.register', { deviceId: 'my-pc', name: 'PC', access: 'ask' });
+  assert(two.device && two.device.id, 'the second machine registers too');
+  assert(two.device.id !== one.device.id, 'and gets an id of its own');
+
+  const theirs = await second.call('desktop.list', {});
+  equal(theirs.devices.length, 1, 'the second sees only their machine');
+  const ours = await first.call('desktop.list', {});
+  equal(ours.devices.length, 1, 'and the first keeps theirs');
+  equal(ours.devices[0].id, one.device.id, 'unchanged');
 });
 
 /* ----------------------------------------------------------------------- ai */
