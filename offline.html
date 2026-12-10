@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f7f8f9">
 <title>Yoph is offline</title>
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
-<link rel="stylesheet" href="assets/site.css?v=96">
+<link rel="stylesheet" href="assets/site.css?v=97">
 <style>
   .outage { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
   .outage-card { width: min(100%, 560px); padding: 36px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); text-align: center; }
@@ -31,7 +31,7 @@
     </div>
   </div>
 </main>
-<script src="assets/cloud.js?v=83"></script>
+<script src="assets/cloud.js?v=84"></script>
 <script>
 (function () {
   const message = document.getElementById('outage-message');
@@ -71,9 +71,6 @@
     }
     retry.disabled = false;
     if (!data.offline) {
-      /* cloud.js caches the status for a minute; a stale "offline" there would
-         bounce the person straight back to this page. */
-      try { sessionStorage.removeItem('yoph.status'); } catch (_) { /* storage is optional */ }
       location.replace('index.html');
       return;
     }

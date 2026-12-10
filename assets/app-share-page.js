@@ -12,6 +12,10 @@
   const error = document.getElementById('share-error');
   const go = document.getElementById('share-go');
 
+  const esc = text => String(text == null ? '' : text)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
   const EXT = {
     yophdoc: 'word-editor.html?doc=',
     md: 'word-editor.html?doc=',
@@ -69,8 +73,10 @@
     }
 
     title.textContent = peek.file.name;
+    /* The owner's display name is theirs to set, so it is text here, never
+       markup: a share link is opened by people who trust the page. */
     lead.innerHTML = `${peek.mode === 'edit' ? 'You can edit this' : 'You can read this'} ${peek.file.type === 'folder' ? 'folder' : 'file'}.`
-      + ` Shared by ${Cloud.avatar(peek.owner, 20)} ${Cloud.nameOf(peek.owner)}.`;
+      + ` Shared by ${Cloud.avatar(peek.owner, 20)} ${esc(Cloud.nameOf(peek.owner))}.`;
 
     if (!Cloud.signedIn) {
       go.textContent = 'Sign in to open it';

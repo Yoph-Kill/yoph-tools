@@ -665,6 +665,7 @@ How to work:
   }
 
   async function desktopCommand(desktop, action, args) {
+    if (Cloud.offline) return 'Yoph is offline right now, so no computer can be reached.';
     const device = await findDesktop(desktop);
     if (!device) return 'No connected desktop matches "' + desktop + '". Call list_desktops first.';
     if (!device.online) return 'That computer is offline. Ask the person to open Yoph Desktop.';

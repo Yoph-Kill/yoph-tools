@@ -3,12 +3,17 @@
 
 import type { Db } from './lib.ts';
 import {
-  ADMIN_USER_ID, ApiError, baseName, byteLength, canWrite, joinPath, newId, newToken, nowIso, sha256Hex,
+  ADMIN_USER_ID, ApiError, baseName, byteLength, canWrite, joinPath, newId, newToken, nowIso,
+  normaliseSettings, sha256Hex,
 } from './lib.ts';
+
+/* Everything a request needs about the person, and nothing that can grow. */
+const USER_COLUMNS =
+  'id, username, display_name, salt, hash, avatar_color, avatar_emoji, avatar_image, created_at, seen_at';
 
 export type UserRow = {
   id: string; username: string; display_name: string; salt: string; hash: string;
-  avatar_color: string; avatar_emoji: string; avatar_image?: string; settings: Record<string, unknown>;
+  avatar_color: string; avatar_emoji: string; avatar_image?: string; settings?: Record<string, unknown>;
   created_at: string; seen_at: string;
 };
 
@@ -99,10 +104,12 @@ export function makeStore(db: Db) {
 
   return {
     /* ---------------------------------------------------------------- users */
+    /* `settings` is deliberately left out: it is the one column that can grow
+       to megabytes, and every signed-in request reads this row. */
     userByUsername: (username: string) =>
-      one<UserRow>('select * from users where username = $1', [username]),
+      one<UserRow>(`select ${USER_COLUMNS} from users where username = $1`, [username]),
     userById: (id: string) =>
-      one<UserRow>('select * from users where id = $1', [id]),
+      one<UserRow>(`select ${USER_COLUMNS} from users where id = $1`, [id]),
 
     async createUser(row: {
       id: string; username: string; displayName: string; salt: string; hash: string;
@@ -121,7 +128,11 @@ export function makeStore(db: Db) {
       const keys = Object.keys(patch);
       if (!keys.length) return;
       const sets = keys.map((key, i) => `${key} = $${i + 2}`).join(', ');
-      await db.query(`update users set ${sets} where id = $1`, [id, ...keys.map(key => patch[key])]);
+      /* jsonb is picky about how a value arrives: a string that is already
+         JSON would be stored as a JSON string, not as the object inside it. */
+      const values = keys.map(key =>
+        key === 'settings' ? JSON.stringify(normaliseSettings(patch[key])) : patch[key]);
+      await db.query(`update users set ${sets} where id = $1`, [id, ...values]);
     },
 
     async deleteUser(id: string) {
@@ -208,13 +219,21 @@ export function makeStore(db: Db) {
 
     /* -------------------------------------------------------------- settings */
     async getSettings(userId: string) {
-      const row = await one<{ settings: Record<string, unknown> }>('select settings from users where id = $1', [userId]);
-      return (row && row.settings) || {};
+      const row = await one<{ settings: unknown }>('select settings from users where id = $1', [userId]);
+      return normaliseSettings(row && row.settings);
     },
 
     async setSettings(userId: string, settings: Record<string, unknown>) {
-      await db.query('update users set settings = $2::jsonb where id = $1', [userId, JSON.stringify(settings)]);
-      return settings;
+      const clean = normaliseSettings(settings);
+      await db.query('update users set settings = $2::jsonb where id = $1', [userId, JSON.stringify(clean)]);
+      return clean;
+    },
+
+    async rawSettingsSize(userId: string) {
+      const row = await one<{ n: number }>(
+        'select length(settings::text) as n from users where id = $1', [userId],
+      );
+      return Number(row && row.n) || 0;
     },
 
     /* ----------------------------------------------------------------- admin */
@@ -373,11 +392,15 @@ export function makeStore(db: Db) {
     },
 
     async fileStamp(userId: string) {
+      /* Chat files are left out of the timestamp on purpose: every message
+         touches one, and a group chat would otherwise make every member pull
+         the whole tree. Messages reach their readers through chats.messages. */
       const row = await one<{ n: number; revs: string; latest: string; last_id: string }>(
         `${GRANTED}
          select count(*)::int as n,
                 coalesce(sum(f.rev), 0)::bigint as revs,
-                coalesce(max(f.updated_at), 'epoch'::timestamptz) as latest,
+                coalesce(max(case when f.path like '/data/chats/%' then null else f.updated_at end),
+                         'epoch'::timestamptz) as latest,
                 coalesce(max(f.id), '') as last_id
            from files f
            left join granted g on g.id = f.id

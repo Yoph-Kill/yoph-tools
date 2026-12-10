@@ -150,7 +150,8 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 
 - Writes carry `baseRev`. If the server has moved on, the reply is `{conflict: {rev}}`. The client keeps the server's text at the original path and saves its own text beside it as `name (conflict).ext`; an open Word or Text editor switches to that copy. Neither side is overwritten.
 - A save replaces the whole file, so a write is atomic per file.
-- The browser pulls the tree on a timer (12 s) and after a write; `Cloud.whenSynced()` is how a page waits for the first answer before deciding a shared file is read only.
+- The browser pulls the tree on a timer (30 s) and after a write; `Cloud.whenSynced()` is how a page waits for the first answer before deciding a shared file is read only.
+- A poll asks for the tree only (`files.list` without `content`). The text of a file comes down with `files.get` when its `rev` moved, so a quiet poll costs a few kilobytes instead of the whole account. A first load, or a page with no local copy, still asks for `content: true` in one call.
 - A pull that overlaps a write is discarded and retried. Local renames and deletes are carried across a pull, so the old path is not resurrected as a duplicate.
 
 ## The assistant, server side
@@ -170,6 +171,27 @@ Files are stored as text in `content`. The browser asks for `content: true` on `
 - Sessions stay until sign out. Changing the password deletes the account's other sessions.
 - Accounts idle longer than `ARCHIVE_AFTER_DAYS` may be moved to the archive when it is configured. Signing in restores one from the archive.
 - Google Apps Script runs for at most 6 minutes; the edge function does not have that limit, but the assistant still caps one turn.
+
+## Egress
+
+Every byte that leaves the database costs money and time, so the client is built to ask for as little as it can.
+
+- Replies over 1 KB are gzipped when the client sends `Accept-Encoding: gzip`; JSON of this shape compresses about ten to one.
+- A poll sends `files.list` with `stamp` and without `content`. An unchanged account answers `{noChanges: true}` with no rows at all; a changed one answers with metadata, and only files whose `rev` moved are fetched.
+- A page paints the tree from `localStorage` first and catches up in the background, so opening a page is one small request rather than the whole account.
+- Pictures, PDFs and audio on Drive stay lazy: they are fetched when shown, never with the tree.
+- `settings` is stored as one small JSON object. Older builds could leave it double-encoded and very large; `settings.get` and every read path now peel that back and rewrite the row (`normaliseSettings` in `lib.ts`).
+- Chat messages poll every 1.5 s while a chat is open and every 10 s for notifications, and both stop while the tab is hidden.
+- A failed pull backs off (30 s, 60 s, 2 m, 4 m, 5 m) instead of retrying on the same beat, and a failed push backs off the same way. A device that reports itself offline stops polling until the browser says it is online again.
+
+## Outage mode
+
+An admin can close the site from `admin.html` (`admin.status.save`). `status.get` then answers `{offline: true, message, until}`.
+
+- Pages no longer redirect to `offline.html`. They show a bar at the top with the admin's message and the expected time, and keep working from the copy on the device.
+- While it lasts the client stops polling and stops sending writes; unsent work stays in the page and the local cache, marked "not saved yet". A single `status.get` a minute checks whether the doors have opened.
+- The session check (`auth.session`) trusts the profile on the device during an outage or a network failure, so pages do not bounce to the sign-in screen. Signing in, new shares and anything that needs the server wait.
+- `offline.html` still exists for links that point at it, and `admin.html` is never gated.
 
 ## Cold archive
 

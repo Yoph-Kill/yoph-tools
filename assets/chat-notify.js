@@ -151,6 +151,9 @@ const ChatNotify = (() => {
   async function poll() {
     if (polling || !enabled() || permission() !== 'granted') return;
     if (typeof Cloud === 'undefined' || !Cloud.signedIn) return;
+    /* Nothing to notify about while an admin has the site closed, and asking
+       would only add a failed request to every tick. */
+    if (Cloud.offline) return;
     polling = true;
     try {
       const data = await Cloud.call('chats.list');

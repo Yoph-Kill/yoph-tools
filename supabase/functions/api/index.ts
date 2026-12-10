@@ -23,34 +23,43 @@ const CORS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
 };
 
-function reply(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, CORS),
-  });
+function reply(status: number, body: unknown, accept = ''): Response {
+  const text = JSON.stringify(body);
+  const headers: Record<string, string> = Object.assign(
+    { 'Content-Type': 'application/json; charset=utf-8', Vary: 'Accept-Encoding' }, CORS,
+  );
+  /* Text and base64 both shrink a lot; a tree reply is the biggest thing the
+     site sends, so compressing it is the cheapest saving there is. */
+  if (text.length > 1024 && /\bgzip\b/i.test(accept)) {
+    const gz = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+    headers['Content-Encoding'] = 'gzip';
+    return new Response(gz, { status, headers });
+  }
+  return new Response(text, { status, headers });
 }
 
 Deno.serve(async (req: Request) => {
+  const accept = req.headers.get('accept-encoding') || '';
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (!api) {
-    return reply(500, { error: { code: 500, message: 'The server has no database (SUPABASE_DB_URL is not set).' } });
+    return reply(500, { error: { code: 500, message: 'The server has no database (SUPABASE_DB_URL is not set).' } }, accept);
   }
   try {
     if (req.method === 'GET') {
       const url = new URL(req.url);
       const action = url.searchParams.get('action') || '';
       if (action === 'shares.peek') {
-        return reply(200, await api.handle('shares.peek', { token: url.searchParams.get('token') || '' }, ''));
+        return reply(200, await api.handle('shares.peek', { token: url.searchParams.get('token') || '' }, ''), accept);
       }
-      return reply(200, await api.handle('health', {}, ''));
+      return reply(200, await api.handle('health', {}, ''), accept);
     }
     const text = await req.text();
     if (text.length > LIMITS.maxBody) {
-      return reply(413, { error: { code: 413, message: 'That request is too large.' } });
+      return reply(413, { error: { code: 413, message: 'That request is too large.' } }, accept);
     }
     let payload: Record<string, unknown>;
     try { payload = JSON.parse(text); } catch {
-      return reply(400, { error: { code: 400, message: 'Body was not JSON.' } });
+      return reply(400, { error: { code: 400, message: 'Body was not JSON.' } }, accept);
     }
     const action = String(payload.action || '');
     /* The session token comes in the Authorization header; the body field is
@@ -58,10 +67,10 @@ Deno.serve(async (req: Request) => {
     const header = req.headers.get('authorization') || '';
     const bearer = header.replace(/^Bearer\s+/i, '').trim();
     const body = await api.handle(action, payload, bearer || String(payload.token || ''));
-    return reply(200, body);
+    return reply(200, body, accept);
   } catch (err) {
-    if (err instanceof ApiError) return reply(err.code, { error: { code: err.code, message: err.message } });
+    if (err instanceof ApiError) return reply(err.code, { error: { code: err.code, message: err.message } }, accept);
     console.error('yoph api:', err);
-    return reply(500, { error: { code: 500, message: 'Server error: ' + (err as Error).message } });
+    return reply(500, { error: { code: 500, message: 'Server error: ' + (err as Error).message } }, accept);
   }
 });
