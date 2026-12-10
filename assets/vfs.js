@@ -264,6 +264,13 @@ const VFS = (() => {
       this.inject(p, hit.content);
       return hit.content;
     },
+    /** A URL the browser can keep, for a picture or a sound. */
+    async link(path) {
+      const p = normalise(path);
+      const record = adapter && adapter.meta ? adapter.meta(p) : null;
+      if (!record || !record.id) return null;
+      return Cloud.link(record.id);
+    },
     async restoreSeed(seedUrl) { return seedFrom(seedUrl); },
     normalise,
     children,
