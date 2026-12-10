@@ -195,6 +195,12 @@ const Cloud = (() => {
     if (avatarLoading.has(id)) return;
     avatarLoading.add(id);
     try {
+      const url = await link(id).catch(() => null);
+      if (url) {
+        avatarFiles.set(id, url);
+        if (image.isConnected) image.src = url;
+        return;
+      }
       const data = await call('files.get', { ids: [id] });
       const hit = (data.files || [])[0];
       if (hit && /^data:image\//i.test(String(hit.content || ''))) {
@@ -207,6 +213,32 @@ const Cloud = (() => {
     if (image.isConnected) {
       image.parentNode.classList.remove('has-photo');
       image.remove();
+    }
+  }
+
+  /* Pictures and sounds come from a link the browser can keep, not from a
+     base64 body in a JSON reply. The link is per page load: seven days is
+     long enough for a session and short enough to be worth little if it
+     leaks. A backend without `files.links` answers 404 and the caller falls
+     back to the data URL path. */
+  const links = new Map();
+  const LINK_FRESH = 60 * 60 * 1000;
+
+  async function link(id) {
+    const key = String(id || '');
+    if (!key) return null;
+    const known = links.get(key);
+    if (known && known.exp * 1000 - Date.now() > LINK_FRESH) return known.url;
+    try {
+      const data = await call('files.links', { ids: [key] });
+      const hit = (data.files || []).find(file => String(file.id) === key);
+      if (!hit || !hit.path) return null;
+      const url = ENDPOINT + '?' + hit.path;
+      links.set(key, { url, exp: Number(hit.exp) || 0 });
+      return url;
+    } catch (err) {
+      if (err && err.code === 404) return null;
+      throw err;
     }
   }
 
@@ -548,11 +580,10 @@ const Cloud = (() => {
           if (file.type !== 'folder' && typeof file.content === 'string') contents.set(file.id, file.content);
           rememberAvatar(file);
         });
-        /* Drive-backed pictures, PDFs and audio stay lazy: they can be large,
-           and a page only pays for one when it is shown. Remote text is small
-           enough to bring in with the rest of the tree. */
-        const lazy = file => file.type !== 'folder' && file.storage === 'drive'
-          && binaryName(file.name, file.mime);
+        /* Pictures, PDFs and audio stay lazy: they are fetched through a link
+           when a page shows one, and the browser keeps the bytes. Only text
+           rides along with the tree. */
+        const lazy = file => file.type !== 'folder' && binaryName(file.name, file.mime);
         const wanted = files.filter(f => f.type !== 'folder' && !contents.has(f.id)
           && !lazy(f) && changedOnServer(f));
         const ids = wanted.map(f => f.id);
@@ -1108,6 +1139,7 @@ const Cloud = (() => {
     scanAvatars,
     nameOf,
     call,
+    link,
     onBusy,
     get busy() { return busyCount; },
     clearCache,

@@ -2,7 +2,7 @@
 
 import { makeDb } from './db.ts';
 import { createApi } from './api.ts';
-import { ApiError, LIMITS, type Env } from './lib.ts';
+import { ApiError, LIMITS, RawReply, type Env } from './lib.ts';
 
 const env: Env = {
   archiveUrl: Deno.env.get('ARCHIVE_URL') || '',
@@ -12,6 +12,7 @@ const env: Env = {
   driveKey: Deno.env.get('DRIVE_KEY') || '',
   aiKey: Deno.env.get('GEMINI_API_KEY') || '',
   aiDaily: Number(Deno.env.get('AI_DAILY_CALLS') || 300),
+  rawKey: Deno.env.get('RAW_LINK_KEY') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '',
 };
 
 const dbUrl = Deno.env.get('SUPABASE_DB_URL') || '';
@@ -38,6 +39,29 @@ function reply(status: number, body: unknown, accept = ''): Response {
   return new Response(text, { status, headers });
 }
 
+/* Bytes go out as they are: no base64, no JSON, and a cache header that lets
+   the browser keep them. A picture that has not changed is fetched once. */
+function rawResponse(reply: RawReply, accept: string): Response {
+  /* Response and Blob take an ArrayBuffer, not a view over one. */
+  const buffer = reply.bytes.buffer.slice(
+    reply.bytes.byteOffset, reply.bytes.byteOffset + reply.bytes.byteLength,
+  ) as ArrayBuffer;
+  const headers: Record<string, string> = Object.assign({
+    'Content-Type': reply.mime,
+    'Content-Length': String(reply.bytes.length),
+    'Cache-Control': 'private, max-age=31536000, immutable',
+    ETag: '"' + reply.etag + '"',
+    Vary: 'Accept-Encoding',
+  }, CORS);
+  if (reply.bytes.length > 1024 && /\bgzip\b/i.test(accept) && /^text\/|json|svg/i.test(reply.mime)) {
+    const gz = new Blob([buffer]).stream().pipeThrough(new CompressionStream('gzip'));
+    headers['Content-Encoding'] = 'gzip';
+    delete headers['Content-Length'];
+    return new Response(gz, { status: 200, headers });
+  }
+  return new Response(buffer, { status: 200, headers });
+}
+
 Deno.serve(async (req: Request) => {
   const accept = req.headers.get('accept-encoding') || '';
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -50,6 +74,14 @@ Deno.serve(async (req: Request) => {
       const action = url.searchParams.get('action') || '';
       if (action === 'shares.peek') {
         return reply(200, await api.handle('shares.peek', { token: url.searchParams.get('token') || '' }, ''), accept);
+      }
+      if (action === 'files.raw') {
+        const body = await api.handle('files.raw', {
+          id: url.searchParams.get('id') || '',
+          exp: url.searchParams.get('exp') || '',
+          sig: url.searchParams.get('sig') || '',
+        }, '');
+        return body instanceof RawReply ? rawResponse(body, accept) : reply(200, body, accept);
       }
       return reply(200, await api.handle('health', {}, ''), accept);
     }

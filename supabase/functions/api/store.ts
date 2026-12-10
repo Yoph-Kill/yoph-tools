@@ -434,6 +434,7 @@ export function makeStore(db: Db) {
              left join granted g on g.id = f.id
             where (f.owner_id = $1 or g.id is not null) and f.type <> 'folder'
               and coalesce(f.storage, 'supabase') = 'supabase' and f.size <= $2
+              and coalesce(f.mime, '') !~ '^(image/|audio/|application/pdf|application/octet-stream)'
          ) t where t.running <= $3`,
         [userId, maxFile, budget],
       );

@@ -198,17 +198,36 @@
   }
 
   async function download(path) {
+    const meta = VFS.meta(path);
+    const mime = MIME[extOf(path)] || (meta && meta.mime) || '';
+    const binary = /^(image|audio)\//i.test(mime) || /^application\/pdf$/i.test(mime);
+    /* A picture or a sound comes down as its own bytes, not as base64. */
+    if (meta && meta.id && binary) {
+      const url = await VFS.link(path).catch(() => null);
+      if (url) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('Could not fetch that file.');
+          saveBlob(await res.blob(), base(path));
+          return;
+        } catch (err) { UI.toast(err.message || 'Could not fetch that file.'); return; }
+      }
+    }
     let body = VFS.read(path);
-    if (body == null || (body === '' && VFS.meta(path) && VFS.meta(path).remote)) {
+    if (body == null || (body === '' && meta && meta.remote)) {
       try { body = await VFS.hydrate(path); }
       catch (err) { UI.toast(err.message || 'Could not fetch that file.'); return; }
     }
     if (body == null) return;
-    const blob = ImageTools.blobFromContent(body, MIME[extOf(path)] || (VFS.meta(path) && VFS.meta(path).mime));
+    const blob = ImageTools.blobFromContent(body, mime);
+    saveBlob(blob, base(path));
+  }
+
+  function saveBlob(blob, name) {
     const a = document.createElement('a');
     const url = URL.createObjectURL(blob);
     a.href = url;
-    a.download = base(path);
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
@@ -229,16 +248,17 @@
   }
 
   async function openImage(path) {
-    let body = VFS.read(path);
-    if ((body == null || body === '') && VFS.meta(path) && VFS.meta(path).remote) {
-      try { body = await VFS.hydrate(path); }
-      catch (err) { return UI.toast(err.message || 'Could not fetch that image.'); }
+    /* A link shows the picture straight from the browser's cache. The data
+       URL path stays for a backend that has no links yet. */
+    let src = VFS.read(path);
+    if (!src || !/^data:image\//i.test(src)) {
+      src = await VFS.link(path).catch(() => null);
     }
-    if (!body || !/^data:image\//i.test(body)) {
-      try { body = await VFS.hydrate(path); } catch (_) { body = VFS.read(path); }
+    if (!src) {
+      try { src = await VFS.hydrate(path); } catch (_) { src = VFS.read(path); }
     }
-    if (!body || !/^data:image\//i.test(body)) return UI.toast('That image is not ready yet.');
-    if (typeof ImageViewer !== 'undefined') ImageViewer.open(body, base(path));
+    if (!src || !/^(data:image\/|https?:)/i.test(src)) return UI.toast('That image is not ready yet.');
+    if (typeof ImageViewer !== 'undefined') ImageViewer.open(src, base(path));
   }
 
   async function openInTool(path) {

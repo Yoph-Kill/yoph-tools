@@ -12,7 +12,21 @@ export type Env = {
   driveKey: string;
   aiKey: string;
   aiDaily: number;
+  rawKey: string;      // signs the short-lived links that carry file bytes
 };
+
+/* Bytes on their way to the browser: a picture or a sound, already decoded,
+   with the headers that let the browser keep it instead of asking again. */
+export class RawReply {
+  bytes: Uint8Array;
+  mime: string;
+  etag: string;
+  constructor(bytes: Uint8Array, mime: string, etag: string) {
+    this.bytes = bytes;
+    this.mime = mime;
+    this.etag = etag;
+  }
+}
 
 export class ApiError extends Error {
   code: number;

@@ -3,9 +3,10 @@
 
 import type { Db, Env } from './lib.ts';
 import {
-  ADMIN_USER_ID, AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, USERNAME_RE, byteLength, bytesToBase64,
-  contentInfo, dataUrlParts, hashPassword, isBinaryMime, isHiddenPath, joinPath, letterFor, mimeForName,
-  newId, normaliseSettings, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
+  ADMIN_USER_ID, AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, RawReply, USERNAME_RE, byteLength,
+  bytesToBase64, contentInfo, dataUrlParts, hashPassword, isBinaryMime, isHiddenPath, joinPath, letterFor,
+  mimeForName, newId, normaliseSettings, nowIso, parentPath, pickColor, str, usernameIsReserved,
+  verifyPassword,
 } from './lib.ts';
 import { avatarRef, fileMeta, makeStore, publicUser, requireWrite, type ChatMessageRow, type UserRow } from './store.ts';
 import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
@@ -146,6 +147,32 @@ export function createApi(db: Db, env: Env) {
   function base64Of(content: string): string {
     const parts = dataUrlParts(content);
     return parts ? bytesToBase64(parts.bytes) : bytesToBase64(new TextEncoder().encode(String(content || '')));
+  }
+
+  /* A picture is worth more to the browser than to the JSON: one short-lived
+     link, signed here, lets it fetch the bytes once and keep them. */
+  const RAW_TTL = 7 * 24 * 60 * 60;
+
+  async function rawSignature(id: string, exp: number): Promise<string> {
+    const key = await crypto.subtle.importKey(
+      'raw', new TextEncoder().encode(env.rawKey || 'yoph-raw'),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+    );
+    const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(id + '.' + exp));
+    return [...new Uint8Array(mac)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function rawSignatureMatches(id: string, exp: number, sig: string): Promise<boolean> {
+    const want = await rawSignature(id, exp);
+    if (want.length !== sig.length) return false;
+    let diff = 0;
+    for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ sig.charCodeAt(i);
+    return diff === 0;
+  }
+
+  function rawBytes(content: string): Uint8Array {
+    const parts = dataUrlParts(content);
+    return parts ? parts.bytes : new TextEncoder().encode(content);
   }
 
   function shouldUseDrive(path: string, size: number, used: number): boolean {
@@ -716,6 +743,22 @@ export function createApi(db: Db, env: Env) {
   /* ---------------------------------------------------------------- actions */
 
   const publicRoutes: Record<string, (payload: any, token?: string) => Promise<unknown>> = {
+    /* The signature is the authority here: an <img> cannot send a session
+       header, and the link is what a page was given for a file it can read. */
+    async 'files.raw'(payload) {
+      const id = String(payload.id || '');
+      const exp = Math.floor(Number(payload.exp) || 0);
+      const sig = String(payload.sig || '');
+      if (!id || !exp) throw new ApiError(403, 'That link is not complete.');
+      if (exp * 1000 < Date.now()) throw new ApiError(403, 'That link has expired.');
+      if (!(await rawSignatureMatches(id, exp, sig))) throw new ApiError(403, 'That link is not valid.');
+      const row = await store.fileById(id);
+      if (!row) throw new ApiError(404, 'That file is gone.');
+      const content = String(row.storage || 'supabase') === 'drive'
+        ? await remoteContent(row)
+        : String(row.content || '');
+      return new RawReply(rawBytes(content), mimeOf(row), 'r' + String(row.rev || 1));
+    },
     async health() {
       /* The sweep can move two accounts and takes seconds. A page's first
          request must not wait for it: start it, answer now, and let the
@@ -1280,6 +1323,27 @@ export function createApi(db: Db, env: Env) {
           ? await remoteContent(row)
           : String(row.content || '');
         files.push({ id, content, mime: mimeOf(row), storage: String(row.storage || 'supabase') });
+      }
+      return { files };
+    },
+
+    /* Pictures and sounds travel as bytes, not as base64 inside JSON: a link
+       the browser can cache costs one download per change instead of one per
+       page load, and skips the third that base64 adds. */
+    async 'files.links'(payload, ctx) {
+      const ids = Array.isArray(payload.ids) ? payload.ids.slice(0, 60).map(String) : [];
+      const exp = Math.floor(Date.now() / 1000) + RAW_TTL;
+      const files = [];
+      for (const id of ids) {
+        const row = await store.fileFor(ctx.user.id, id) || await store.chatImageFileFor(ctx.user.id, id);
+        if (!row) continue;
+        const mime = mimeOf(row);
+        if (!isBinaryMime(mime)) continue;
+        const sig = await rawSignature(id, exp);
+        files.push({
+          id, mime, size: Number(row.size || 0), exp,
+          path: 'action=files.raw&id=' + encodeURIComponent(id) + '&exp=' + exp + '&sig=' + sig,
+        });
       }
       return { files };
     },

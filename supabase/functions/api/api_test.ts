@@ -6,7 +6,7 @@
 
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
 import { createApi } from "./api.ts";
-import { ADMIN_USER_ID, ApiError, type Db, type Env } from "./lib.ts";
+import { ADMIN_USER_ID, ApiError, RawReply, bytesToBase64, type Db, type Env } from "./lib.ts";
 
 const MIGRATIONS = [
   new URL("../../migrations/20261201000000_yoph_cloud.sql", import.meta.url),
@@ -44,6 +44,7 @@ async function makeWorld(env: Partial<Env> = {}) {
     driveKey: "",
     aiKey: "",
     aiDaily: 300,
+    rawKey: "test-raw-key",
     ...env,
   };
   const api = createApi(db, settings);
@@ -1574,6 +1575,59 @@ Deno.test("files over the threshold go to Drive and come back through the API", 
   } finally {
     await server.shutdown();
   }
+});
+
+Deno.test("a picture is fetched by link, once, and not inlined in the tree", async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, "piclinks");
+  const bytes = new TextEncoder().encode("RIFFxxxxWEBP");
+  const content = "data:image/webp;base64," + bytesToBase64(bytes);
+
+  const put = await alice.call("files.put", { files: [{ name: "shot.webp", content }] });
+  const image = put.files[0];
+  assert(!image.error, "the picture was stored: " + JSON.stringify(image));
+
+  /* The tree carries text, not base64: a picture is left for the link. */
+  const tree = await alice.call("files.list", { content: true });
+  const listed = tree.files.find((file: any) => String(file.id) === String(image.id));
+  assert(listed, "the picture is in the tree");
+  equal(listed.content, undefined, "the picture does not ride along with the tree");
+
+  const links = await alice.call("files.links", { ids: [image.id] });
+  equal(links.files.length, 1, "a link came back");
+  const link = links.files[0];
+  equal(link.mime, "image/webp", "the link says what the bytes are");
+  assert(link.path.includes("action=files.raw"), "the link points at the raw route");
+
+  /* The raw route reads the signature, not a session: an <img> sends none. */
+  const params = new URLSearchParams(link.path);
+  const raw = await world.caller("").call("files.raw", {
+    id: params.get("id"), exp: params.get("exp"), sig: params.get("sig"),
+  });
+  assert(raw instanceof RawReply, "the reply is bytes");
+  equal(raw.mime, "image/webp", "the reply keeps the picture's type");
+  equal(raw.etag, "r" + String(image.rev || 1), "the reply carries the revision");
+  equal(raw.bytes.length, bytes.length, "the bytes are the file, not base64");
+  equal(new TextDecoder().decode(raw.bytes), "RIFFxxxxWEBP", "the bytes decode to the file");
+
+  /* A stranger's guess at the id is worth nothing without the signature. */
+  const forged = await world.caller("").call("files.raw", {
+    id: params.get("id"), exp: params.get("exp"), sig: "0".repeat(64),
+  });
+  equal(forged.error.code, 403, "a wrong signature is refused");
+
+  const expired = await world.caller("").call("files.raw", {
+    id: params.get("id"), exp: String(Math.floor(Date.now() / 1000) - 10), sig: params.get("sig"),
+  });
+  equal(expired.error.code, 403, "an expired link is refused");
+
+  /* Text is not a picture: it travels in the reply, as it always did. */
+  const text = await alice.call("files.put", { files: [{ name: "note.txt", content: "hello" }] });
+  const textLinks = await alice.call("files.links", { ids: [text.files[0].id] });
+  equal(textLinks.files.length, 0, "a text file needs no link");
+  const treeAgain = await alice.call("files.list", { content: true });
+  const note = treeAgain.files.find((file: any) => String(file.id) === String(text.files[0].id));
+  equal(note.content, "hello", "text still rides along");
 });
 
 Deno.test("a chat image is readable by members and removed with its file", async () => {

@@ -653,6 +653,16 @@
       return;
     }
     try {
+      /* A link lets the browser keep the picture; the base64 body is the way
+         in when the backend has no links yet. */
+      const url = await Cloud.link(id).catch(() => null);
+      if (url) {
+        imageCache.set(id, url);
+        if (!button.isConnected) return;
+        image.src = url;
+        button.classList.add('is-ready');
+        return;
+      }
       const data = await Cloud.call('files.get', { ids: [id] });
       const hit = (data.files || [])[0];
       if (!hit || !/^data:image\//i.test(hit.content || '')) throw new Error('That image is gone.');
