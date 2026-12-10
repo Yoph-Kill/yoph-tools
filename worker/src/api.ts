@@ -71,6 +71,10 @@ export function createApi(db: Db, env: Env) {
   }
 
   async function remoteContent(row: any): Promise<string> {
+    /* A row that says its body is elsewhere is only readable if there is a
+       somewhere. With no bucket the bytes never crossed over, so say that in
+       the words the page already understands instead of a 500 about bindings. */
+    if (!blobReady(env)) throw new ApiError(404, 'That file is no longer in storage.');
     const got = await getBlob(env, String(row.remote_id || ''));
     const mime = String(got.mime || mimeOf(row));
     if (isBinaryMime(mime)) return 'data:' + mime + ';base64,' + got.base64;
