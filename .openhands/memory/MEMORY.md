@@ -191,3 +191,7 @@
   published in `yoph-tools`** as `desktop-vX.Y.Z` with `Yoph-Setup-X.Y.Z.exe` / `Yoph-X.Y.Z.dmg` /
   `Yoph-X.Y.Z-arm64.dmg`; then bump `desktop/latest.json` and `downloads.html`.
 - The app's update check reads `https://yoph-kill.github.io/yoph-tools/desktop/latest.json`.
+- The `create_pr` tool has failed for `Yoph-Kill/yoph-tools`; `POST https://api.github.com/repos/<owner>/<repo>/pulls`
+  with the PAT works (head/base/draft/body).
+- Edge function deploys need a Supabase **personal access token** (Management API); the service role
+  key will not do. No PAT lives in the sandbox env, so ask the user when one is needed.
