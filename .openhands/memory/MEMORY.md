@@ -148,3 +148,11 @@
 - `settings` rows can be double-encoded by older builds; `normaliseSettings()` peels them on read.
 - Deploy: `GH_PAT` (git + API) and `SUPA_PAT` (`SUPABASE_ACCESS_TOKEN`) are in the sandbox env;
   `GITHUB_TOKEN` and `OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB` are 401.
+
+## Desktop app (2026-12-10)
+- Source: private repo `Yoph-Kill/yoph-desktop` (Electron). Sync lives in `sync.js`; it must ask
+  `files.list {content:false}` and let `contentFor()` fetch changed bodies by `id:rev`.
+- Installers build from `.github/workflows/build.yml` (dispatch or `v*` tag), but **releases are
+  published in `yoph-tools`** as `desktop-vX.Y.Z` with `Yoph-Setup-X.Y.Z.exe` / `Yoph-X.Y.Z.dmg` /
+  `Yoph-X.Y.Z-arm64.dmg`; then bump `desktop/latest.json` and `downloads.html`.
+- The app's update check reads `https://yoph-kill.github.io/yoph-tools/desktop/latest.json`.
