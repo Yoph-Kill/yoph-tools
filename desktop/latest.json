@@ -1,9 +1,9 @@
 {
-  "version": "1.4.1",
-  "notes": "Yoph Desktop 1.4.1 syncs with less traffic: it asks for the file tree and downloads only the files that changed. If the site is closed for maintenance, sync pauses and the tray shows the message until it reopens.",
+  "version": "1.4.2",
+  "notes": "1.4.2 takes its cloud address from this file instead of carrying it in the app, so the backend can move without another installer. Nothing else changes: sync, the tray, the command bridge and Yoph AI work as before.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.1/Yoph-Setup-1.4.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.1/Yoph-1.4.1.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.1/Yoph-1.4.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.2/Yoph-Setup-1.4.2.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.2/Yoph-1.4.2.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.2/Yoph-1.4.2-arm64.dmg"
   }
 }
