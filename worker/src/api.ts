@@ -242,6 +242,7 @@ export function createApi(db: Db, env: Env) {
   }
 
   function desktopOut(row: any) {
+    row = row || {};
     return {
       id: String(row.id || ''),
       name: String(row.name || 'Yoph Desktop'),
@@ -1129,7 +1130,9 @@ export function createApi(db: Db, env: Env) {
       const device = await store.desktopDevice(ctx.user.id, id);
       if (!device) throw new ApiError(404, 'That desktop is not connected.');
       if (String(device.access) === 'off') throw new ApiError(403, 'Yoph AI is turned off for that desktop.');
-      const action = String(payload.action || '').trim();
+      /* `command`, not `action`: `action` names the route, so a verb sent in it
+         would replace the route and never reach here. */
+      const action = String(payload.command || '').trim();
       const allowed = new Set(['list', 'read', 'write', 'mkdir', 'move', 'delete', 'stat', 'search']);
       if (!allowed.has(action)) throw new ApiError(400, 'That desktop action is not available.');
       const args = payload.args && typeof payload.args === 'object' ? payload.args : {};
@@ -1340,9 +1343,12 @@ export function createApi(db: Db, env: Env) {
       const fileId = String(payload.fileId || '');
       const row = await store.fileFor(ctx.user.id, fileId);
       if (!row) throw new ApiError(404, 'That file is gone.');
-      if (String(row.owner_id) !== ctx.user.id) throw new ApiError(403, 'Only the owner can see sharing details.');
+      /* Everyone in a chat can see who else is in it: the header counts them
+         and the member sheet lists them. The link token stays with the owner,
+         because holding it is how someone joins. */
+      const owner = String(row.owner_id) === ctx.user.id;
       const shares = await store.sharesFor(fileId);
-      const linkRow = shares.find(share => !share.target_user_id);
+      const linkRow = owner ? shares.find(share => !share.target_user_id) : null;
       const people = shares.filter(share => share.target_user_id).map(share => ({
         id: share.id,
         mode: share.mode,
@@ -1353,7 +1359,7 @@ export function createApi(db: Db, env: Env) {
         }),
       }));
       return {
-        canManage: String(row.owner_id) === ctx.user.id,
+        canManage: owner,
         link: linkRow ? { token: linkRow.token, mode: linkRow.mode } : null,
         people,
       };

@@ -883,7 +883,19 @@ export function makeStore(db: Db) {
          where desktop_devices.user_id = excluded.user_id`,
         [row.id, row.userId, row.name, row.platform, row.access],
       );
-      return store.desktopDevice(row.userId, row.id);
+      const mine = await store.desktopDevice(row.userId, row.id);
+      if (mine) return mine;
+      /* The id is a name the app chose, and the table's key is global: two
+         people whose machines pick the same name would otherwise fight over
+         one row, and the second to register got a 500. Give them their own id
+         and hand it back, so the app can remember it. */
+      const fresh = newId('d');
+      await db.query(
+        `insert into desktop_devices (id, user_id, name, platform, access, last_seen)
+         values (?, ?, ?, ?, ?, ${NOW})`,
+        [fresh, row.userId, row.name, row.platform, row.access],
+      );
+      return store.desktopDevice(row.userId, fresh);
     },
 
     async setDesktopAccess(userId: string, id: string, access: string) {
