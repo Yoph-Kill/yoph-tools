@@ -153,6 +153,11 @@
   enforced in one place. Legacy photos convert on their owner's next `auth.session` (`withAvatarRef`).
   Chat icons become files at write time; a legacy inline icon may stay only under 4 KB.
 - The notification worker polls `chats.watch` (last message only), not `chats.list`.
+- The open chat page polls at 1.5 s only while the page is in use (a tap/key within 30 s) and backs
+  off to 12 s otherwise: idle cost 110 KB/h against 870 KB/h. Keep `state.wake()` called on send and
+  on visibilitychange, or replies arrive late.
+- `chats.messages` used to read every id in the chat to find deleted messages; it now asks about only
+  the ids the page sent (`store.chatMessagesPresent`, `id = any($2)`).
 - `files.list {content:true}` must not send `content: ''` for a file it did not read: the page treats a
   string as the truth and saves it over its local copy. Absent means "not in this reply"; `''` means
   "empty file". The inline text is capped in SQL (`listContents(userId, maxFile, budget)`), not after

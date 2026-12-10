@@ -786,6 +786,7 @@
     const input = el('chats-input');
     const text = input.value.trim();
     if (!text) return;
+    if (state.wake) state.wake();
     const replyMessage = state.replyTo;
     const replyTo = replyMessage ? replyMessage.id : '';
     const shareToken = shareTokenFrom(text);
@@ -1323,8 +1324,8 @@
   }
 
   async function pollCurrent() {
-    if (!state.current || state.polling || state.opening) return;
-    if (Cloud.offline) return;
+    if (!state.current || state.polling || state.opening) return false;
+    if (Cloud.offline) return false;
     state.polling = true;
     try {
       const chat = state.current;
@@ -1334,11 +1335,12 @@
         UI.toast('This chat was removed, or you no longer have access.');
         closeChat();
         await refreshAll();
-        return;
+        return false;
       }
-      if (!state.current || state.current.id !== chat.id) return;
+      if (!state.current || state.current.id !== chat.id) return false;
       const after = chatSignature(fresh) + ':' + fresh.messages.filter(message => message.pending || message.failed).length;
-      if (before !== after) {
+      const changed = before !== after;
+      if (changed) {
         state.current = fresh;
         renderMessages();
         renderList();
@@ -1359,8 +1361,9 @@
           }
         });
       }
+      return changed;
     } catch (err) {
-      if (err && err.code === 401) return;
+      return false;
     } finally {
       state.polling = false;
     }
@@ -1540,17 +1543,52 @@
     } else if (group) {
       await openChat(group, { keepUrl: true });
     }
+    /* An open chat with nobody typing in it does not need asking every 1.5 s.
+       The wait grows while the answer says nothing changed and drops back the
+       moment something does, when the tab is looked at again, or when this
+       person sends something: a quiet chat costs a few hundred bytes a minute
+       instead of a megabyte an hour. */
+    const POLL_FAST = 1500;
+    const POLL_SLOW = 12000;
+    const POLL_BUSY = 30000;
     let tick = 0;
-    state.timer = setInterval(() => {
+    let wait = POLL_FAST;
+    let touched = Date.now();
+
+    /* Someone using the page is likely in a conversation, so their chat stays
+       on the fast beat for half a minute after the last tap or key. Reading
+       without touching it counts as idle: the messages are already on screen. */
+    const touch = () => { touched = Date.now(); };
+    document.addEventListener('pointerdown', touch, true);
+    document.addEventListener('keydown', touch, true);
+    document.addEventListener('wheel', touch, { passive: true, capture: true });
+
+    function schedule(delay) {
+      clearTimeout(state.timer);
+      state.timer = setTimeout(beat, delay);
+    }
+
+    async function beat() {
       /* A tab in the background has nobody reading it: its polls can wait
          until it is looked at again. */
-      if (document.hidden) return;
+      if (document.hidden) return schedule(POLL_SLOW);
       tick += 1;
-      pollCurrent().catch(() => {});
+      const changed = await pollCurrent().catch(() => false);
       if (tick % 3 === 0) refreshAll().catch(() => {});
-    }, 1500);
+      const busy = Date.now() - touched < POLL_BUSY;
+      wait = changed || busy ? POLL_FAST : Math.min(Math.round(wait * 1.6), POLL_SLOW);
+      schedule(wait);
+    }
+
+    state.wake = () => {
+      wait = POLL_FAST;
+      schedule(POLL_FAST);
+    };
+
+    schedule(wait);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) return;
+      state.wake();
       pollCurrent().catch(() => {});
     });
   }

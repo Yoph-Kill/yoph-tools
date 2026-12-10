@@ -758,8 +758,15 @@ export function makeStore(db: Db) {
       return Number(row ? row.n : 0);
     },
 
-    async chatMessageIds(fileId: string) {
-      const rows = await db.query<{ id: string }>('select id from chat_messages where file_id = $1', [fileId]);
+    /* Only the ids the page says it holds are looked up. Reading every id in
+       the chat, on every poll, just to notice that one image went away is a
+       cost that grows with the history, not with what the page is missing. */
+    async chatMessagesPresent(fileId: string, ids: string[]) {
+      if (!ids.length) return new Set<string>();
+      const rows = await db.query<{ id: string }>(
+        'select id from chat_messages where file_id = $1 and id = any($2)',
+        [fileId, ids],
+      );
       return new Set(rows.map(row => String(row.id)));
     },
 

@@ -1546,7 +1546,7 @@ export function createApi(db: Db, env: Env) {
       const known: string[] = Array.isArray(payload.knownIds) ? payload.knownIds.map(String).slice(0, 500) : [];
       let removed: string[] = [];
       if (known.length) {
-        const live = await store.chatMessageIds(String(row.id));
+        const live = await store.chatMessagesPresent(String(row.id), known);
         removed = known.filter(id => !live.has(id));
       }
       return {
