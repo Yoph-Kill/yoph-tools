@@ -1,5 +1,6 @@
 {
   "version": "1.4.2",
+  "api": "https://yoph.yoph-tools.workers.dev/",
   "notes": "1.4.2 takes its cloud address from this file instead of carrying it in the app, so the backend can move without another installer. Nothing else changes: sync, the tray, the command bridge and Yoph AI work as before.",
   "downloads": {
     "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.2/Yoph-Setup-1.4.2.exe",

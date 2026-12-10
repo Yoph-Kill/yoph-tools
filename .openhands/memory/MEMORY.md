@@ -213,3 +213,27 @@
   bodies in `files.content` and the cold archive in a `meta` row when the binding is absent.
 - `scripts/soak.mjs` drives two accounts through 11 calls per cycle and checks every reply;
   `scripts/shadow-read.mjs --http` diffs against Supabase through the deployed Worker.
+
+## Where the migration stands (2026-12-10, end of day)
+- Merged on `main`: #29 Worker+D1, #30 the "body lives elsewhere" 404, #31 Desktop 1.4.2,
+  #32 `scripts/google-rescue.mjs`. Deployed Worker = the code of #30 + #29 (redeploy after
+  any further change; a script upload replaces the binding list, so re-put secrets after it).
+- **Desktop 1.4.2 is live and is the cutover lever.** It reads `api` from `desktop/latest.json`
+  and falls back to the address baked into the build, so it behaves exactly like 1.4.1 until
+  the manifest gains `"api": "https://yoph.yoph-tools.workers.dev/"`. Moving the app therefore
+  needs no new release — only that line. Users still on 1.4.1 keep working against Supabase.
+- **Secrets are fixed at session start.** A key registered mid-session is absent from `env`
+  entirely (not even an empty name). Three session-start secrets are 44/53/40 chars. Check
+  `${#NAME}` first; if a newly added key is missing, the answer is a new session, not a retry.
+- `create_pr` uses the read-only `$GITHUB_TOKEN` → 403. Use `POST /repos/{o}/{r}/pulls` with
+  `$Github_Access_Token`. That token also has admin on the private `yoph-desktop` repo, which
+  `$GITHUB_TOKEN` cannot even see (404).
+- **Yoph AI is off on the Worker**: no `GEMINI_API_KEY` binding → `501 The server has no AI
+  key. Pick a provider in Settings.` (same wording as the edge function, so it degrades
+  gracefully). Nothing else needs Google at run time.
+- One row still says `storage='drive'`: `f_49b2c6107e6d`, 4.5 MB webp, owner `yoph2`. `node
+  scripts/google-rescue.mjs --dry-run` then without the flag fixes it once `DRIVE_URL`/
+  `DRIVE_KEY` reach the shell; the archive half (`ARCHIVE_URL`/`ARCHIVE_KEY`) is optional and
+  only covers accounts already deleted.
+- Cutover, when the soak is green: add `api` to `desktop/latest.json`, move `ENDPOINT` in
+  `assets/cloud.js`, bump `?v=` on the pages that load it, deploy. Supabase stays paid 30 days.
