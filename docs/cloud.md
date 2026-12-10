@@ -36,7 +36,7 @@ const data = await res.json();
 
 | action | body | returns |
 | --- | --- | --- |
-| `health` | – | `{ok, service, backend, time, limits}` |
+| `health` | – | `{ok, service, backend, time, offline, message, until, limits}` |
 | `auth.register` | `username, password, displayName?, device?` | `{token, user, admin}` |
 | `auth.login` | `username, password, device?` | `{token, user, admin}` |
 | `shares.peek` | `token` (share token) | `{file, mode, owner}` |
@@ -179,6 +179,8 @@ Every byte that leaves the database costs money and time, so the client is built
 - Replies over 1 KB are gzipped when the client sends `Accept-Encoding: gzip`; JSON of this shape compresses about ten to one.
 - A poll sends `files.list` with `stamp` and without `content`. An unchanged account answers `{noChanges: true}` with no rows at all; a changed one answers with metadata, and only files whose `rev` moved are fetched.
 - A page paints the tree from `localStorage` first and catches up in the background, so opening a page is one small request rather than the whole account.
+- Opening a page is three calls: `health` (which carries the outage flag), `auth.session`, and one `files.list`. `status.get` is only used by `offline.html`, `share.html` and the once-a-minute check during an outage.
+- `health` starts the archive sweep and answers at once. The sweep is the only call that moves account blobs, and it is throttled to one look an hour and two accounts per look.
 - Pictures, PDFs and audio on Drive stay lazy: they are fetched when shown, never with the tree.
 - `settings` is stored as one small JSON object. Older builds could leave it double-encoded and very large; `settings.get` and every read path now peel that back and rewrite the row (`normaliseSettings` in `lib.ts`).
 - Chat messages poll every 1.5 s while a chat is open and every 10 s for notifications, and both stop while the tab is hidden.

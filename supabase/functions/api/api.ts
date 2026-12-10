@@ -642,10 +642,22 @@ export function createApi(db: Db, env: Env) {
 
   const publicRoutes: Record<string, (payload: any, token?: string) => Promise<unknown>> = {
     async health() {
-      const moved = await sweep().catch(() => 0);
+      /* The sweep can move two accounts and takes seconds. A page's first
+         request must not wait for it: start it, answer now, and let the
+         runtime finish it after the reply. */
+      const swept = sweep().catch(() => 0);
+      const runtime = (globalThis as any).EdgeRuntime;
+      if (runtime && typeof runtime.waitUntil === 'function') runtime.waitUntil(swept);
+      /* The outage flag rides along, so a page learns the state from the call
+         it already makes instead of asking twice. */
+      const status = await store.serviceStatus().catch(() => null);
+      const until = status && status.until ? new Date(status.until).toISOString() : '';
       return {
         ok: true, service: 'yoph-cloud', backend: 'supabase', time: nowIso(),
-        ms: Date.now() - started, archived: moved,
+        ms: Date.now() - started,
+        offline: Boolean(status && status.offline) && (!until || Date.parse(until) > Date.now()),
+        message: String(status && status.message || ''),
+        until,
         limits: {
           fileBytes: LIMITS.fileBytes, accountBytes: LIMITS.accountBytes,
           totalAccountBytes: LIMITS.totalAccountBytes, driveThreshold: LIMITS.driveThreshold,

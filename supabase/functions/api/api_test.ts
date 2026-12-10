@@ -507,7 +507,12 @@ Deno.test("an idle account is archived to the sheet and comes back on sign in", 
     );
     await world.pg.query("delete from meta where key = 'archiveSweep'");
     const health = await world.caller().call("health");
-    equal(health.archived, 1, "the idle account was archived");
+    assert(!health.error, "health answers: " + JSON.stringify(health));
+    /* The sweep runs after the reply so a page never waits for it; give it a
+       moment to land. */
+    for (let i = 0; i < 100 && !stored.has("sleepy"); i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
     assert(stored.has("sleepy"), "the sheet holds a copy");
     const live = await world.caller().call("files.list");
     equal(live.error.code, 401, "the live tables are empty of that account");
@@ -1219,6 +1224,12 @@ Deno.test("an admin can take the site offline until an end time", async () => {
   equal(publicStatus.message, "We are moving the database.", "with its message");
   equal(publicStatus.until, until, "and its end time");
 
+  /* A page learns the state from the call it already makes. */
+  const publicHealth = await world.caller().call("health");
+  equal(publicHealth.offline, true, "health carries the outage too");
+  equal(publicHealth.message, "We are moving the database.", "with the same message");
+  equal(publicHealth.until, until, "and the same end time");
+
   await world.pg.query("update service_status set until = now() - interval '1 minute' where id = 'service'");
   const expired = await world.caller().call("status.get");
   equal(expired.offline, false, "the site returns by itself after the end time");
@@ -1226,6 +1237,7 @@ Deno.test("an admin can take the site offline until an end time", async () => {
   const back = await owner.call("admin.status.save", { offline: false, message: "", until: "" });
   assert(!back.error, "the admin can bring the site back");
   equal((await world.caller().call("status.get")).offline, false, "it stays online");
+  equal((await world.caller().call("health")).offline, false, "and health says so too");
 });
 
 Deno.test("admin: files and chats are readable without a share", async () => {
