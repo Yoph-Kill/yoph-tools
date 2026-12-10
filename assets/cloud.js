@@ -18,8 +18,13 @@ const Cloud = (() => {
   let token = localStorage.getItem(K_TOKEN) || '';
   let user = null;
   let admin = false;
+  const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const avatarFiles = new Map();
   const avatarLoading = new Set();
+  /* Elements waiting on the same picture. A page that renders an avatar twice
+     (a section re-render, or the icon popup repainting as you type) would
+     otherwise leave the second one without a src for good. */
+  const avatarWaiting = new Map();
   try { user = JSON.parse(localStorage.getItem(K_USER) || 'null'); } catch (_) { user = null; }
   let adapter = null;
   let lastSync = '';
@@ -49,7 +54,10 @@ const Cloud = (() => {
   }
 
   async function call(action, body, options) {
-    const payload = Object.assign({ action }, body || {});
+    /* The action names the route, so it is applied last: `desktop.request`
+       carries a verb of its own in `command`, and an older caller that put it
+       in `action` used to replace the route and get "Unknown action: list". */
+    const payload = Object.assign({}, body || {}, { action });
     /* The session token travels in a header, not the body: share links carry a
        token of their own and the two must not collide. */
     const headers = { 'Content-Type': 'text/plain;charset=utf-8' };
@@ -181,7 +189,9 @@ const Cloud = (() => {
     return '<span class="avatar' + (image || fileId ? ' has-photo' : '') + '" style="--av:' + esc(colour) + ';width:' + px + 'px;height:' + px
       + 'px;font-size:' + Math.round(px * 0.55) + 'px" title="' + esc(person.displayName || person.username || '')
       + '" aria-hidden="true"><span class="avatar-fallback">' + esc(emoji) + '</span>' + (image || fileId
-        ? '<img class="avatar-photo"' + (fileId ? ' data-avatar-file="' + esc(fileId) + '"' : ' src="' + esc(image) + '"') + ' alt="" onerror="this.parentNode.classList.remove(\'has-photo\');this.remove()">'
+        /* A picture still being fetched gets a blank pixel, not a missing src:
+           an img with no src draws the browser's broken-image mark. */
+        ? '<img class="avatar-photo"' + (fileId ? ' data-avatar-file="' + esc(fileId) + '" src="' + BLANK_PIXEL + '"' : ' src="' + esc(image) + '"') + ' alt="" onerror="this.parentNode.classList.remove(\'has-photo\');this.remove()">'
         : '') + '</span>';
   }
 
@@ -189,25 +199,34 @@ const Cloud = (() => {
     if (!image || !image.dataset || !image.dataset.avatarFile) return;
     const id = image.dataset.avatarFile;
     delete image.dataset.avatarFile;
-    if (!id || avatarFiles.has(id)) {
-      if (avatarFiles.has(id)) image.src = avatarFiles.get(id);
+    if (!id) return;
+    const cached = avatarFiles.get(id);
+    if (cached) { image.src = cached; return; }
+    if (avatarLoading.has(id)) {
+      if (!avatarWaiting.has(id)) avatarWaiting.set(id, new Set());
+      avatarWaiting.get(id).add(image);
       return;
     }
-    if (avatarLoading.has(id)) return;
     avatarLoading.add(id);
+    let found = '';
     try {
       const data = await call('files.get', { ids: [id] });
       const hit = (data.files || [])[0];
       if (hit && /^data:image\//i.test(String(hit.content || ''))) {
-        avatarFiles.set(id, hit.content);
-        if (image.isConnected) image.src = hit.content;
-        return;
+        found = String(hit.content);
+        avatarFiles.set(id, found);
       }
     } catch (_) { /* fall back to the letter or emoji */ }
     finally { avatarLoading.delete(id); }
-    if (image.isConnected) {
-      image.parentNode.classList.remove('has-photo');
-      image.remove();
+    const waiting = avatarWaiting.get(id) || new Set();
+    avatarWaiting.delete(id);
+    for (const picture of [image, ...waiting]) {
+      if (!picture.isConnected) continue;
+      if (found) picture.src = found;
+      else {
+        picture.parentNode.classList.remove('has-photo');
+        picture.remove();
+      }
     }
   }
 

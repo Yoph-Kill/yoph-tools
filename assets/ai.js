@@ -680,7 +680,7 @@ How to work:
     if (!device) return 'No connected desktop matches "' + desktop + '". Call list_desktops first.';
     if (!device.online) return 'That computer is offline. Ask the person to open Yoph Desktop.';
     if (device.access === 'off') return 'Yoph AI access is turned off for that computer.';
-    const started = await Cloud.call('desktop.request', { deviceId: device.id, action, args });
+    const started = await Cloud.call('desktop.request', { deviceId: device.id, command: action, args });
     if (!started || !started.requestId) return 'The desktop request could not be sent.';
     const until = Date.now() + 45000;
     while (Date.now() < until) {
