@@ -25,20 +25,12 @@ const Cloud = (() => {
   let pollTimer = 0;
   let syncing = false;
   let synced = false;   // the account has answered at least once this page
-  /* An admin can close the doors from the admin page. While that lasts the app
-     keeps working from this device and stops calling the server: a service
-     that is deliberately down should not be asked every few seconds. */
+  /* An admin can close the doors from the admin page. A closed site shows the
+     notice page and nothing else: no tool, no polling, no writes. */
   let outage = null;            // { message, until } while it is closed
-  let outageTimer = 0;
-  let outageBar = null;
-  let statusCache = null;       // { at, data } so a page asks once a minute
   let unreachable = 0;          // consecutive network failures, for backoff
   const POLL_BASE = 30000;
   const POLL_MAX = 300000;
-  const OUTAGE_CHECK_MS = 60000;
-  /* Long enough to fold the page's two opening checks into one call, short
-     enough that a fresh page never shows a stale answer. */
-  const STATUS_CACHE_MS = 5000;
 
   /* A device that knows it has no connection should not keep asking; one that
      gets it back should ask straight away. */
@@ -1024,111 +1016,45 @@ const Cloud = (() => {
     return adapter;
   }
 
-  /* One cached status read per minute: it is the only call the page makes
-     while an admin has the site closed. */
-  async function status(force) {
-    const now = Date.now();
-    if (!force && statusCache && now - statusCache.at < STATUS_CACHE_MS) return statusCache.data;
-    const data = await call('status.get', {}, { anonymous: true });
-    statusCache = { at: now, data };
-    return data;
-  }
-
-  function outageWhen(date) {
-    const at = date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-    const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
-      .formatToParts(date).find(part => part.type === 'timeZoneName');
-    return zone ? at + ' ' + zone.value : at;
-  }
-
-  function paintOutage() {
-    if (!outage) {
-      if (outageBar && outageBar.parentNode) outageBar.parentNode.removeChild(outageBar);
-      outageBar = null;
-      return;
-    }
-    if (!document.body) {
-      document.addEventListener('DOMContentLoaded', paintOutage, { once: true });
-      return;
-    }
-    if (!outageBar) {
-      outageBar = document.createElement('div');
-      outageBar.className = 'outage-bar';
-      outageBar.setAttribute('role', 'status');
-      outageBar.setAttribute('aria-live', 'polite');
-      document.body.insertBefore(outageBar, document.body.firstChild);
-    }
-    const until = outage.until ? Date.parse(outage.until) : 0;
-    outageBar.textContent = '';
-    const mark = document.createElement('span');
-    mark.className = 'outage-bar-mark';
-    mark.setAttribute('aria-hidden', 'true');
-    mark.textContent = '!';
-    const text = document.createElement('span');
-    text.className = 'outage-bar-text';
-    const title = document.createElement('b');
-    title.textContent = 'Yoph is offline. ';
-    text.appendChild(title);
-    text.appendChild(document.createTextNode(
-      outage.message || 'The service is taking a short break.',
-    ));
-    if (until && until > Date.now()) {
-      const back = document.createElement('span');
-      back.className = 'outage-bar-when';
-      back.textContent = 'Expected back by ' + outageWhen(new Date(until)) + '.';
-      text.appendChild(back);
-    }
-    outageBar.append(mark, text);
-    const note = document.createElement('span');
-    note.className = 'outage-bar-note';
-    note.textContent = token
-      ? 'Your work stays on this device and syncs when it returns.'
-      : 'Signing in and new shares wait until it returns.';
-    outageBar.appendChild(note);
-  }
-
-  /* One cheap check a minute while the doors are closed. It cannot use
-     applyStatus for the failure path: a check that cannot be made must try
-     again, not fall through as "still offline, nothing to do". */
-  async function checkOutage() {
-    outageTimer = 0;
-    let next = null;
-    try { next = await status(true); } catch (_) { next = null; }
-    if (!next) {
-      outageTimer = setTimeout(checkOutage, OUTAGE_CHECK_MS);
-      return;
-    }
-    applyStatus(next);
-  }
-
-  /* Turns a status answer into the app's own state: banner up, polling off,
-     and one cheap check a minute until the doors open again. */
-  function applyStatus(data) {
-    const closed = Boolean(data && data.offline);
-    if (!closed) {
-      if (!outage) return;
-      outage = null;
-      clearTimeout(outageTimer);
-      outageTimer = 0;
-      paintOutage();
-      if (token && user) getAdapter().resume();
-      document.dispatchEvent(new CustomEvent('cloud-online'));
-      return;
-    }
-    outage = { message: String(data.message || ''), until: String(data.until || '') };
+  /* A closed site sends the page to the notice, and clears the cached answer
+     first so the notice's "Try again" cannot bounce straight back here. */
+  function goOffline(data) {
+    outage = {
+      message: String(data && data.message || ''),
+      until: String(data && data.until || ''),
+    };
     getAdapter().stopPolling();
-    paintOutage();
-    if (!outageTimer) outageTimer = setTimeout(checkOutage, OUTAGE_CHECK_MS);
+    try { sessionStorage.removeItem('yoph.status'); } catch (_) { /* storage is optional */ }
+    /* A tool that has already painted must not flash under the notice. */
+    if (document.documentElement) document.documentElement.style.visibility = 'hidden';
+    location.replace('offline.html');
   }
 
-  /* The outage check runs before a tool boots. It no longer sends the page to
-     offline.html or stops the tool: the banner explains the state and the
-     cached tree stays usable, which is the point of keeping a copy on the
-     device. The answer stays false so the caller always boots. */
-  async function checkStatus() {
+  /* The pages that stay reachable while the doors are closed: the notice
+     itself, sign-in, and the admin page that can open them again. */
+  function exemptPage() {
     const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-    if (file === 'offline.html' || file === 'admin.html' || file === 'signin.html' || file === 'signup.html') return false;
-    try { applyStatus(await status(false)); } catch (_) { /* the first pull will tell */ }
+    return file === 'offline.html' || file === 'admin.html'
+      || file === 'signin.html' || file === 'signup.html';
+  }
+
+  /* Runs before a tool boots: a closed site shows the notice instead of the
+     tool, and nothing else is drawn. */
+  async function checkStatus() {
+    if (exemptPage()) return false;
+    let data = null;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem('yoph.status') || 'null');
+      if (cached && Date.now() - cached.at < 60000) data = cached.data;
+    } catch (_) { /* storage is optional */ }
+    if (!data) {
+      try { data = await call('status.get'); } catch (_) { return false; }
+      try { sessionStorage.setItem('yoph.status', JSON.stringify({ at: Date.now(), data })); } catch (_) { /* ignore */ }
+    }
+    if (data && data.offline) {
+      goOffline(data);
+      return true;
+    }
     return false;
   }
 
@@ -1168,21 +1094,15 @@ const Cloud = (() => {
       try {
         /* One call per page load: it tells the server the site is alive, gives
            it the chance to shelf accounts nobody has opened, and carries the
-           outage state so the page does not ask twice. It runs beside the
-           session check rather than in front of it. */
+           outage state. It runs beside the session check rather than in front
+           of it, and a closed site turns into the notice before anything is
+           painted. */
         const hello = call('health', {}, { anonymous: true }).catch(() => null);
         const person = await restore();
-        if (!person) {
-          hello.then(data => { if (data) applyStatus(data); });
-          markReady();
-          return null;
-        }
+        const door = await hello;
+        if (door && door.offline && !exemptPage()) { goOffline(door); return null; }
+        if (!person) { markReady(); return null; }
         VFS.setAdapter(getAdapter());
-        /* The outage check comes before the first poll: if an admin has the
-           site closed, polling stops here instead of failing every 30s. */
-        const data = await hello;
-        if (data && typeof data.offline === 'boolean') applyStatus(data);
-        else { try { applyStatus(await status(false)); } catch (_) { /* a dead network shows up on the first pull */ } }
         getAdapter().startPolling();
         return person;
       } finally {

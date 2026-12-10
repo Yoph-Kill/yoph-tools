@@ -586,12 +586,17 @@ const UI = (() => {
     const here = active || activeKey(currentFile());
     const rail = document.querySelector('.rail');
     let signedIn = true;
+    /* A closed site shows the notice instead of the tool. The check runs before
+       anything is drawn, and the answer true means the page is leaving. */
+    if (typeof Cloud !== 'undefined' && Cloud.checkStatus && await Cloud.checkStatus()) return null;
     if (typeof Cloud !== 'undefined') {
       if (open) {
         if (Cloud.hasToken) Cloud.boot().catch(() => {});
       } else {
         signedIn = await Cloud.boot().catch(() => open);
       }
+      /* boot() can find the doors closed even when the check above did not. */
+      if (Cloud.offline) return null;
     }
     if (rail && !signedIn && !open) {
       /* Every tool needs an account; the sign-in page is the only way in. */

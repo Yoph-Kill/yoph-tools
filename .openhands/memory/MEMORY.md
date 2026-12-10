@@ -143,7 +143,8 @@
   never reintroduce `content:true` on the poll path. Replies over 1 KB are gzipped.
 - `health` must not await `sweep()`: it starts it and answers, and its reply carries
   `offline`/`message`/`until` so pages need no separate `status.get`.
-- Outage mode shows a bar and keeps the page usable from the cache; writes queue on the device.
+- Outage mode redirects every page to `offline.html` except `signin`/`signup`/`admin`/`offline`;
+  never a banner over a working tool (owner rejected that once).
   `Cloud.checkStatus()` must keep returning false or `UI.boot` stops booting the tool.
 - `settings` rows can be double-encoded by older builds; `normaliseSettings()` peels them on read.
 - Deploy: `GH_PAT` (git + API) and `SUPA_PAT` (`SUPABASE_ACCESS_TOKEN`) are in the sandbox env;

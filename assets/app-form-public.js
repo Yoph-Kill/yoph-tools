@@ -126,6 +126,7 @@
   }
 
   async function start() {
+    if (await Cloud.checkStatus()) return;
     if (!token && !preview) return fail('This form link is missing its token.');
     if (Cloud.hasToken) {
       try { await Cloud.restore(); } catch (_) { /* the public form still works */ }
