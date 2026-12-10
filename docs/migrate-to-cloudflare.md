@@ -7,8 +7,9 @@ Order matters: data first, then reads, then writes, then the switch.
 ## 0. What you need
 
 - A Cloudflare account id and an API token with `Workers Scripts:Edit`, `D1:Edit`, `R2:Edit`, `DNS:Edit`, `Account Settings:Read`. No Global API Key.
-- `wrangler` 3 (`npm i -g wrangler`), `psql` for the dump, Node 20 for the transform script.
-- The Supabase database URL (`SUPABASE_DB_URL` secret in the current project) for the one-off dump.
+- `wrangler` 3 and Node 20 or newer. A local install is enough: `npm i wrangler` and run it as `npx wrangler` or from `node_modules/.bin`.
+- **R2 is optional, and it is the only piece that needs a payment method.** Turning it on is a dashboard switch (`R2 Object Storage` → *Enable R2*), and no API does it: `wrangler r2 bucket create` answers `10042 Please enable R2 through the Cloudflare Dashboard` and the REST call answers `10015 No route matches this url`. Without a bucket the Worker keeps every body in `files.content` and everything still works — that is the default configuration, because D1 and Workers both have a free tier and R2 does not.
+- The dump does not use `psql`. There is no Postgres client in the sandbox and no database password is handed out, so `scripts/pull-supabase.mjs` uses the Management API (`POST /v1/projects/<ref>/database/query`) with a Supabase access token instead.
 
 ```sh
 export CLOUDFLARE_API_TOKEN=...   # never commit this
@@ -27,26 +28,48 @@ D1 is SQLite. The 14 tables port with these changes; nothing else in the schema 
 | `generated always as identity` | `integer primary key` + `autoincrement` |
 | `now()` | `strftime('%Y-%m-%dT%H:%M:%fZ','now')` |
 | `now() - interval '2 minutes'` | `strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 minutes')` |
-| `~` / `!~` | `regexp` (register a JS `regexp()` function in the Worker) |
-| `left join lateral` | correlated subquery per row |
+| `left join lateral` | correlated subquery per row (used by `chats.list`) |
+| `distinct on (a, b)` | a correlated `max()` in the `where` (used by `desktop.list`) |
 | `on conflict … do update` | same syntax, works |
+| `on conflict (a, b) where b is not null` | drop the target: `on conflict do nothing` (partial indexes) |
+| `any($1::text[])` | build `in (?, ?, …)` placeholders in JS |
+| `exists (select 1 from unnest($1) …)` | `(path like ? or path like ?)` built in JS |
+| `jsonb_set(value, '{n}', …)` | `json_object('n', coalesce(json_extract(value, '$.n'), 0) + 1)` |
+| `count(*)::int`, `sum(x)::bigint` | no cast; D1 returns a JS number |
 | window functions | same syntax, works |
+
+Two things the table above used to get wrong:
+
+- Nothing in `api.ts` uses `~` or `!~`, so no `regexp()` function has to be registered. All pattern matching is `like`.
+- A CHECK constraint is easy to lose in the port. Postgres allowed five chat kinds (`text`, `file`, `image`, `system`, `ai`); the first SQLite port copied four and every picture sent to a group chat was refused. `worker/check-schema.mjs` now tries all five and one that should fail.
 
 Keep the same column names and the same "no policies for anon" stance: D1 is reached only from the Worker, which owns the SQL. There is no PostgREST in front of it, so RLS is replaced by never exposing the binding to a browser.
 
 ```sh
 wrangler d1 create yoph
-# put the printed database_id in wrangler.toml, then:
-wrangler d1 execute yoph --file=schema.sql --remote
+# put the printed database_id in worker/wrangler.toml, then:
+wrangler d1 execute yoph --file=worker/schema.sql --remote
 ```
 
-## 2. Files move to R2, not into the database
+The schema is `worker/schema.sql` and `node worker/check-schema.mjs` is the test for it: it applies the file to an in-memory SQLite, then checks timestamps, defaults, constraints, the one-row-per-machine rule, and that every column the Postgres schema had is still there (`worker/pg-columns.json`). Comparing `sqlite_master` between a fresh local apply and the remote database is the quickest way to see drift; a database created by `ALTER TABLE` fixes will differ in column order even when it is correct, so recreate rather than patch when nothing has been loaded yet.
 
-Today a picture is either base64 inside a row, or an Apps Script/Drive overflow. Both become R2 objects:
+## 2. Files stay in the row, or move to R2 if you have it
 
-- Key: `u/<user_id>/<file_id>`. Metadata stays in D1 (`files` row keeps `storage = 'r2'`, size, mime).
-- `files.put` streams the bytes to R2 and writes the row; `files.raw` reads the object and sets `Cache-Control: private, max-age=31536000, immutable` plus the ETag — the same contract the signed link already uses.
-- Signed links keep working: the Worker signs `files.raw?id=…&exp=…&sig=…` with the same HMAC, so old links stay valid if the key is the same.
+A picture is either base64 inside a row or an Apps Script/Drive overflow. Both end up in one place, and which place depends on one binding:
+
+| `[[r2_buckets]]` in `wrangler.toml` | Where a body lives | Row says |
+| --- | --- | --- |
+| absent (default) | `files.content` | `storage = 'supabase'`, `remote_id = null` |
+| present | R2 object `u/<user_id>/<file_id>` | `storage = 'r2'`, `remote_id = <key>` |
+
+`blobMode()` in `worker/src/blobs.ts` reads the binding and the handlers branch on it, so there is no flag to set and no code change to make. Two tests run the whole file lifecycle with no bucket at all, and two run it with one.
+
+With R2, `files.put` writes the object first and the row second, so a failed upload cannot leave a row pointing at nothing. Without it, the body goes into the row in the same statement as the index, which cannot fail halfway either.
+
+Two corrections to what this section used to say:
+
+- **There is no `files.raw` and no HMAC anywhere in this codebase.** Sharing is token-based: `shares.create` returns a token, `shares.peek` resolves it, `shares.accept` joins the file to the reader, and the bytes are then served by `files.get` like any other file. There is nothing to sign and no key to carry over.
+- **The page still reads `storage: 'drive'`.** `assets/cloud.js` decides "the body is not in this reply, ask `files.get`" from `file.storage === 'drive'`. The column says `'r2'`; `worker/src/blobs.ts` translates on the way out (`wireStorage`). That keeps the browser unchanged for the cutover. A later client release can teach the page the new word and drop the translation.
 
 ```sh
 wrangler r2 bucket create yoph-files
@@ -58,43 +81,48 @@ One Worker, one entry point, the same dispatcher shape as `api.ts` (a map of `ac
 
 - `Authorization: Bearer <session token>` → look the session up in D1, attach `ctx.user`. Same 401 text, so the client's `forget()` still fires.
 - Errors stay `{"error":{"code":404,"message":"…"}}` with the same wording; unknown actions still answer `Unknown action: <name>`, which the assistant now quotes verbatim.
-- Secrets via `wrangler secret put`: `SESSION_PEPPER`, `RAW_LINK_KEY`, `GEMINI_API_KEY`, `RESEND_API_KEY` (if mail is used), `GOOGLE_*` only while something still calls Google.
+- Secrets via `wrangler secret put`: `GEMINI_API_KEY`, and nothing else. `SESSION_PEPPER` and `RAW_LINK_KEY` do not exist in this codebase — sessions are stored as `sha256(token)` and nothing is signed — so do not set them. There is no mail path, so no `RESEND_API_KEY`. Nothing calls Google at run time once the last Drive object is copied.
 - Cron triggers replace the maintenance work: `*/10 * * * *` for `pruneDesktopCommands`, expired sessions, and the cold archive sweep (`[triggers] crons = ["*/10 * * * *"]`).
 - Free plan allows 100k requests/day and 10 ms CPU per request. Long jobs (archive, bulk export) belong in a Durable Object or a Queue consumer, not in a request.
 
 ## 4. Move the data once
 
 ```sh
-# 1. dump, one file per table, JSON lines
-psql "$SUPABASE_DB_URL" -At -F$'\t' -c "copy (select row_to_json(t) from users t) to stdout" > users.jsonl
-# … repeat for the other 13 tables, parents before children
+# 1. dump, one JSON file per table (Management API, paged)
+SUPABASE_ACCESS_TOKEN=... node scripts/pull-supabase.mjs
 
-# 2. transform: ISO timestamps, JSON.stringify of jsonb, drop computed columns
-node scripts/to-d1.mjs users.jsonl > users.sql
+# 2. transform: ISO timestamps, JSON text, 0/1 booleans, INSERT … ON CONFLICT DO NOTHING
+node scripts/to-d1.mjs
 
-# 3. load
-wrangler d1 execute yoph --file=users.sql --remote
+# 3. load, parents before children
+node scripts/load-d1.mjs
 
-# 4. files: walk the rows, fetch bytes, put to R2, mark storage='r2'
-node scripts/files-to-r2.mjs
+# 4. files: put each body in R2 and flip the row to storage='r2'
+node scripts/to-d1.mjs --r2 && node scripts/files-to-r2.mjs && node scripts/load-d1.mjs
 ```
 
-Run it twice. The second run must insert zero rows and report zero changed keys — that is the check that the transform is idempotent.
+Run step 3 twice. The second run must report `rows written this pass: 0` — that is the check that the load is idempotent. `node scripts/verify-d1.mjs` then compares every field of every row with the dump, which catches a shifted column that a row count would hide.
+
+Three things this section used to get wrong:
+
+- **A single `INSERT` cannot carry a file body.** D1 refuses a statement over 100 KB with `SQLITE_TOOBIG`, and one calendar row here is 325 KB. Rows are inserted with `content = ''` and the bodies are set afterwards, one bound parameter each (`update files set content = ? where id = ? and content <> ?` — the guard is what makes the second pass write nothing).
+- **The documented 1 MB row limit did not bite.** A 7.4 MB `.webp` went in as a bound parameter without complaint and came back out again, so the whole 9.5 MB of bodies fits in D1. That is why R2 is optional rather than required: `files.list` inlines at most 200 KB per file and 600 KB per reply, and `files.get` is the path for the rest. Keep an eye on the largest file in an account, not on the total.
+- **A folder must not be marked `'r2'`.** It has no body; `storage = 'r2'` makes the page ask for one. Folders stay `'supabase'` with `remote_id = null`.
 
 ## 5. The Google pieces
 
 Three separate things, and only one is still alive:
 
 1. **`server/yoph-cloud.gs` (live)** — cold archive in a Google Sheet plus >3 MB files in a Drive folder. Retire both:
-   - Archive: export the sheet to CSV once, load it into D1 as `archive` rows, then keep cold text in R2 (`archive/<user_id>/<id>.txt`) with a D1 row for the index. Nothing needs Google at run time.
-   - Drive overflow: those are the files step 4 already copies into R2. After the copy, `drive_id` columns become `r2_key`.
+   - Archive: the blob becomes one R2 object, `archive/<user_id>.json`, and the index becomes a `meta` row keyed `archive:<username>` — no new table, so the count stays at 14. With no bucket the blob goes in that `meta` row instead, so the sweep works either way. `worker/src/archive.ts` writes and reads both; the sweep and the restore on sign-in are covered by two tests, one per mode. Nothing needs Google at run time.
+   - Drive overflow: those are the files step 4 copies into R2. The column is `files.remote_id` (not `drive_id`); it already holds a Drive file id for one 4.5 MB `.webp`, and `scripts/files-to-r2.mjs` replaces it with the R2 key.
    - Keep the Apps Script project read-only for a month, then delete it.
 2. **`proxy/gemini-proxy.gs` (dead)** — the client never calls it. Delete the file and the Apps Script project; don't port it.
 3. **`generativelanguage.googleapis.com`** — still used by `ai.generate`. Port it as a `fetch` inside the Worker with `GEMINI_API_KEY`, keeping the same request shape and the same model list, so the answer text does not change. If you later drop Gemini for Workers AI, that is a separate decision and a separate diff.
 
 ## 6. Switch over, and keep a way back
 
-1. Shadow reads: point a local copy of `assets/cloud.js` at the Worker, sign in, and diff `files.list`, `chats.list`, `planner.get` against Supabase. The JSON must match except for timestamps.
+1. Shadow reads: `node scripts/shadow-read.mjs --seed`, then `--sync`, then the plain run. It signs in as two test accounts, copies the tables, and diffs `files.list` (with content), `chats.list` and the planner file against Supabase. The Worker answers in-process from D1, so no deploy is needed for this step. The JSON must match. Two corrections: there is no `planner.get` action — the planner is `/data/planner.json`, read through `files.get` — and timestamps are compared to the second, because Supabase stringifies a Postgres `Date` and loses the milliseconds that are actually stored.
 2. Writes: run a full day on the Worker with two test accounts (upload, share, form, group chat, desktop command).
 3. Switch `assets/cloud.js`'s `ENDPOINT` constant, bump the asset version in every page that loads it, deploy.
 4. Keep the Supabase project warm and paid for 30 days. Freezing it immediately is the one change you cannot undo.
@@ -102,4 +130,4 @@ Three separate things, and only one is still alive:
 
 ## 7. What this does not fix by itself
 
-The 9 Dec spike was 313 calls in 5 minutes from the client polling `chats.list` with full metadata. Moving hosts makes that cheap, but the polling is still waste. Fix it in the same release: poll `chats.watch` with a stamp, and stop calling `list` while a chat is open.
+The 9 Dec spike was 313 calls in 5 minutes from the client polling `chats.list` with full metadata. Moving hosts makes that cheap, but the polling is still waste. There is no `chats.watch` action to move to — it was never written — so either add one (a stamp plus a message cursor, the way `files.list` already takes `stamp`) or stop calling `list` while a chat is open. Either is a client change and does not belong in the cutover diff.

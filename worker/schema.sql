@@ -10,6 +10,7 @@ create table if not exists users (
   hash          text not null,
   avatar_color  text not null default '#6b8afd',
   avatar_emoji  text not null default '?',
+  avatar_image  text not null default '',
   settings      text not null default '{}',
   created_at    text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   seen_at       text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -76,7 +77,8 @@ create table if not exists chat_messages (
   author_username text not null default '',
   avatar_color    text,
   avatar_emoji    text,
-  kind            text not null default 'text' check (kind in ('text', 'file', 'system', 'ai')),
+  avatar_image    text,
+  kind            text not null default 'text' check (kind in ('text', 'file', 'image', 'system', 'ai')),
   text            text not null default '',
   file            text,
   reply_to        text,

@@ -1,0 +1,29 @@
+name = "yoph"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# `wrangler d1 create yoph` printed this id; the schema is worker/schema.sql.
+[[d1_databases]]
+binding = "DB"
+database_name = "yoph"
+database_id = "6ab3f3a6-8829-40fb-ba9f-e6579bbc5014"
+
+# R2 is optional. Creating a bucket needs a payment method on the account, so
+# by default bodies stay in `files.content` and the row is the whole file.
+# Uncomment this block after `wrangler r2 bucket create yoph-files` and the
+# Worker will move every body to an object instead, with no code change:
+# `blobMode()` in src/blobs.ts decides from the presence of this binding.
+#
+# [[r2_buckets]]
+# binding = "FILES"
+# bucket_name = "yoph-files"
+
+# Replaces the work a request used to do inline: expired sessions, stale
+# desktop commands, and the cold-archive sweep.
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+ARCHIVE_AFTER_DAYS = "30"
+AI_DAILY_CALLS = "300"

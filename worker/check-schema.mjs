@@ -49,3 +49,38 @@ check(refused, 'check constraints still bite');
 
 run("insert into files (id,owner_id,name,path) values ('f1','u1','a','/a')");
 check(all("select storage from files where id='f1'")[0].storage === 'r2', 'new files are marked as R2 objects');
+
+/* A port that loses a column is silent until a query names it. Compare against
+   the columns the live Postgres schema had (worker/pg-columns.json). */
+const pgColumns = JSON.parse(readFileSync(new URL('./pg-columns.json', import.meta.url), 'utf8'));
+let drift = 0;
+for (const [table, columns] of Object.entries(pgColumns)) {
+  const have = new Set(all(`pragma table_info(${table})`).map(row => row.name));
+  const missing = columns.filter(column => !have.has(column));
+  if (missing.length) {
+    drift += 1;
+    console.log('drift  ' + table + ' is missing ' + missing.join(', '));
+  }
+}
+check(drift === 0, 'every column the Postgres schema had is in the D1 schema');
+
+run("insert into users (id, username, salt, hash, avatar_image) values ('u3','cy','s','h','data:image/webp;base64,AAAA')");
+check(all("select avatar_image from users where id='u3'")[0].avatar_image.startsWith('data:image/webp'), 'a profile photo is kept');
+run(`insert into chat_messages (id,file_id,avatar_image) values ('m1','f1','data:image/webp;base64,AAAA')`);
+check(all("select avatar_image from chat_messages where id='m1'")[0].avatar_image.startsWith('data:image/webp'), 'a chat photo is kept');
+
+/* Postgres allowed five kinds; a port that forgets 'image' refuses every
+   picture sent to a group. */
+const KINDS = ['text', 'file', 'image', 'system', 'ai'];
+for (const kind of KINDS) {
+  run(`insert into chat_messages (id,file_id,kind) values ('k_${kind}','f1','${kind}')`);
+}
+check(all("select count(*) as n from chat_messages where id like 'k_%'")[0].n === KINDS.length,
+  'every chat kind Postgres allowed is accepted, image included');
+let kindRefused = false;
+try {
+  run("insert into chat_messages (id,file_id,kind) values ('k_bad','f1','banana')");
+} catch {
+  kindRefused = true;
+}
+check(kindRefused, 'an unknown chat kind is still refused');
