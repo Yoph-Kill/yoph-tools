@@ -166,6 +166,14 @@
   `Accept-Encoding: gzip`, `account.delete`) and `/tmp/size-check.ts` locally (PGlite + `createApi`,
   same account shape) — numbers agree, and the local one needs no deploy.
 - Deploy: `SUPA_PAT` (`SUPABASE_ACCESS_TOKEN`) is sometimes in the sandbox env, sometimes not.
+- Supabase Management API (project `xatomvnkvcxwqxfxxjrv`, org `spkjysonxmlofptpxrxk`):
+  `POST /v1/projects/{ref}/database/query` runs SQL; `GET /v1/projects/{ref}/analytics/endpoints/usage.api-counts?interval=1day`
+  gives REST/auth/storage/realtime counts. `/analytics/endpoints/logs.all` is **gone (410)** - use
+  `/analytics/endpoints/logs?sql=&iso_timestamp_start=&iso_timestamp_end=`, which exposes one table
+  `logs` with `timestamp`, `source`, `event_message`. Sources: `function_edge_logs`, `function_logs`,
+  `postgres_logs`, `pgbouncer_logs`, `postgrest_logs`, `edge_logs`, `realtime_logs`, `storage_logs`.
+  It is sandboxed ClickHouse: `select *` and `split_part` are rejected, `toStartOfHour`, `count()` and
+  `like` work, and requests are throttled (429) if hammered.
 - The sandbox's own GitHub connection is a **read-only** App installation: `git push` answers
   `Permission to Yoph-Kill/yoph-tools.git denied` and `POST /git/blobs` answers
   `Resource not accessible by integration`. The repo API still reports `permissions.push: true`,
