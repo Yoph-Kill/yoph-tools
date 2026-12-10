@@ -196,3 +196,20 @@
 - `$GITHUB_TOKEN` is read-only here, but `$Github_Access_Token` has contents:write — push with
   it inline (`git push https://x-access-token:$Github_Access_Token@github.com/... <branch>`)
   and open PRs with the REST API. Never echo either.
+- **The Worker is deployed** at `https://yoph.yoph-tools.workers.dev/` (script name `yoph`,
+  workers.dev subdomain `yoph-tools`, registered via `PUT /accounts/{id}/workers/subdomain`
+  because the account had none; the API answers `10007` until it propagates, ~20 s).
+  `wrangler deploy` still refuses with "register a workers.dev subdomain" even after the
+  subdomain exists, so the deploy is done by hand: `wrangler deploy --dry-run --outdir=/tmp/bundle`,
+  then `PUT /accounts/{id}/workers/scripts/yoph` as multipart (`metadata` + `index.js`) with the
+  D1 binding in the metadata, then `POST .../scripts/yoph/subdomain {"enabled":true}` and
+  `PUT .../scripts/yoph/schedules` for the cron.
+- **Never hand-compress a Worker reply.** `CompressionStream('gzip')` + `Content-Encoding: gzip`
+  produced a gzipped body whose header did not survive the hop, so `files.list` came back as
+  839 bytes of binary. The edge compresses JSON itself. Only an HTTP test sees this; in-process
+  tests never serialise the Response.
+- Free tiers carry the whole thing: D1 (5 GB, 5M rows read/day, 100k written/day) and Workers
+  (100k requests/day). R2 is the only piece that wants a payment method, so `blobMode()` keeps
+  bodies in `files.content` and the cold archive in a `meta` row when the binding is absent.
+- `scripts/soak.mjs` drives two accounts through 11 calls per cycle and checks every reply;
+  `scripts/shadow-read.mjs --http` diffs against Supabase through the deployed Worker.
