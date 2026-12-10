@@ -35,24 +35,19 @@ const CORS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
 };
 
-function reply(status: number, body: unknown, accept = ''): Response {
-  const text = JSON.stringify(body);
+/* Compression is left to the edge, which does it for every JSON reply the
+   client says it can take. Doing it here as well produced a gzipped body whose
+   Content-Encoding header did not survive the hop, so the browser was handed
+   binary that it had no reason to unpack. */
+function reply(status: number, body: unknown): Response {
   const headers: Record<string, string> = Object.assign(
     { 'Content-Type': 'application/json; charset=utf-8', Vary: 'Accept-Encoding' }, CORS,
   );
-  /* Text and base64 both shrink a lot; a tree reply is the biggest thing the
-     site sends, so compressing it is the cheapest saving there is. */
-  if (text.length > 1024 && /\bgzip\b/i.test(accept)) {
-    const gz = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-    headers['Content-Encoding'] = 'gzip';
-    return new Response(gz, { status, headers });
-  }
-  return new Response(text, { status, headers });
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 export default {
   async fetch(request: Request, bindings: Bindings, ctx: ExecutionContext): Promise<Response> {
-    const accept = request.headers.get('accept-encoding') || '';
     if (request.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
     const env: Env = {
@@ -68,17 +63,17 @@ export default {
         const url = new URL(request.url);
         const action = url.searchParams.get('action') || '';
         if (action === 'shares.peek') {
-          return reply(200, await api.handle('shares.peek', { token: url.searchParams.get('token') || '' }, ''), accept);
+          return reply(200, await api.handle('shares.peek', { token: url.searchParams.get('token') || '' }, ''));
         }
-        return reply(200, await api.handle('health', {}, ''), accept);
+        return reply(200, await api.handle('health', {}, ''));
       }
       const text = await request.text();
       if (text.length > LIMITS.maxBody) {
-        return reply(413, { error: { code: 413, message: 'That request is too large.' } }, accept);
+        return reply(413, { error: { code: 413, message: 'That request is too large.' } });
       }
       let payload: Record<string, unknown>;
       try { payload = JSON.parse(text); } catch {
-        return reply(400, { error: { code: 400, message: 'Body was not JSON.' } }, accept);
+        return reply(400, { error: { code: 400, message: 'Body was not JSON.' } });
       }
       const action = String(payload.action || '');
       /* The session token comes in the Authorization header; the body field is
@@ -86,11 +81,11 @@ export default {
       const header = request.headers.get('authorization') || '';
       const bearer = header.replace(/^Bearer\s+/i, '').trim();
       const body = await api.handle(action, payload, bearer || String(payload.token || ''));
-      return reply(200, body, accept);
+      return reply(200, body);
     } catch (err) {
-      if (err instanceof ApiError) return reply(err.code, { error: { code: err.code, message: err.message } }, accept);
+      if (err instanceof ApiError) return reply(err.code, { error: { code: err.code, message: err.message } });
       console.error('yoph worker:', err);
-      return reply(500, { error: { code: 500, message: 'Server error: ' + (err as Error).message } }, accept);
+      return reply(500, { error: { code: 500, message: 'Server error: ' + (err as Error).message } });
     }
   },
 

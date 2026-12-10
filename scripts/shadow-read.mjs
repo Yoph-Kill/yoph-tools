@@ -2,7 +2,8 @@
  *
  *   node scripts/shadow-read.mjs --seed     # write test data on Supabase
  *   node scripts/shadow-read.mjs --sync     # sign in, then copy the tables
- *   node scripts/shadow-read.mjs            # compare the replies
+ *   node scripts/shadow-read.mjs            # compare the replies, in process
+ *   node scripts/shadow-read.mjs --http     # same, against the deployed Worker
  *
  * Supabase answers over HTTPS. The Worker is not deployed yet, so it answers
  * in this process: the same handlers from worker/src/api.ts, run against the
@@ -56,7 +57,21 @@ function d1Db() {
 
 const workerApi = () => createApi(d1Db(), { archiveAfterDays: 30, aiKey: '', aiDaily: 300 });
 
+/* Two ways to ask the Worker: in this process, against the real D1 (no deploy
+   needed), or over HTTPS at the deployed address (`--http`), which is the only
+   way to prove the edge, the bundle and the bindings are right too. */
+const WORKER_URL = process.env.WORKER_URL || 'https://yoph.yoph-tools.workers.dev/';
+const OVER_HTTP = process.argv.includes('--http');
+
 async function worker(action, body, token) {
+  if (OVER_HTTP) {
+    const res = await fetch(WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: token ? `Bearer ${token}` : '' },
+      body: JSON.stringify({ action, ...body }),
+    });
+    return res.json();
+  }
   try {
     return await workerApi().handle(action, body, token);
   } catch (err) {
