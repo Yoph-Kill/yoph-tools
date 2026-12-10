@@ -28,9 +28,13 @@ const Cloud = (() => {
   /* An admin can close the doors from the admin page. A closed site shows the
      notice page and nothing else: no tool, no polling, no writes. */
   let outage = null;            // { message, until } while it is closed
+  let doorCache = null;         // { at, data } the health answer, shared with boot()
   let unreachable = 0;          // consecutive network failures, for backoff
   const POLL_BASE = 30000;
   const POLL_MAX = 300000;
+  /* Long enough for the gate and boot to share one answer, short enough that a
+     page never acts on a stale door. */
+  const DOOR_CACHE_MS = 5000;
 
   /* A device that knows it has no connection should not keep asking; one that
      gets it back should ask straight away. */
@@ -1038,6 +1042,17 @@ const Cloud = (() => {
       || file === 'signin.html' || file === 'signup.html';
   }
 
+  /* The door answer comes from `health`, which the page calls anyway: it
+     starts the sweep and says whether the site is closed. One answer serves the
+     gate and boot, so opening a page still costs three calls. */
+  async function door() {
+    const now = Date.now();
+    if (doorCache && now - doorCache.at < DOOR_CACHE_MS) return doorCache.data;
+    const data = await call('health', {}, { anonymous: true });
+    doorCache = { at: now, data };
+    return data;
+  }
+
   /* Runs before a tool boots: a closed site shows the notice instead of the
      tool, and nothing else is drawn. */
   async function checkStatus() {
@@ -1048,7 +1063,7 @@ const Cloud = (() => {
       if (cached && Date.now() - cached.at < 60000) data = cached.data;
     } catch (_) { /* storage is optional */ }
     if (!data) {
-      try { data = await call('status.get'); } catch (_) { return false; }
+      try { data = await door(); } catch (_) { return false; }
       try { sessionStorage.setItem('yoph.status', JSON.stringify({ at: Date.now(), data })); } catch (_) { /* ignore */ }
     }
     if (data && data.offline) {
@@ -1097,10 +1112,10 @@ const Cloud = (() => {
            outage state. It runs beside the session check rather than in front
            of it, and a closed site turns into the notice before anything is
            painted. */
-        const hello = call('health', {}, { anonymous: true }).catch(() => null);
+        const hello = door().catch(() => null);
         const person = await restore();
-        const door = await hello;
-        if (door && door.offline && !exemptPage()) { goOffline(door); return null; }
+        const state = await hello;
+        if (state && state.offline && !exemptPage()) { goOffline(state); return null; }
         if (!person) { markReady(); return null; }
         VFS.setAdapter(getAdapter());
         getAdapter().startPolling();
