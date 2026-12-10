@@ -1,1 +1,6 @@
 supabase/.temp/
+
+# The one-off data dump and the SQL made from it. Real accounts live in here:
+# password hashes, avatars, chat messages. Never commit it.
+migration/
+.wrangler/
