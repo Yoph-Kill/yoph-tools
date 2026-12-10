@@ -168,3 +168,31 @@
   `distinct on (lower(name), platform) … last_seen desc` so a re-install is listed once.
   **Debug rule:** when a reported error string exists in only one place, check the DB for the
   side effect (here: no command row) before believing the model.
+
+## Cloudflare migration (branch `cloudflare-worker`, PR #29)
+- Backend contract is one JSON action per POST with a bearer session token; the Worker
+  (`worker/src/`) is a port of `supabase/functions/api/api.ts`, not a rewrite. Route table,
+  error wording and `Unknown action: <name>` are unchanged so `assets/cloud.js` needs no edit.
+- D1 database `yoph` = `6ab3f3a6-8829-40fb-ba9f-e6579bbc5014`; schema `worker/schema.sql`;
+  test `node worker/check-schema.mjs` (12 checks, includes a Postgres-column diff against
+  `worker/pg-columns.json`). Recreate the DB rather than `ALTER TABLE` it: patched tables
+  differ in column order from a fresh apply, which makes `sqlite_master` diffs noisy.
+- **R2 cannot be created from here.** `wrangler r2 bucket create` → `10042 Please enable R2
+  through the Cloudflare Dashboard`; enabling by API → `10015 No route matches this url`.
+  It is a dashboard switch on the account. File bodies therefore still sit in `files.content`.
+- `files.storage` in D1 is `r2`/`supabase`; the wire still says `drive` for "body is not in
+  this reply" (`wireStorage` in `worker/src/blobs.ts`) because `cloud.js` tests
+  `file.storage === 'drive'`. Folders stay `supabase` with `remote_id = null`.
+- Data move: `scripts/pull-supabase.mjs` (Management API, no psql) → `to-d1.mjs` →
+  `load-d1.mjs` → `verify-d1.mjs` → `shadow-read.mjs`. `migration/` holds real accounts and
+  is gitignored.
+- D1 refuses a statement over 100 KB (`SQLITE_TOOBIG`); bodies go in as bound parameters
+  afterwards (`update files set content = ? where id = ? and content <> ?`, which is also
+  what makes the second pass write zero rows). A 7.4 MB bound parameter was accepted, so the
+  documented 1 MB row cap did not bite.
+- Supabase's JSON stringifies Postgres `Date` objects, so timestamps lose milliseconds and
+  arrive as "Thu Dec 10 2026 14:54:57 GMT+0000 (…)". D1 returns ISO with ms. Compare to the
+  second when diffing the two backends.
+- `$GITHUB_TOKEN` is read-only here, but `$Github_Access_Token` has contents:write — push with
+  it inline (`git push https://x-access-token:$Github_Access_Token@github.com/... <branch>`)
+  and open PRs with the REST API. Never echo either.
