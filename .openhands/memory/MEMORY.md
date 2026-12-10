@@ -49,6 +49,10 @@
 - GitHub Pages serves `main`, so work is only live after a merge there (build takes ~30s; check
   `GET /repos/{o}/{r}/pages/builds/latest` then curl the live `?v=`). Merge with
   `PUT /pulls/N/merge-async` (`merge_method=squash`) and poll `/merge-async/<uuid>`.
+- Outage page `offline.html` (reached from `checkStatus()` in cloud.js, which caches `status.get` in
+  sessionStorage for 60 s): no timers - one check on load, then Try again, which must also drop
+  `yoph.status` or index bounces straight back. `Intl` rejects `timeZoneName` alongside
+  `dateStyle`/`timeStyle`; keep the try/catch around the network call, not the render.
 - Data lives in two stores shared across pages: `plan-store.js` (`/data/planner.json`, lists of
   tasks) and `cal-store.js` (`/data/calendars.json`, calendars + events; the timeline is a view of
   it). Paint strokes and flood fill are in `paint-render.js`.
