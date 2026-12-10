@@ -376,6 +376,63 @@ Deno.test("settings live on the account", async () => {
   equal(both.settings.ai.access, "read", "and adds the new key");
 });
 
+Deno.test("a settings row bloated by an older build is read back and repaired", async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, "bloated");
+
+  /* What the old code left behind: a JSON string whose characters were
+     spread into a map, wrapped in a second such map, then saved. */
+  const prefs = { prefs: { theme: "dark", text: "large" } };
+  const spread = (text: string) => {
+    const out: Record<string, string> = {};
+    [...text].forEach((ch, i) => { out[String(i)] = ch; });
+    return out;
+  };
+  const blob = JSON.stringify(
+    spread(JSON.stringify(spread(JSON.stringify(spread(JSON.stringify(prefs)))))),
+  );
+  assert(blob.length > 4096, "the sample is big enough to look bloated");
+  await world.db.query("update users set settings = $2::jsonb where id = $1", [
+    person.user.id,
+    JSON.stringify(blob),
+  ]);
+
+  const got = await person.call("settings.get");
+  equal(got.settings, prefs, "the character maps unwrap to the preferences");
+
+  const rows = await world.db.query<{ n: number }>(
+    "select length(settings::text) as n from users where id = $1",
+    [person.user.id],
+  );
+  assert(Number(rows[0].n) < 200, "the stored row is rewritten small");
+
+  /* And a save after that keeps working normally: a top-level key replaces
+     the old one, which is what the settings page sends. */
+  await person.call("settings.set", { settings: { prefs: { theme: "light" } } });
+  const after = await person.call("settings.get");
+  equal(after.settings, { prefs: { theme: "light" } }, "saves replace a whole key");
+});
+
+Deno.test("a chat message does not make the file tree look changed", async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, "stamper");
+  const chat = await makeChat(person, "Quiet group", "g_quiet");
+
+  const first = await person.call("files.list", { stamp: "" });
+  assert(first.stamp, "a stamp comes back");
+  await person.call("chats.send", { fileId: chat.id, clientId: "c1", text: "psst" });
+  const again = await person.call("files.list", { stamp: first.stamp });
+  equal(again.noChanges, true, "the tree is untouched by the message");
+
+  /* A real edit still shows up. */
+  await person.call("files.put", {
+    files: [{ name: "note.txt", parentId: "", content: "hello" }],
+  });
+  const changed = await person.call("files.list", { stamp: first.stamp });
+  equal(changed.noChanges, undefined, "a new file is a change");
+  assert(changed.files.some((row: any) => row.path === "/note.txt"), "and it is listed");
+});
+
 Deno.test("account and chat icons can use a WebP photo", async () => {
   const world = await makeWorld();
   const alice = await newUser(world, "photo");
@@ -439,6 +496,7 @@ Deno.test("an idle account is archived to the sheet and comes back on sign in", 
     await person.call("files.put", {
       files: [{ name: "note.txt", parentId: "", content: "keep me" }],
     });
+    await person.call("settings.set", { settings: { prefs: { theme: "dark" } } });
 
     /* Nothing signed in for a while: the sweep moves the account out. */
     await world.pg.query(
@@ -466,6 +524,8 @@ Deno.test("an idle account is archived to the sheet and comes back on sign in", 
     const note = list.files.find((row: any) => row.path === "/note.txt");
     assert(note, "the file came back with it");
     equal(note.content, "keep me", "with its text");
+    const prefs = await world.caller(back.token).call("settings.get");
+    equal(prefs.settings.prefs.theme, "dark", "and its preferences");
 
     /* A deleted account must not come back from the archive. */
     const removed = await world.caller(back.token).call("account.delete", {

@@ -25,6 +25,25 @@ const Cloud = (() => {
   let pollTimer = 0;
   let syncing = false;
   let synced = false;   // the account has answered at least once this page
+  /* An admin can close the doors from the admin page. While that lasts the app
+     keeps working from this device and stops calling the server: a service
+     that is deliberately down should not be asked every few seconds. */
+  let outage = null;            // { message, until } while it is closed
+  let outageTimer = 0;
+  let outageBar = null;
+  let statusCache = null;       // { at, data } so a page asks once a minute
+  let unreachable = 0;          // consecutive network failures, for backoff
+  const POLL_BASE = 30000;
+  const POLL_MAX = 300000;
+  const OUTAGE_CHECK_MS = 60000;
+  /* Long enough to fold the page's two opening checks into one call, short
+     enough that a fresh page never shows a stale answer. */
+  const STATUS_CACHE_MS = 5000;
+
+  /* A device that knows it has no connection should not keep asking; one that
+     gets it back should ask straight away. */
+  window.addEventListener('offline', () => { getAdapter().stopPolling(); });
+  window.addEventListener('online', () => { if (!outage) getAdapter().resume(); });
 
   function CloudError(message, code) {
     const err = new Error(message);
@@ -85,7 +104,12 @@ const Cloud = (() => {
       remember(token, data.user, data.admin);
       return user;
     } catch (err) {
-      if (err.code === 401) forget();
+      if (err.code === 401) { forget(); return null; }
+      /* The session check needs the server. While an admin has the site closed,
+         or the device has no connection, the person is still signed in here:
+         the token and profile are on this device, and the next pull confirms
+         them. Without this every page would bounce to sign-in. */
+      if ((outage || !err.code) && user) return user;
       return null;
     }
   }
@@ -443,7 +467,9 @@ const Cloud = (() => {
         }
         const prior = before.get(path);
         const priorMeta = oldMeta.get(path);
-        const keepFetched = file.storage === 'drive' && !contents.has(file.id) && prior
+        /* Content the poll did not need to fetch (its revision did not move)
+           stays as it was, instead of being painted empty. */
+        const keepFetched = !contents.has(file.id) && prior !== undefined
           && priorMeta && String(priorMeta.id) === String(file.id)
           && String(priorMeta.rev) === String(file.rev);
         const content = contents.has(file.id) ? contents.get(file.id) : (keepFetched ? prior : '');
@@ -492,9 +518,17 @@ const Cloud = (() => {
     async function refreshInto(state, attempt = 0) {
       const epoch = writeEpoch;
       try {
-        /* One call brings the tree and the small files' text. A backend that
-           predates that answers without content, and the rest is fetched. */
-        const list = await call('files.list', { content: true, stamp: syncStamp });
+        /* A tree this page already holds only needs the metadata: the text of
+           a file comes down when its revision changes. That turns a poll from
+           the whole account into a few kilobytes. */
+        const haveTree = Boolean(syncStamp) && meta.size > 0;
+        const known = new Map();
+        if (haveTree) meta.forEach(info => known.set(String(info.id), String(info.rev)));
+        const changedOnServer = file => !haveTree || known.get(String(file.id)) !== String(file.rev);
+        /* One call brings the tree and, on a first load, the small files' text.
+           A backend that predates that answers without content, and the rest
+           is fetched below. */
+        const list = await call('files.list', { content: !haveTree, stamp: syncStamp });
         if (list.noChanges) {
           lastSync = list.serverTime || lastSync;
           synced = true;
@@ -513,7 +547,9 @@ const Cloud = (() => {
            enough to bring in with the rest of the tree. */
         const lazy = file => file.type !== 'folder' && file.storage === 'drive'
           && binaryName(file.name, file.mime);
-        const ids = files.filter(f => f.type !== 'folder' && !contents.has(f.id) && !lazy(f)).map(f => f.id);
+        const wanted = files.filter(f => f.type !== 'folder' && !contents.has(f.id)
+          && !lazy(f) && changedOnServer(f));
+        const ids = wanted.map(f => f.id);
         for (let i = 0; i < ids.length; i += 30) {
           const got = await call('files.get', { ids: ids.slice(i, i + 30) });
           (got.files || []).forEach(file => contents.set(file.id, file.content));
@@ -521,7 +557,7 @@ const Cloud = (() => {
         /* A file whose content did not come back — deleted mid-flight, or a
            grant pulled away — must not be painted as empty. An empty calendar
            looks like one someone cleared, and the store saves it back. */
-        const missing = files.filter(f => f.type !== 'folder' && !contents.has(f.id) && !lazy(f)).map(f => f.id);
+        const missing = wanted.filter(f => !contents.has(f.id)).map(f => f.id);
         if (missing.length) throw new Error('No content came back for ' + missing.length + ' file(s)');
         /* A write landed while this pull was in flight: its answer is newer
            than the one on the way, so read again instead of repainting stale
@@ -534,7 +570,16 @@ const Cloud = (() => {
         syncStamp = String(list.stamp || syncStamp || '');
         lastSync = list.serverTime || '';
         synced = true;
-        writeCache(files.map(file => Object.assign({}, file, { content: contents.get(file.id) || '' })), syncStamp);
+        /* The cache keeps the text this page holds, including the files the
+           poll did not need to fetch. */
+        const textById = new Map();
+        meta.forEach((info, path) => {
+          const entry = state.files[path];
+          textById.set(String(info.id), entry ? entry.c : '');
+        });
+        writeCache(files.map(file => Object.assign({}, file, {
+          content: contents.has(file.id) ? contents.get(file.id) : (textById.get(String(file.id)) || ''),
+        })), syncStamp);
         return changed;
       } catch (err) {
         throw err;
@@ -825,6 +870,12 @@ const Cloud = (() => {
     }
 
     async function flush(state, options) {
+      /* While an admin has the site closed nothing goes out: the work is safe
+         in the page and in the local cache, and the next resume sends it. */
+      if (outage) {
+        if (typeof UI !== 'undefined' && UI.dirty && pendingPaths(state, false).length) UI.dirty.mark('cloud');
+        return;
+      }
       live = state;
       /* A write says which path it touched and whether the page wrote it. A
          flush with no such hint (a poll's catch-up, a retry) leaves the marks
@@ -855,15 +906,23 @@ const Cloud = (() => {
       if (mine && typeof UI !== 'undefined' && UI.dirty) UI.dirty.mark('cloud');
       busy(1);
       queue = queue.then(() => { writeEpoch += 1; return push(state); })
-        .then(() => { writeEpoch += 1; pushFailed = false; clearTimeout(retryTimer); retryTimer = 0; })
+        .then(() => {
+          writeEpoch += 1; pushFailed = false; unreachable = 0;
+          clearTimeout(retryTimer); retryTimer = 0;
+        })
         .catch(err => {
           writeEpoch += 1;
           pushFailed = true;
           if (mine && typeof UI !== 'undefined' && UI.toast) UI.toast(err.message || 'Cloud sync failed.');
           /* A failed push would otherwise wait for the next edit, which may be
-             never. Try again on its own until it lands. */
-          if (!retryTimer && live) {
-            retryTimer = setTimeout(() => { retryTimer = 0; if (live) flush(live); }, 3000);
+             never. Try again on its own until it lands — but slowly when there
+             is no connection at all, or the retry becomes the outage. */
+          if (!err.code) unreachable += 1;
+          if (!retryTimer && live && !outage) {
+            const wait = !err.code
+              ? Math.min(3000 * Math.pow(2, Math.min(unreachable, 4)), 60000)
+              : 3000;
+            retryTimer = setTimeout(() => { retryTimer = 0; if (live && !outage) flush(live); }, wait);
           }
         })
         .then(() => {
@@ -884,7 +943,7 @@ const Cloud = (() => {
     /* Fills the tree metadata and the cache even before VFS has taken the
        adapter, which is what the share page needs. */
     async function sync() {
-      if (syncing) return;
+      if (outage || syncing) return;
       syncing = true;
       try {
         const state = live || { files: {}, dirs: ['/'] };
@@ -896,23 +955,51 @@ const Cloud = (() => {
     }
 
     async function pull() {
-      if (!live || syncing) return;
+      if (outage || !live || syncing) return;
       syncing = true;
       try {
         const changed = await refreshInto(live);
+        unreachable = 0;
         if (changed) document.dispatchEvent(new CustomEvent('cloud-changed'));
       } catch (err) {
-        if (err.code === 401) location.replace('signin.html');
+        if (err.code === 401) { location.replace('signin.html'); return; }
+        /* No answer at all is not the same as a refused one: back off instead
+           of asking again on the same beat. */
+        if (!err.code) unreachable += 1;
       } finally {
         syncing = false;
         /* Anything held back while the account was silent can go now. */
-        if (synced && live && pendingWork(live)) flush(live);
+        if (!outage && synced && live && pendingWork(live)) flush(live);
       }
     }
 
+    function pollDelay() {
+      return Math.min(POLL_BASE * Math.pow(2, Math.max(0, unreachable - 1)), POLL_MAX);
+    }
+
+    function stopPolling() {
+      clearTimeout(pollTimer);
+      pollTimer = 0;
+    }
+
     function startPolling() {
-      if (pollTimer) return;
-      pollTimer = setInterval(pull, 30000);
+      if (pollTimer || outage) return;
+      pollTimer = setTimeout(tick, POLL_BASE);
+    }
+
+    async function tick() {
+      pollTimer = 0;
+      if (outage) return;
+      await pull();
+      if (!pollTimer && !outage) pollTimer = setTimeout(tick, pollDelay());
+    }
+
+    /* Back from an outage or a lost connection: ask at once, then settle back
+       into the normal beat. */
+    function resume() {
+      unreachable = 0;
+      startPolling();
+      if (live && synced && pendingWork(live)) flush(live);
     }
 
     return {
@@ -922,6 +1009,9 @@ const Cloud = (() => {
       pull,
       sync,
       startPolling,
+      stopPolling,
+      resume,
+      state: () => live,
       meta: path => meta.get(path) || null,
       snapshotOf: path => snapshot.get(path),
       /* Content arrived from the server (a Drive fetch); it is not an edit. */
@@ -934,30 +1024,119 @@ const Cloud = (() => {
     return adapter;
   }
 
-  /* The outage page must appear before a tool boots. One cached check per
-     minute keeps this from adding a request to every page. */
+  /* One cached status read per minute: it is the only call the page makes
+     while an admin has the site closed. */
+  async function status(force) {
+    const now = Date.now();
+    if (!force && statusCache && now - statusCache.at < STATUS_CACHE_MS) return statusCache.data;
+    const data = await call('status.get', {}, { anonymous: true });
+    statusCache = { at: now, data };
+    return data;
+  }
+
+  function outageWhen(date) {
+    const at = date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
+      .formatToParts(date).find(part => part.type === 'timeZoneName');
+    return zone ? at + ' ' + zone.value : at;
+  }
+
+  function paintOutage() {
+    if (!outage) {
+      if (outageBar && outageBar.parentNode) outageBar.parentNode.removeChild(outageBar);
+      outageBar = null;
+      return;
+    }
+    if (!document.body) {
+      document.addEventListener('DOMContentLoaded', paintOutage, { once: true });
+      return;
+    }
+    if (!outageBar) {
+      outageBar = document.createElement('div');
+      outageBar.className = 'outage-bar';
+      outageBar.setAttribute('role', 'status');
+      outageBar.setAttribute('aria-live', 'polite');
+      document.body.insertBefore(outageBar, document.body.firstChild);
+    }
+    const until = outage.until ? Date.parse(outage.until) : 0;
+    outageBar.textContent = '';
+    const mark = document.createElement('span');
+    mark.className = 'outage-bar-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = '!';
+    const text = document.createElement('span');
+    text.className = 'outage-bar-text';
+    const title = document.createElement('b');
+    title.textContent = 'Yoph is offline. ';
+    text.appendChild(title);
+    text.appendChild(document.createTextNode(
+      outage.message || 'The service is taking a short break.',
+    ));
+    if (until && until > Date.now()) {
+      const back = document.createElement('span');
+      back.className = 'outage-bar-when';
+      back.textContent = 'Expected back by ' + outageWhen(new Date(until)) + '.';
+      text.appendChild(back);
+    }
+    outageBar.append(mark, text);
+    const note = document.createElement('span');
+    note.className = 'outage-bar-note';
+    note.textContent = token
+      ? 'Your work stays on this device and syncs when it returns.'
+      : 'Signing in and new shares wait until it returns.';
+    outageBar.appendChild(note);
+  }
+
+  /* One cheap check a minute while the doors are closed. It cannot use
+     applyStatus for the failure path: a check that cannot be made must try
+     again, not fall through as "still offline, nothing to do". */
+  async function checkOutage() {
+    outageTimer = 0;
+    let next = null;
+    try { next = await status(true); } catch (_) { next = null; }
+    if (!next) {
+      outageTimer = setTimeout(checkOutage, OUTAGE_CHECK_MS);
+      return;
+    }
+    applyStatus(next);
+  }
+
+  /* Turns a status answer into the app's own state: banner up, polling off,
+     and one cheap check a minute until the doors open again. */
+  function applyStatus(data) {
+    const closed = Boolean(data && data.offline);
+    if (!closed) {
+      if (!outage) return;
+      outage = null;
+      clearTimeout(outageTimer);
+      outageTimer = 0;
+      paintOutage();
+      if (token && user) getAdapter().resume();
+      document.dispatchEvent(new CustomEvent('cloud-online'));
+      return;
+    }
+    outage = { message: String(data.message || ''), until: String(data.until || '') };
+    getAdapter().stopPolling();
+    paintOutage();
+    if (!outageTimer) outageTimer = setTimeout(checkOutage, OUTAGE_CHECK_MS);
+  }
+
+  /* The outage check runs before a tool boots. It no longer sends the page to
+     offline.html or stops the tool: the banner explains the state and the
+     cached tree stays usable, which is the point of keeping a copy on the
+     device. The answer stays false so the caller always boots. */
   async function checkStatus() {
     const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
     if (file === 'offline.html' || file === 'admin.html' || file === 'signin.html' || file === 'signup.html') return false;
-    let data = null;
-    try {
-      const cached = JSON.parse(sessionStorage.getItem('yoph.status') || 'null');
-      if (cached && Date.now() - cached.at < 60000) data = cached.data;
-    } catch (_) { /* storage is optional */ }
-    if (!data) {
-      try { data = await call('status.get'); } catch (_) { return false; }
-      try { sessionStorage.setItem('yoph.status', JSON.stringify({ at: Date.now(), data })); } catch (_) { /* ignore */ }
-    }
-    if (data && data.offline) {
-      location.replace('offline.html');
-      return true;
-    }
+    try { applyStatus(await status(false)); } catch (_) { /* the first pull will tell */ }
     return false;
   }
 
   return {
     get user() { return user; },
     get signedIn() { return Boolean(token && user); },
+    get offline() { return Boolean(outage); },
+    get outage() { return outage ? Object.assign({}, outage) : null; },
     get isAdmin() { return Boolean(admin); },
     get hasToken() { return Boolean(token); },
     /* True once this page has read the account, so stores know the tree is
@@ -982,6 +1161,8 @@ const Cloud = (() => {
     get busy() { return busyCount; },
     clearCache,
     checkStatus,
+    stopPolling() { getAdapter().stopPolling(); },
+    resume() { getAdapter().resume(); },
     adapter: getAdapter,
     async boot() {
       try {
@@ -991,6 +1172,9 @@ const Cloud = (() => {
         const person = await restore();
         if (!person) { markReady(); return null; }
         VFS.setAdapter(getAdapter());
+        /* The outage check comes before the first poll: if an admin has the
+           site closed, polling stops here instead of failing every 30s. */
+        try { applyStatus(await status(false)); } catch (_) { /* a dead network shows up on the first pull */ }
         getAdapter().startPolling();
         return person;
       } finally {

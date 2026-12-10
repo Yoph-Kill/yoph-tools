@@ -1271,7 +1271,7 @@
 
   /* refresh ------------------------------------------------------------- */
   async function refreshAll() {
-    if (state.refreshing || state.opening) return;
+    if (state.refreshing || state.opening || Cloud.offline) return;
     state.refreshing = true;
     try {
       const beforeId = state.current && state.current.id;
@@ -1324,6 +1324,7 @@
 
   async function pollCurrent() {
     if (!state.current || state.polling || state.opening) return;
+    if (Cloud.offline) return;
     state.polling = true;
     try {
       const chat = state.current;
@@ -1541,10 +1542,17 @@
     }
     let tick = 0;
     state.timer = setInterval(() => {
+      /* A tab in the background has nobody reading it: its polls can wait
+         until it is looked at again. */
+      if (document.hidden) return;
       tick += 1;
       pollCurrent().catch(() => {});
       if (tick % 3 === 0) refreshAll().catch(() => {});
     }, 1500);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      pollCurrent().catch(() => {});
+    });
   }
 
   boot().catch(err => {

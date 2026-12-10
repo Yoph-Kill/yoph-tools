@@ -124,6 +124,49 @@ export function byteLength(text: string): number {
   return encoder.encode(text).length;
 }
 
+/* Preferences are small. A JSON string stored in the jsonb column, or a
+   character map left by spreading one ({"0":"{","1":"\""...}), used to be
+   read back as-is and rewritten on every save, so one bad row could grow to
+   megabytes and be dragged into every request. Unwrap both shapes here. */
+export const SETTINGS_MAX = 64 * 1024;
+
+function withoutNumericKeys(obj: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj)) if (!/^\d+$/.test(key)) out[key] = value;
+  return out;
+}
+
+function cappedSettings(obj: Record<string, unknown>): Record<string, unknown> {
+  if (byteLength(JSON.stringify(obj)) <= SETTINGS_MAX) return obj;
+  const prefs = obj.prefs;
+  if (prefs && typeof prefs === 'object' && !Array.isArray(prefs)
+    && byteLength(JSON.stringify({ prefs })) <= SETTINGS_MAX) return { prefs };
+  return {};
+}
+
+export function normaliseSettings(value: unknown): Record<string, unknown> {
+  let v: unknown = value;
+  for (let pass = 0; pass < 10; pass += 1) {
+    if (typeof v === 'string') {
+      try { v = JSON.parse(v); } catch { return {}; }
+      continue;
+    }
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    const obj = v as Record<string, unknown>;
+    const numeric = Object.keys(obj).filter(key => /^\d+$/.test(key));
+    if (!numeric.length) return cappedSettings(obj);
+    const text = numeric.sort((a, b) => Number(a) - Number(b)).map(key => String(obj[key])).join('');
+    let inner: unknown;
+    try { inner = JSON.parse(text); } catch { return cappedSettings(withoutNumericKeys(obj)); }
+    if (!inner || typeof inner !== 'object' || Array.isArray(inner)) {
+      return cappedSettings(withoutNumericKeys(obj));
+    }
+    const rest = withoutNumericKeys(obj);
+    v = Object.keys(rest).length ? Object.assign({}, inner, rest) : inner;
+  }
+  return {};
+}
+
 const MIME: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
   bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon',

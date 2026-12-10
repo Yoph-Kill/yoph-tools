@@ -5,7 +5,7 @@ import type { Db, Env } from './lib.ts';
 import {
   ADMIN_USER_ID, AI_MAX_BODY, AI_MODELS, ApiError, LIMITS, USERNAME_RE, byteLength, bytesToBase64,
   contentInfo, dataUrlParts, hashPassword, isBinaryMime, isHiddenPath, joinPath, letterFor, mimeForName,
-  newId, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
+  newId, normaliseSettings, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
 } from './lib.ts';
 import { fileMeta, makeStore, publicUser, requireWrite, type ChatMessageRow, type UserRow } from './store.ts';
 import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
@@ -105,7 +105,8 @@ export function createApi(db: Db, env: Env) {
       user: {
         id: user.id, username: user.username, display_name: user.display_name, salt: user.salt,
         hash: user.hash, avatar_color: user.avatar_color, avatar_emoji: user.avatar_emoji,
-        avatar_image: user.avatar_image || '', settings: user.settings, created_at: user.created_at, seen_at: user.seen_at,
+        avatar_image: user.avatar_image || '', settings: await store.getSettings(user.id),
+        created_at: user.created_at, seen_at: user.seen_at,
       },
       files: files.map(row => ({
         id: row.id, parent_id: row.parent_id, name: row.name, path: row.path, type: row.type,
@@ -145,7 +146,7 @@ export function createApi(db: Db, env: Env) {
       color: String(person.avatar_color || '#6b8afd'), emoji: String(person.avatar_emoji || '?'),
       image: String(person.avatar_image || ''), createdAt: String(person.created_at || nowIso()),
     });
-    await store.updateUser(String(person.id), { settings: JSON.stringify(person.settings || {}) });
+    await store.updateUser(String(person.id), { settings: normaliseSettings(person.settings) });
     for (const file of blob.files || []) {
       try {
         await store.insertFile({
@@ -831,15 +832,25 @@ export function createApi(db: Db, env: Env) {
     },
 
     async 'settings.get'(payload, ctx) {
-      return { settings: await store.getSettings(ctx.user.id) };
+      const settings = await store.getSettings(ctx.user.id);
+      /* One read repairs a row that an older build bloated: the reply is
+         already clean, and the stored copy follows so the next request does
+         not carry the old shape. */
+      if (JSON.stringify(settings).length < 4096) {
+        const raw = await store.rawSettingsSize(ctx.user.id);
+        if (raw > 4096) await store.setSettings(ctx.user.id, settings);
+      }
+      return { settings };
     },
 
     async 'settings.set'(payload, ctx) {
       const incoming = payload.settings;
-      if (!incoming || typeof incoming !== 'object') throw new ApiError(400, 'No settings were sent.');
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        throw new ApiError(400, 'No settings were sent.');
+      }
       const merged = Object.assign({}, await store.getSettings(ctx.user.id), incoming);
-      await store.setSettings(ctx.user.id, merged);
-      return { settings: merged };
+      const settings = await store.setSettings(ctx.user.id, merged);
+      return { settings };
     },
 
     /* --------------------------------------------------------------- popup */
