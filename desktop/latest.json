@@ -1,9 +1,9 @@
 {
-  "version": "1.4.0",
-  "notes": "Yoph Desktop 1.4.0 adds a built-in AI assistant, .yophchat file support, automatic reconnect after dropped connections, and fixes for missed message notifications.",
+  "version": "1.4.1",
+  "notes": "Yoph Desktop 1.4.1 syncs with less traffic: it asks for the file tree and downloads only the files that changed. If the site is closed for maintenance, sync pauses and the tray shows the message until it reopens.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.0/Yoph-Setup-1.4.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.0/Yoph-1.4.0.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.0/Yoph-1.4.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.1/Yoph-Setup-1.4.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.1/Yoph-1.4.1.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.1/Yoph-1.4.1-arm64.dmg"
   }
 }
