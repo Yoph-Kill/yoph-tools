@@ -640,6 +640,20 @@ Deno.test('worker: with no bucket, the archive lives in a meta row', async () =>
   equal(restored.files[0].content, 'cold', 'with its body');
 });
 
+Deno.test('worker: with no bucket, a body that lives elsewhere says so plainly', async () => {
+  const world = await makeWorld({ FILES: undefined });
+  const person = await newUser(world, 'stranded');
+  const now = new Date().toISOString();
+  await world.db.query(
+    `insert into files (id, owner_id, parent_id, name, path, type, app, content, size, rev, storage, remote_id, mime, created_at, updated_at)
+     values (?, ?, null, ?, ?, 'file', '', '', ?, 1, 'drive', ?, 'image/webp', ?, ?)`,
+    ['f_stranded', person.user.id, 'stranded.webp', '/stranded.webp', 4514578, 'drive-id-1', now, now],
+  );
+  const got = await person.call('files.get', { ids: ['f_stranded'] });
+  equal(got.error.code, 404, 'it is a not-found, not a server error');
+  equal(got.error.message, 'That file is no longer in storage.', 'and it uses the wording the page knows');
+});
+
 /* ------------------------------------------------------- the wire contract */
 
 Deno.test('worker: the contract the page relies on is unchanged', async () => {
