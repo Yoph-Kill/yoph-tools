@@ -1,0 +1,130 @@
+{
+  "admin_users": [
+    "user_id",
+    "added_by",
+    "created_at"
+  ],
+  "chat_messages": [
+    "seq",
+    "id",
+    "file_id",
+    "client_id",
+    "author_id",
+    "author_name",
+    "author_username",
+    "avatar_color",
+    "avatar_emoji",
+    "kind",
+    "text",
+    "file",
+    "reply_to",
+    "created_at",
+    "avatar_image"
+  ],
+  "deleted_accounts": [
+    "username",
+    "message",
+    "deleted_by",
+    "deleted_at"
+  ],
+  "desktop_commands": [
+    "id",
+    "user_id",
+    "device_id",
+    "action",
+    "payload",
+    "status",
+    "result",
+    "error",
+    "created_at",
+    "updated_at"
+  ],
+  "desktop_devices": [
+    "id",
+    "user_id",
+    "name",
+    "platform",
+    "access",
+    "last_seen",
+    "created_at"
+  ],
+  "files": [
+    "id",
+    "owner_id",
+    "parent_id",
+    "name",
+    "path",
+    "type",
+    "app",
+    "content",
+    "size",
+    "rev",
+    "created_at",
+    "updated_at",
+    "storage",
+    "remote_id",
+    "mime"
+  ],
+  "form_links": [
+    "id",
+    "file_id",
+    "owner_id",
+    "token",
+    "created_at"
+  ],
+  "meta": [
+    "key",
+    "value",
+    "at"
+  ],
+  "popup_dismissals": [
+    "popup_id",
+    "user_id",
+    "dismissed_at"
+  ],
+  "popups": [
+    "id",
+    "title",
+    "body",
+    "created_at",
+    "updated_at"
+  ],
+  "service_status": [
+    "id",
+    "offline",
+    "message",
+    "until",
+    "updated_at",
+    "updated_by"
+  ],
+  "sessions": [
+    "id",
+    "user_id",
+    "device",
+    "created_at",
+    "seen_at"
+  ],
+  "shares": [
+    "id",
+    "file_id",
+    "owner_id",
+    "target_user_id",
+    "mode",
+    "token",
+    "revoked",
+    "created_at"
+  ],
+  "users": [
+    "id",
+    "username",
+    "display_name",
+    "salt",
+    "hash",
+    "avatar_color",
+    "avatar_emoji",
+    "settings",
+    "created_at",
+    "seen_at",
+    "avatar_image"
+  ]
+}
