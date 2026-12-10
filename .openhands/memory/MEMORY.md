@@ -157,3 +157,14 @@
   published in `yoph-tools`** as `desktop-vX.Y.Z` with `Yoph-Setup-X.Y.Z.exe` / `Yoph-X.Y.Z.dmg` /
   `Yoph-X.Y.Z-arm64.dmg`; then bump `desktop/latest.json` and `downloads.html`.
 - The app's update check reads `https://yoph-kill.github.io/yoph-tools/desktop/latest.json`.
+- **A tool error the model reports may be invented.** "Unknown action: list" from Yoph AI was
+  not real: the only producer of that text is `api.ts`'s dispatcher 404, and `desktop_commands`
+  had zero rows, so `desktop.request` never ran. The real fault was the system prompt in
+  `assets/ai.js`: "Your tools are named exactly: …" listed only the file/planner/calendar/form
+  tools, omitting every `desktop_*` and `list_chats`, while telling the model to use those names
+  verbatim. It invented `list`, the page answered `Unknown tool: list`, and the reply restated it
+  as an unknown *action*. Fixed: desktop+chat names in the prompt, unknown names now answer with
+  the valid list, `findDesktop` prefers an online match, `store.desktopDevices` uses
+  `distinct on (lower(name), platform) … last_seen desc` so a re-install is listed once.
+  **Debug rule:** when a reported error string exists in only one place, check the DB for the
+  side effect (here: no command row) before believing the model.
