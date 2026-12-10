@@ -147,6 +147,15 @@
   never a banner over a working tool (owner rejected that once).
   `Cloud.checkStatus()` must keep returning false or `UI.boot` stops booting the tool.
 - `settings` rows can be double-encoded by older builds; `normaliseSettings()` peels them on read.
+- **No reply may carry a data-URL image.** A 30 KB profile photo, copied into every row that names a
+  person, made one `files.list` 4.98 MB (3.77 MB gzipped). A photo is a file under `/Images` named by
+  `file:<id>`; `avatarRef()` in `store.ts` drops any `data:` value it is handed, so the invariant is
+  enforced in one place. Legacy photos convert on their owner's next `auth.session` (`withAvatarRef`).
+  Chat icons become files at write time; a legacy inline icon may stay only under 4 KB.
+- The notification worker polls `chats.watch` (last message only), not `chats.list`.
+- Measuring egress: a throwaway account on the live function (register, fill, measure with
+  `Accept-Encoding: gzip`, `account.delete`) and `/tmp/size-check.ts` locally (PGlite + `createApi`,
+  same account shape) — numbers agree, and the local one needs no deploy.
 - Deploy: `GH_PAT` (git + API) and `SUPA_PAT` (`SUPABASE_ACCESS_TOKEN`) are in the sandbox env;
   `GITHUB_TOKEN` and `OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB` are 401.
 
