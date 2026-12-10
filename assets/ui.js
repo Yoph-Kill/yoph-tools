@@ -586,7 +586,6 @@ const UI = (() => {
     const here = active || activeKey(currentFile());
     const rail = document.querySelector('.rail');
     let signedIn = true;
-    if (typeof Cloud !== 'undefined' && Cloud.checkStatus) await Cloud.checkStatus();
     if (typeof Cloud !== 'undefined') {
       if (open) {
         if (Cloud.hasToken) Cloud.boot().catch(() => {});

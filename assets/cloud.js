@@ -1166,15 +1166,23 @@ const Cloud = (() => {
     adapter: getAdapter,
     async boot() {
       try {
-        /* One cheap call per page load: it tells the server the site is alive
-           and gives it the chance to shelf accounts nobody has opened. */
-        call('health', {}, { anonymous: true }).catch(() => {});
+        /* One call per page load: it tells the server the site is alive, gives
+           it the chance to shelf accounts nobody has opened, and carries the
+           outage state so the page does not ask twice. It runs beside the
+           session check rather than in front of it. */
+        const hello = call('health', {}, { anonymous: true }).catch(() => null);
         const person = await restore();
-        if (!person) { markReady(); return null; }
+        if (!person) {
+          hello.then(data => { if (data) applyStatus(data); });
+          markReady();
+          return null;
+        }
         VFS.setAdapter(getAdapter());
         /* The outage check comes before the first poll: if an admin has the
            site closed, polling stops here instead of failing every 30s. */
-        try { applyStatus(await status(false)); } catch (_) { /* a dead network shows up on the first pull */ }
+        const data = await hello;
+        if (data && typeof data.offline === 'boolean') applyStatus(data);
+        else { try { applyStatus(await status(false)); } catch (_) { /* a dead network shows up on the first pull */ } }
         getAdapter().startPolling();
         return person;
       } finally {
