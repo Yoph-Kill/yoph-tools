@@ -180,6 +180,30 @@ await step('chats.ai', tokenA, { fileId: chatId, text: 'ai note' }, ['message'])
 await step('forms.get', tokenA, { fileId: chatId }, null, { expect: 400 });
 await step('forms.link', tokenA, { fileId: chatId }, null, { expect: 400 });
 
+/* ---------------------------------------------------------------- forms */
+
+/* A form is a JSON file with app 'yoph-form'. */
+const formJson = {
+  questions: [
+    { id: 'q1', type: 'choice', label: 'Pick one', options: ['alpha', 'beta'] },
+    { id: 'q2', type: 'text', label: 'Say something' },
+  ],
+  responses: [],
+};
+const formPut = await step('files.put', tokenA, {
+  files: [{ name: 'smoke-form.json', mime: 'application/json', app: 'yoph-form', content: JSON.stringify(formJson) }],
+}, ['files']);
+const formId = (formPut.files && formPut.files[0] && formPut.files[0].id) || '';
+await step('forms.get', tokenA, { fileId: formId }, ['form', 'access']);
+const formLink = await step('forms.link', tokenA, { fileId: formId }, ['token']);
+await step('forms.public', '', { token: formLink.token }, ['form', 'owner']);
+await step('forms.submit', '', { token: formLink.token, answers: { q1: 'alpha', q2: 'hello' } }, ['ok']);
+await step('forms.get', tokenA, { fileId: formId }, ['form'],
+  { check: (b) => (b.form.responses || []).length === 1 ? '' : 'the answer was not kept' });
+await step('forms.submit', '', { token: formLink.token, answers: { q1: 'not an option', q2: '' } }, null, { expect: 400 });
+await step('forms.unlink', tokenA, { fileId: formId }, ['ok']);
+await step('forms.public', '', { token: formLink.token }, null, { expect: 404 });
+
 /* --------------------------------------------------------------- desktop */
 
 const registered = await step('desktop.register', tokenA, { deviceId: 'smoke-device', name: 'Smoke PC', platform: 'linux', access: 'ask' }, ['device']);
@@ -194,6 +218,14 @@ const request = await step('desktop.request', tokenA, { deviceId, command: 'list
 const requestId = request.requestId;
 await step('desktop.result', tokenA, { requestId }, []);
 await step('desktop.complete', tokenA, { deviceId, requestId, ok: true, result: { entries: [] } }, []);
+
+/* -------------------------------------------------------------- sharing */
+
+/* A link invite, accepted by the other person, then given up again. */
+const invite = await step('shares.create', tokenA, { fileId: pictureId }, ['link']);
+await step('shares.accept', tokenB, { token: invite.link.token }, ['fileId', 'mode']);
+await step('shares.leave', tokenB, { fileId: pictureId }, ['ok']);
+await step('shares.accept', '', { token: 'not-a-real-token' }, null, { expect: 401 });
 
 /* -------------------------------------------------------------------- ai */
 
@@ -232,5 +264,19 @@ say('');
 say(`${results.length - failed.length} passed, ${failed.length} failed`);
 for (const f of failed) say(`  FAIL ${f.action}: ${f.detail}`);
 say('');
-say(`accounts left behind: ${A.username}, ${B.username}`);
+/* --------------------------------------------------------------- cleanup */
+
+/* A password change, then the account is deleted the way the app deletes it,
+   so a run leaves nothing behind. */
+A.password2 = 'a longer replacement password 2';
+/* auth.logout ran earlier, so sign in again before changing the password. */
+const signedIn = await step('auth.login', '', { username: A.username, password: A.password, device: 'smoke' }, ['token']);
+await step('account.credentials', signedIn.token, { currentPassword: A.password, password: A.password2 }, ['user']);
+await step('auth.login', '', { username: A.username, password: A.password }, null, { expect: 401 });
+const again = await step('auth.login', '', { username: A.username, password: A.password2, device: 'smoke' }, ['token']);
+await step('account.delete', again.token, { password: A.password2 }, ['ok']);
+await step('auth.login', '', { username: A.username, password: A.password2 }, null, { expect: 401 });
+await step('account.delete', tokenB, { password: B.password }, ['ok']);
+
+say(`accounts deleted: ${A.username}, ${B.username}`);
 process.exitCode = failed.length ? 1 : 0;
