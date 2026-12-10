@@ -19,7 +19,13 @@ Where things live:
 Your tools are named exactly: list_files, read_file, write_file, create_folder, rename_file, delete_file, read_help,
 list_planner, create_list, rename_list, delete_list, add_task, update_task, complete_task, delete_task,
 list_calendars, create_calendar, list_events, add_event, update_event, move_event, delete_event,
-list_forms, read_form, form_responses, edit_form. Use those names verbatim.
+list_forms, read_form, form_responses, edit_form,
+list_desktops, desktop_list, desktop_read, desktop_write, desktop_mkdir, desktop_move, desktop_delete,
+list_chats, read_chat. Use those names verbatim. Never shorten a name: there is no tool called list, read or files.
+
+A person's own computer is reached only through the desktop tools. list_desktops names each connected computer
+and whether it is online; pass that name or id as the desktop field. Paths start at that computer's Yoph folder ("/"),
+not at the whole disk. If a tool answers with an error, quote the message as it is instead of describing it.
 
 Forms:
 - A form collects answers. list_forms shows what exists; read_form shows its questions; form_responses shows who answered and what they said; edit_form changes the questions or settings.
@@ -658,10 +664,14 @@ How to work:
     const data = await Cloud.call('desktop.list');
     const all = Array.isArray(data.devices) ? data.devices : [];
     const key = String(ref || '').trim().toLowerCase();
-    return all.find(item => item.id === key)
-      || all.find(item => String(item.name || '').toLowerCase() === key)
-      || all.find(item => String(item.name || '').toLowerCase().includes(key))
-      || null;
+    /* A re-install can leave two rows for one machine, so prefer a computer
+       that is actually answering rather than the first name that matches. */
+    const pick = matches => matches.find(item => item.online && item.access !== 'off') || matches[0] || null;
+    const byId = all.filter(item => item.id === key);
+    if (byId.length) return pick(byId);
+    const byName = all.filter(item => String(item.name || '').toLowerCase() === key);
+    if (byName.length) return pick(byName);
+    return pick(all.filter(item => String(item.name || '').toLowerCase().includes(key)));
   }
 
   async function desktopCommand(desktop, action, args) {
@@ -945,8 +955,12 @@ How to work:
         return 'Deleted "' + event.title + '" on ' + event.date + '.';
       }
 
-      default:
-        return 'Unknown tool: ' + name;
+      default: {
+        const known = declarations(config().access, options)
+          .map(decl => decl && decl.name)
+          .filter(Boolean);
+        return 'Unknown tool: ' + name + '. Use one of these names: ' + known.join(', ') + '.';
+      }
     }
   }
 

@@ -831,10 +831,14 @@ export function makeStore(db: Db) {
     },
 
     async desktopDevices(userId: string) {
+      /* One machine can be registered twice after a re-install changes its
+         device id; the newest row per name and platform is the one that speaks. */
       return db.query<any>(
-        `select id, name, platform, access, last_seen, created_at,
+        `select distinct on (lower(name), platform)
+                id, name, platform, access, last_seen, created_at,
                 (last_seen > now() - interval '2 minutes') as online
-           from desktop_devices where user_id = $1 order by last_seen desc`,
+           from desktop_devices where user_id = $1
+          order by lower(name), platform, last_seen desc`,
         [userId],
       );
     },

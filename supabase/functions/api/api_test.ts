@@ -1545,3 +1545,35 @@ Deno.test("legacy string image attachments are migrated and removed", async () =
   });
   equal(after.removed[0], sent.message.id, "the migrated image message is removed");
 });
+
+Deno.test("a re-installed computer is listed once, and it is the live one", async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, "desks");
+
+  const first = await person.call("desktop.register", {
+    deviceId: "d_old", name: "Adams-Laptop (Windows)", platform: "win32", access: "ask",
+  });
+  assert(!first.error, "the first registration works: " + JSON.stringify(first));
+  const second = await person.call("desktop.register", {
+    deviceId: "d_new", name: "Adams-Laptop (Windows)", platform: "win32", access: "allow",
+  });
+  assert(!second.error, "the second registration works: " + JSON.stringify(second));
+
+  const listed = await person.call("desktop.list");
+  equal(listed.devices.length, 1, "one machine is reported, not two");
+  equal(listed.devices[0].id, "d_new", "the newest registration is the one that speaks");
+  equal(listed.devices[0].access, "allow", "its access setting wins");
+
+  const asked = await person.call("desktop.request", {
+    deviceId: listed.devices[0].id, action: "list", args: { path: "/" },
+  });
+  assert(asked.requestId, "the list action is accepted: " + JSON.stringify(asked));
+  const polled = await person.call("desktop.poll", { deviceId: "d_new" });
+  equal(polled.commands[0].action, "list", "the desktop is asked for a listing");
+
+  await person.call("desktop.complete", {
+    deviceId: "d_new", requestId: polled.commands[0].id, ok: false, error: "Unknown tool: list",
+  });
+  const failed = await person.call("desktop.result", { requestId: asked.requestId });
+  equal(failed.error, "Unknown tool: list", "a desktop error reaches the assistant verbatim");
+});
