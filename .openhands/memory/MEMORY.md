@@ -71,27 +71,21 @@
   EADDRINUSE (runtime proxy owns it) and `127.0.0.1` is a 502 from the public host. Serve with
   `Cache-Control: no-store` while iterating, or old `?v=` assets keep masking fixes.
 
-## UI shell (2026-11-30, branch ui-material-refresh)
+## UI shell
 - Icons: Material Symbols via `tools/build_icons.py` -> `assets/icons.js`, loaded before ui.js on
   every page (help template included in `tools/build_help.py`).
 - Sticky: never `height: 100%` on body; phone rail height is CSS `--rail-h: 57px`, never measured
   in JS. Text size scales with `--zoom` on body; `.rail` divides 100dvh by it.
-- AI chat is one fixed-height frame; composer is static at the foot, thread scrolls inside.
+- AI chat is one fixed-height frame; composer is static at the foot, thread scrolls inside. Under
+  980px it is a drawer: `.chat-top` + `.chat-scrim`, `body.chat-body` stops the page scroll.
 - Paint docs are v2 with `layers`; fill stores a raster stroke on the active layer only.
-- Landing work: PR #5 -> `e818317`; ambient GITHUB_TOKEN is read-only, a classic PAT is needed to push.
 - Providers: `AI_PROVIDERS` in ui.js, shapes builtin/google/openai/anthropic; `callModel` returns a
   Gemini-shaped reply for all of them.
 - Cloud boot order matters: `VFS.init` awaits `Cloud.booted` while a token exists, `CAL.ensure`
   awaits `Cloud.ready`, and a pull with new calendar files calls `CAL.reload()`. Without this the
   tree is built from the local copy before the account answers and the calendar paints nothing.
-- The AI chat is a drawer under 980px: `.chat-top` bar + `.chat-scrim`, `body.chat-body` stops the
-  page scroll, the thread is the only scroller.
-- Push needs the owner's classic PAT (`repo` scope) *and* an override of the URL-scoped helper:
-  `GIT_PUSH_TOKEN=<pat> git -c credential.https://github.com.helper= -c credential.https://github.com.helper='!f() { echo username=x-access-token; echo "password=$GIT_PUSH_TOKEN"; }; f' push origin main`.
-  `-c credential.helper=` alone is not enough - `~/.gitconfig` sets `credential.https://github.com.helper`
-  and URL-scoped config wins, so the App token answers first and the push 403s.
-
-- Push credentials: `GITHUB_TOKEN` in this environment is read-only (GitHub App token; git push and write APIs return 403 "Resource not accessible by integration"). Ask the user to grant contents:write before promising a push. Cloud backend cold start can exceed the 8 s boot caps, so guard every store against saving a blank state before `Cloud.synced`.
+  Cloud cold start can exceed the 8 s boot caps, so guard every store against saving a blank state
+  before `Cloud.synced`.
 
 ## Backend deployment (2026-12-01)
 - Live client endpoint: `AKfycbz4-GlluxUbfuiVnppIp7VyzAx4XLn-ONdEIj-GbGlzHr3MEsaXIj8wiwfsxwZij-dy`
@@ -143,3 +137,14 @@
   the page is hidden or unfocused. Tests used the group at `/data/chats/g_mxecukovkdw0.json`.
 - Verify help with: serve the repo, open `help.html`, iterate every `HELP` slug, and check
   `help-*.html` exists and points at the right hash.
+
+## Egress and outage (2026-12-10)
+- A poll is metadata only (`files.list {content:false, stamp}`), then `files.get` for changed `rev`s;
+  never reintroduce `content:true` on the poll path. Replies over 1 KB are gzipped.
+- `health` must not await `sweep()`: it starts it and answers, and its reply carries
+  `offline`/`message`/`until` so pages need no separate `status.get`.
+- Outage mode shows a bar and keeps the page usable from the cache; writes queue on the device.
+  `Cloud.checkStatus()` must keep returning false or `UI.boot` stops booting the tool.
+- `settings` rows can be double-encoded by older builds; `normaliseSettings()` peels them on read.
+- Deploy: `GH_PAT` (git + API) and `SUPA_PAT` (`SUPABASE_ACCESS_TOKEN`) are in the sandbox env;
+  `GITHUB_TOKEN` and `OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB` are 401.
