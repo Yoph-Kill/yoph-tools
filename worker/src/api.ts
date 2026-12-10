@@ -8,8 +8,8 @@ import {
   newId, normaliseSettings, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
 } from './lib.ts';
 import { fileMeta, makeStore, publicUser, requireWrite, type ChatMessageRow, type UserRow } from './store.ts';
-import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
-import { blobReady, deleteBlob, getBlob, isRemote, putBlob, wireStorage } from './blobs.ts';
+import { archiveDelete, archiveGet, archivePut, archiveReady, type ArchiveBlob } from './archive.ts';
+import { blobMode, blobReady, deleteBlob, getBlob, isRemote, putBlob, wireStorage } from './blobs.ts';
 
 type Ctx = { user: UserRow; session: { session_id: string }; token: string };
 
@@ -95,10 +95,11 @@ export function createApi(db: Db, env: Env) {
     return parts ? bytesToBase64(parts.bytes) : bytesToBase64(new TextEncoder().encode(String(content || '')));
   }
 
-  /* Every body goes to R2, so there is no size rule left: the row holds the
-     index and the object holds the bytes. `used` is kept for the quota reply. */
-  function remoteReady(): boolean {
-    return blobReady(env);
+  /* Where a body goes: an R2 object when there is a bucket, the row itself when
+     there is not. Both are always available, so nothing is ever refused for
+     want of a store. */
+  function storageMode(): 'r2' | 'row' {
+    return blobMode(env);
   }
 
   /* ------------------------------------------------------------- archiving */
@@ -184,7 +185,7 @@ export function createApi(db: Db, env: Env) {
 
   /* Runs at most hourly, from `health`, which the site calls on every load. */
   async function sweep(): Promise<number> {
-    if (!blobReady(env)) return 0;
+    if (!archiveReady(env)) return 0;
     const last = await store.metaGet('archiveSweep');
     const at = last && typeof last === 'object' ? Number((last as any).at || 0) : 0;
     if (Date.now() - at < SWEEP_EVERY_MS) return 0;
@@ -290,6 +291,12 @@ export function createApi(db: Db, env: Env) {
       if (total + size > LIMITS.totalAccountBytes) {
         return { id: row.id, error: 'Your account is full (400 MB). Delete something to make room.' };
       }
+      if (storageMode() === 'row') {
+        await store.updateFileRow(String(row.id), {
+          content, size, rev, storage: 'supabase', remote_id: null, mime,
+        });
+        return { id: row.id, rev, path, storage: wireStorage('supabase'), updatedAt: nowIso() };
+      }
       const put = await putBlob(env, String(row.owner_id), String(row.id), {
         name, mime, base64: base64Of(content),
       });
@@ -331,7 +338,15 @@ export function createApi(db: Db, env: Env) {
     if (total + size > LIMITS.totalAccountBytes) {
       return { id: null, error: 'Your account is full (400 MB). Delete something to make room.' };
     }
-    if (!remoteReady()) return { id: null, error: 'That file could not be stored.' };
+    if (storageMode() === 'row') {
+      await store.insertFile({
+        id, owner_id: ownerId, parent_id: parent ? String(parent.id) : null, name, path,
+        type: 'file', app: String((item && item.app) || ''), content, size, rev: 1,
+        storage: 'supabase', remote_id: null, mime,
+        created_at: nowIso(), updated_at: nowIso(),
+      });
+      return { id, rev: 1, path, storage: wireStorage('supabase'), updatedAt: nowIso() };
+    }
     const put = await putBlob(env, ownerId, id, { name, mime, base64: base64Of(content) });
     if (!put.id) return { id: null, error: 'That file could not be stored.' };
     await store.insertFile({

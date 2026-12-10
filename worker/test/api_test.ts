@@ -578,6 +578,68 @@ Deno.test('worker: an idle account is archived to R2 and comes back on sign in',
   equal(restored.files[0].content, 'cold', 'with its body');
 });
 
+/* R2 needs a payment method on the account; D1 does not. So the Worker has to
+   work with no bucket at all, keeping the body in the row the way the old
+   Supabase store did. Nothing the page sees may change. */
+Deno.test('worker: with no bucket, a file keeps its body in the row', async () => {
+  const world = await makeWorld({ FILES: undefined });
+  const person = await newUser(world, 'nobucket');
+
+  const docs = await person.call('files.mkdir', { name: 'documents', parentId: '' });
+  const made = await person.call('files.put', {
+    files: [{ name: 'note.yophdoc', parentId: docs.file.id, app: 'word', content: '<h1>One</h1>' }],
+  });
+  const file = made.files[0];
+  assert(!file.error, 'the file was written: ' + JSON.stringify(file));
+  equal(file.storage, 'supabase', 'the page is told the body travels with the row');
+
+  const row = (await world.db.query(
+    'select content, storage, remote_id from files where id = ?', [file.id],
+  ))[0] as any;
+  equal(row.content, '<h1>One</h1>', 'the body is in the row');
+  equal(row.storage, 'supabase', 'the column says where it is');
+  equal(row.remote_id, null, 'nothing points outside the database');
+
+  const listed = await person.call('files.list', { content: true });
+  const found = listed.files.find((one: any) => one.id === file.id);
+  equal(found.content, '<h1>One</h1>', 'the list still carries the body');
+  equal(found.remote, false, 'and says it is not elsewhere');
+
+  const got = await person.call('files.get', { ids: [file.id] });
+  equal(got.files[0].content, '<h1>One</h1>', 'files.get reads it back');
+
+  const png = 'data:image/png;base64,' + btoa('\x89PNG\r\n\x1a\n' + 'y'.repeat(24));
+  const shot = await person.call('files.put', { files: [{ name: 'shot.png', parentId: '', content: png }] });
+  const image = await person.call('files.get', { ids: [shot.files[0].id] });
+  equal(image.files[0].content, png, 'an image survives the round trip too');
+  equal(image.files[0].mime, 'image/png', 'with its type');
+
+  const fresh = await person.call('files.put', { files: [{ id: file.id, baseRev: 1, content: '<h1>Two</h1>' }] });
+  equal(fresh.files[0].rev, 2, 'a second write bumps the revision');
+  const after = await person.call('files.get', { ids: [file.id] });
+  equal(after.files[0].content, '<h1>Two</h1>', 'and replaces the body in place');
+});
+
+Deno.test('worker: with no bucket, the archive lives in a meta row', async () => {
+  const world = await makeWorld({ FILES: undefined });
+  const person = await newUser(world, 'nobucketnap');
+  await person.call('files.put', { files: [{ name: 'note.txt', parentId: '', content: 'cold' }] });
+  await world.db.query('update users set seen_at = ? where id = ?', ['2020-01-01T00:00:00.000Z', person.user.id]);
+  await world.db.query('delete from sessions where user_id = ?', [person.user.id]);
+
+  const moved = await world.api.sweep();
+  equal(moved, 1, 'the sweep moved one account');
+  const left = await world.db.query('select id from users where id = ?', [person.user.id]);
+  equal(left.length, 0, 'the live rows are gone');
+  const index = (await world.db.query("select value from meta where key = 'archive:nobucketnap'"))[0] as any;
+  assert(index && /cold/.test(String(index.value)), 'the blob sits in the meta row');
+
+  const login = await world.caller().call('auth.login', { username: 'nobucketnap', password: 'testing1234' });
+  const restored = await world.caller(login.token).call('files.list', { content: true });
+  equal(restored.files.length, 1, 'its file came back');
+  equal(restored.files[0].content, 'cold', 'with its body');
+});
+
 /* ------------------------------------------------------- the wire contract */
 
 Deno.test('worker: the contract the page relies on is unchanged', async () => {

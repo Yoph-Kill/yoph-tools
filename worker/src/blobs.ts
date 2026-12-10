@@ -29,6 +29,15 @@ export function blobReady(env: { FILES?: Bucket }): boolean {
   return Boolean(env.FILES);
 }
 
+/* R2 is optional. With a bucket, bodies are objects and the row is an index;
+   without one — R2 needs a payment method, D1 does not — bodies stay in
+   `files.content` and everything else behaves the same. The browser cannot
+   tell the two apart, because a row that carries its body is the case
+   `assets/cloud.js` already handles for the old Supabase store. */
+export function blobMode(env: { FILES?: Bucket }): 'r2' | 'row' {
+  return env.FILES ? 'r2' : 'row';
+}
+
 export function requireBucket(env: { FILES?: Bucket }): Bucket {
   if (!env.FILES) throw new Error('File storage is not configured (the FILES binding is missing).');
   return env.FILES;

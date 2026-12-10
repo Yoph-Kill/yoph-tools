@@ -8,7 +8,7 @@ Order matters: data first, then reads, then writes, then the switch.
 
 - A Cloudflare account id and an API token with `Workers Scripts:Edit`, `D1:Edit`, `R2:Edit`, `DNS:Edit`, `Account Settings:Read`. No Global API Key.
 - `wrangler` 3 and Node 20 or newer. A local install is enough: `npm i wrangler` and run it as `npx wrangler` or from `node_modules/.bin`.
-- **R2 has to be switched on for the account once, in the dashboard.** Until it is, `wrangler r2 bucket create` fails with `10042 Please enable R2 through the Cloudflare Dashboard`, and there is no API that turns it on (`10015 No route matches this url`). Everything else — D1, the schema, the data — works without it.
+- **R2 is optional, and it is the only piece that needs a payment method.** Turning it on is a dashboard switch (`R2 Object Storage` → *Enable R2*), and no API does it: `wrangler r2 bucket create` answers `10042 Please enable R2 through the Cloudflare Dashboard` and the REST call answers `10015 No route matches this url`. Without a bucket the Worker keeps every body in `files.content` and everything still works — that is the default configuration, because D1 and Workers both have a free tier and R2 does not.
 - The dump does not use `psql`. There is no Postgres client in the sandbox and no database password is handed out, so `scripts/pull-supabase.mjs` uses the Management API (`POST /v1/projects/<ref>/database/query`) with a Supabase access token instead.
 
 ```sh
@@ -53,12 +53,18 @@ wrangler d1 execute yoph --file=worker/schema.sql --remote
 
 The schema is `worker/schema.sql` and `node worker/check-schema.mjs` is the test for it: it applies the file to an in-memory SQLite, then checks timestamps, defaults, constraints, the one-row-per-machine rule, and that every column the Postgres schema had is still there (`worker/pg-columns.json`). Comparing `sqlite_master` between a fresh local apply and the remote database is the quickest way to see drift; a database created by `ALTER TABLE` fixes will differ in column order even when it is correct, so recreate rather than patch when nothing has been loaded yet.
 
-## 2. Files move to R2, not into the database
+## 2. Files stay in the row, or move to R2 if you have it
 
-Today a picture is either base64 inside a row, or an Apps Script/Drive overflow. Both become R2 objects:
+A picture is either base64 inside a row or an Apps Script/Drive overflow. Both end up in one place, and which place depends on one binding:
 
-- Key: `u/<user_id>/<file_id>`. Metadata stays in D1 (`files` row keeps `storage = 'r2'`, size, mime, `remote_id = <key>`).
-- `files.put` writes the object first and the row second, so a failed upload cannot leave a row pointing at nothing. `files.get` reads the object back.
+| `[[r2_buckets]]` in `wrangler.toml` | Where a body lives | Row says |
+| --- | --- | --- |
+| absent (default) | `files.content` | `storage = 'supabase'`, `remote_id = null` |
+| present | R2 object `u/<user_id>/<file_id>` | `storage = 'r2'`, `remote_id = <key>` |
+
+`blobMode()` in `worker/src/blobs.ts` reads the binding and the handlers branch on it, so there is no flag to set and no code change to make. Two tests run the whole file lifecycle with no bucket at all, and two run it with one.
+
+With R2, `files.put` writes the object first and the row second, so a failed upload cannot leave a row pointing at nothing. Without it, the body goes into the row in the same statement as the index, which cannot fail halfway either.
 
 Two corrections to what this section used to say:
 
@@ -100,7 +106,7 @@ Run step 3 twice. The second run must report `rows written this pass: 0` — tha
 Three things this section used to get wrong:
 
 - **A single `INSERT` cannot carry a file body.** D1 refuses a statement over 100 KB with `SQLITE_TOOBIG`, and one calendar row here is 325 KB. Rows are inserted with `content = ''` and the bodies are set afterwards, one bound parameter each (`update files set content = ? where id = ? and content <> ?` — the guard is what makes the second pass write nothing).
-- **The documented 1 MB row limit did not bite.** A 7.4 MB `.webp` went in as a bound parameter without complaint, so the whole 9.5 MB of bodies fits in D1 as a fallback while R2 is unavailable. That is a fallback, not the design: `files.list` inlines at most 200 KB per file and 600 KB per reply, and `files.get` is the path for the rest.
+- **The documented 1 MB row limit did not bite.** A 7.4 MB `.webp` went in as a bound parameter without complaint and came back out again, so the whole 9.5 MB of bodies fits in D1. That is why R2 is optional rather than required: `files.list` inlines at most 200 KB per file and 600 KB per reply, and `files.get` is the path for the rest. Keep an eye on the largest file in an account, not on the total.
 - **A folder must not be marked `'r2'`.** It has no body; `storage = 'r2'` makes the page ask for one. Folders stay `'supabase'` with `remote_id = null`.
 
 ## 5. The Google pieces
@@ -108,7 +114,7 @@ Three things this section used to get wrong:
 Three separate things, and only one is still alive:
 
 1. **`server/yoph-cloud.gs` (live)** — cold archive in a Google Sheet plus >3 MB files in a Drive folder. Retire both:
-   - Archive: the blob becomes one R2 object, `archive/<user_id>.json`, and the index becomes a `meta` row keyed `archive:<username>` — no new table, so the count stays at 14. `worker/src/archive.ts` writes and reads it; the sweep and the restore on sign-in are covered by the Worker's tests. Nothing needs Google at run time.
+   - Archive: the blob becomes one R2 object, `archive/<user_id>.json`, and the index becomes a `meta` row keyed `archive:<username>` — no new table, so the count stays at 14. With no bucket the blob goes in that `meta` row instead, so the sweep works either way. `worker/src/archive.ts` writes and reads both; the sweep and the restore on sign-in are covered by two tests, one per mode. Nothing needs Google at run time.
    - Drive overflow: those are the files step 4 copies into R2. The column is `files.remote_id` (not `drive_id`); it already holds a Drive file id for one 4.5 MB `.webp`, and `scripts/files-to-r2.mjs` replaces it with the R2 key.
    - Keep the Apps Script project read-only for a month, then delete it.
 2. **`proxy/gemini-proxy.gs` (dead)** — the client never calls it. Delete the file and the Apps Script project; don't port it.

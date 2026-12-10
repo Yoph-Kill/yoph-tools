@@ -1,10 +1,12 @@
 /* The cold copy of an account that nobody has signed in to for a while.
  *
- * This replaces the Google Sheet that server/yoph-cloud.gs kept: the blob is
- * one R2 object (`archive/<user_id>.json`) and the index is a `meta` row, so a
- * restore needs nothing outside Cloudflare. */
+ * This replaces the Google Sheet that server/yoph-cloud.gs kept. With an R2
+ * bucket the blob is one object (`archive/<user_id>.json`) and the index is a
+ * `meta` row; without one the blob sits in that `meta` row itself. Either way
+ * a restore needs nothing outside Cloudflare, and nothing outside the free
+ * plan. */
 
-import { archiveKeyFor, requireBucket, type Bucket } from './blobs.ts';
+import { archiveKeyFor, blobMode, requireBucket, type Bucket } from './blobs.ts';
 
 export type ArchiveBlob = {
   version: number;
@@ -23,27 +25,37 @@ type Meta = {
 
 const metaKey = (username: string) => `archive:${String(username || '').toLowerCase()}`;
 
-export function archiveReady(env: { FILES?: Bucket }): boolean {
-  return Boolean(env.FILES);
+export function archiveReady(_env: { FILES?: Bucket }): boolean {
+  return true;
 }
 
 export async function archivePut(
   env: { FILES?: Bucket }, store: Meta, blob: ArchiveBlob,
 ): Promise<void> {
-  const bucket = requireBucket(env);
   const userId = String((blob.user && blob.user.id) || '');
   const username = String((blob.user && blob.user.username) || '');
   if (!userId || !username) throw new Error('The archive blob has no account in it.');
+  const at = blob.archivedAt || new Date().toISOString();
+  if (blobMode(env) === 'row') {
+    await store.metaSet(metaKey(username), { userId, username, at, blob });
+    return;
+  }
   const key = archiveKeyFor(userId);
+  const bucket = requireBucket(env);
   await bucket.put(key, JSON.stringify(blob), { httpMetadata: { contentType: 'application/json' } });
-  await store.metaSet(metaKey(username), { userId, username, key, at: blob.archivedAt || new Date().toISOString() });
+  await store.metaSet(metaKey(username), { userId, username, key, at });
 }
 
 export async function archiveGet(
   env: { FILES?: Bucket }, store: Meta, username: string,
 ): Promise<ArchiveBlob | null> {
   const index = await store.metaGet(metaKey(username)) as Record<string, unknown> | null;
-  if (!index || !index.key) return null;
+  if (!index) return null;
+  if (index.blob) {
+    const blob = index.blob as ArchiveBlob;
+    return blob && blob.user ? blob : null;
+  }
+  if (!index.key) return null;
   const bucket = requireBucket(env);
   const object = await bucket.get(String(index.key));
   if (!object) return null;
