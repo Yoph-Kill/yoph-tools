@@ -43,6 +43,15 @@ const GRANTED = `
     select c.id, g.mode from files c join granted g on c.parent_id = g.id
   )`;
 
+/* A profile image can be a data URL of a few hundred kilobytes, and every
+   reply that mentions a person would carry it again: a tree of 120 files used
+   to repeat one 30 KB photo 120 times. Only a reference travels - `file:<id>`
+   for an uploaded image - and the bytes come down once, as that file. */
+export function avatarRef(value: unknown): string {
+  const text = String(value || '');
+  return text.startsWith('data:') ? '' : text;
+}
+
 export function publicUser(row: Partial<UserRow> | null | undefined) {
   if (!row) return null;
   return {
@@ -52,7 +61,7 @@ export function publicUser(row: Partial<UserRow> | null | undefined) {
     avatar: {
       color: String(row.avatar_color || '#6b8afd'),
       emoji: String(row.avatar_emoji || '?'),
-      image: String(row.avatar_image || ''),
+      image: avatarRef(row.avatar_image),
     },
     createdAt: String(row.created_at || ''),
   };

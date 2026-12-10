@@ -433,32 +433,127 @@ Deno.test("a chat message does not make the file tree look changed", async () =>
   assert(changed.files.some((row: any) => row.path === "/note.txt"), "and it is listed");
 });
 
-Deno.test("account and chat icons can use a WebP photo", async () => {
+Deno.test("a profile photo is kept as a file and referred to by id", async () => {
   const world = await makeWorld();
   const alice = await newUser(world, "photo");
   const image = "data:image/webp;base64," + btoa("RIFFxxxxWEBP");
   const saved = await alice.call("account.update", { avatarImage: image });
-  equal(saved.user.avatar.image, image, "the account keeps the photo");
+  assert(
+    /^file:f_[a-z0-9]+$/.test(saved.user.avatar.image),
+    "the account answers with a reference, not the bytes: " + saved.user.avatar.image,
+  );
+  const id = saved.user.avatar.image.replace("file:", "");
+
+  const got = await alice.call("files.get", { ids: [id] });
+  equal(got.files[0].content, image, "the bytes live in one file");
+  const tree = await alice.call("files.list", { content: false });
+  const row = tree.files.find((file: any) => file.id === id);
+  equal(row.path, "/Images/avatar-photo.webp", "the file sits in /Images");
+  equal(row.app, "profile", "and is marked as a profile image");
+
+  const session = await alice.call("auth.session");
+  equal(session.user.avatar.image, saved.user.avatar.image, "the session carries the same reference");
+
   const bad = await alice.call("account.update", {
     avatarImage: "data:image/png;base64,AAAA",
   });
   equal(bad.error.code, 400, "only WebP profile images are accepted");
+});
 
-  const chat = await makeChat(alice, "Photos", "g_photos");
+Deno.test("no reply repeats a profile photo", async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, "quiet");
+  const image = "data:image/webp;base64," + btoa("RIFF" + "x".repeat(4000) + "WEBP");
+  await alice.call("account.update", { avatarImage: image });
+  await alice.call("files.put", {
+    files: Array.from({ length: 20 }, (_, i) => ({ name: "doc" + i + ".txt", content: "hello " + i })),
+  });
+
+  const tree = await alice.call("files.list", { content: false });
+  const text = JSON.stringify(tree);
+  assert(!text.includes("data:image/"), "a tree reply carries no image bytes");
+  for (const file of tree.files) {
+    assert(file.owner.avatar.image.startsWith("file:"), "each row carries the reference");
+  }
+
+  const chat = await makeChat(alice, "Quiet", "g_quiet");
+  const sent = await alice.call("chats.send", { fileId: chat.id, text: "Hello" });
+  assert(sent.message.avatar.image.startsWith("file:"), "a message carries the reference");
+  const listed = await alice.call("chats.list");
+  assert(!JSON.stringify(listed).includes("data:image/"), "the chat list carries no image bytes");
+  const messages = await alice.call("chats.messages", { fileId: chat.id, after: 0, limit: 50 });
+  assert(!JSON.stringify(messages).includes("data:image/"), "the messages carry no image bytes");
+});
+
+Deno.test("a photo stored the old way moves to a file on the next session", async () => {
+  const world = await makeWorld();
+  const bob = await newUser(world, "legacy");
+  const image = "data:image/webp;base64," + btoa("RIFFlegacyWEBP");
+  await world.pg.query("update users set avatar_image = $1 where username = $2", [image, "legacy"]);
+
+  const before = await bob.call("files.list", { content: false });
+  assert(!JSON.stringify(before).includes("data:image/"), "the tree never carries it, even before the move");
+
+  const session = await bob.call("auth.session");
+  assert(/^file:f_/.test(session.user.avatar.image), "the session moves it: " + session.user.avatar.image);
+  const row = await world.pg.query("select avatar_image from users where username = 'legacy'");
+  assert(/^file:f_/.test((row.rows[0] as any).avatar_image), "the row keeps the reference now");
+  const id = session.user.avatar.image.replace("file:", "");
+  const got = await bob.call("files.get", { ids: [id] });
+  equal(got.files[0].content, image, "the photo itself survived the move");
+});
+
+Deno.test("the notification watch list carries only what a notification needs", async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, "watcher");
+  const chat = await makeChat(alice, "Watch", "g_watch");
+  await alice.call("chats.send", { fileId: chat.id, text: "Hello there" });
+
+  const watch = await alice.call("chats.watch");
+  equal(watch.chats.length, 1, "one chat is watched");
+  const entry = watch.chats[0];
+  equal(entry.fileId, chat.id, "the file id comes back");
+  equal(entry.name, "Watch", "the name is there for the notification title");
+  assert(String(entry.path).endsWith(".json"), "the path is there for the link: " + entry.path);
+  assert(entry.lastMessage && entry.lastMessage.id, "the last message is there to spot something new");
+  assert(!("icon" in entry) && !("owner" in entry) && !("lastMessage" in entry && !entry.lastMessage.id),
+    "nothing the worker does not read");
+
+  const listed = await alice.call("chats.list");
+  assert(
+    JSON.stringify(watch).length * 2 < JSON.stringify(listed).length,
+    "the watch list is less than half the chat list: " + JSON.stringify(watch).length
+      + " vs " + JSON.stringify(listed).length,
+  );
+});
+
+Deno.test("a chat icon becomes a file, and a legacy inline one is bounded", async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, "icons");
+  const big = "data:image/webp;base64," + btoa("RIFF" + "y".repeat(6000) + "WEBP");
+  const chat = await makeChat(alice, "Icons", "g_icons");
   const updated = await alice.call("chats.update", {
     fileId: chat.id,
-    name: "Photos",
-    icon: { color: "#dd7e6b", emoji: "P", image },
+    name: "Icons",
+    icon: { color: "#dd7e6b", emoji: "P", image: big },
   });
-  equal(updated.chat.icon.image, image, "the group keeps its photo");
+  assert(/^file:f_/.test(updated.chat.icon.image), "the icon became a file: " + updated.chat.icon.image);
   const listed = await alice.call("chats.list");
-  equal(listed.chats[0].icon.image, image, "the chat list carries the photo");
-  const sent = await alice.call("chats.send", {
-    fileId: chat.id,
-    text: "Hello",
-  });
-  equal(sent.message.avatar.image, image, "the message carries the author photo");
+  assert(!JSON.stringify(listed).includes("data:image/"), "the chat list stays free of bytes");
+
+  /* Icons written by an older build sit in the chat file itself. A small one
+     may keep travelling; a large one is dropped rather than repeated. */
+  const legacy = (image: string) => world.pg.query("update files set content = $1 where id = $2", [
+    JSON.stringify({ app: "yoph-chats", version: 2, id: chat.id, name: "Icons", icon: { color: "#dd7e6b", emoji: "P", image } }),
+    chat.id,
+  ]);
+  const small = "data:image/webp;base64," + btoa("RIFFtinyWEBP");
+  await legacy(small);
+  equal((await alice.call("chats.list")).chats[0].icon.image, small, "a small legacy icon still shows");
+  await legacy(big);
+  equal((await alice.call("chats.list")).chats[0].icon.image, "", "a large legacy icon is not repeated");
 });
+
 
 Deno.test("an idle account is archived to the sheet and comes back on sign in", async () => {
   /* A tiny stand-in for the Apps Script archive, so the real fetch path runs. */

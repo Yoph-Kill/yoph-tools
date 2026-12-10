@@ -7,7 +7,7 @@ import {
   contentInfo, dataUrlParts, hashPassword, isBinaryMime, isHiddenPath, joinPath, letterFor, mimeForName,
   newId, normaliseSettings, nowIso, parentPath, pickColor, str, usernameIsReserved, verifyPassword,
 } from './lib.ts';
-import { fileMeta, makeStore, publicUser, requireWrite, type ChatMessageRow, type UserRow } from './store.ts';
+import { avatarRef, fileMeta, makeStore, publicUser, requireWrite, type ChatMessageRow, type UserRow } from './store.ts';
 import { archiveDelete, archiveGet, archivePut, type ArchiveBlob } from './archive.ts';
 import { driveDelete, driveGet, drivePut, driveReady } from './drive.ts';
 
@@ -65,6 +65,71 @@ async function checkedAvatar(value: unknown, store: ReturnType<typeof makeStore>
 export function createApi(db: Db, env: Env) {
   const store = makeStore(db);
   const started = Date.now();
+
+  /* Profile images used to be stored as data URLs. One is kept as a file
+     instead, and the user row keeps `file:<id>`: the bytes then travel once,
+     with the file, instead of with every reply that names the person. Rows
+     written before this are converted on their owner's next session read. */
+  const AVATAR_DIR = '/Images';
+
+  async function ensureFolder(userId: string, path: string) {
+    const twin = await store.fileAt(userId, userId, path);
+    if (twin && twin.type === 'folder') return twin;
+    const id = newId('f');
+    await store.insertFile({
+      id, owner_id: userId, parent_id: null, name: path.replace(/^\//, ''), path,
+      type: 'folder', app: '', content: '', size: 0, rev: 1,
+      created_at: nowIso(), updated_at: nowIso(),
+    });
+    return { id, path };
+  }
+
+  /* One image, one file: the row that names a person or a chat keeps the id,
+     and the bytes live in `/Images`. Writing again replaces the same file, so
+     changing a photo never leaves the old one behind. */
+  async function storeImageFile(ownerId: string, name: string, content: string): Promise<string> {
+    const folder = await ensureFolder(ownerId, AVATAR_DIR);
+    const path = AVATAR_DIR + '/' + name;
+    const mime = (content.match(/^data:([a-z0-9.+/-]+);base64,/i) || [])[1] || 'image/webp';
+    const size = byteLength(content);
+    const existing = await store.fileAt(ownerId, ownerId, path);
+    if (existing && existing.type === 'file') {
+      await store.updateContent(String(existing.id), content, size, Number(existing.rev) + 1);
+      return 'file:' + existing.id;
+    }
+    const id = newId('f');
+    await store.insertFile({
+      id, owner_id: ownerId, parent_id: String(folder.id), name, path, type: 'file',
+      app: 'profile', content, size, rev: 1, storage: 'supabase', mime,
+      created_at: nowIso(), updated_at: nowIso(),
+    });
+    return 'file:' + id;
+  }
+
+  async function storeAvatarFile(user: UserRow, content: string): Promise<string> {
+    const stem = String(user.username || 'me').replace(/[^a-z0-9_-]+/gi, '-').slice(0, 40) || 'me';
+    return await storeImageFile(user.id, 'avatar-' + stem + '.webp', content);
+  }
+
+  async function chatIconRef(row: any, value: string): Promise<string> {
+    if (!value.startsWith('data:')) return value;
+    const stem = String(row.id).replace(/[^a-z0-9_-]+/gi, '-').slice(0, 60);
+    return await storeImageFile(String(row.owner_id), 'chat-' + stem + '.webp', value);
+  }
+
+  /* Best effort: an image that cannot be moved is dropped from replies, and the
+     letter or emoji stands in. Signing in must never fail over an icon. */
+  async function withAvatarRef(user: UserRow): Promise<UserRow> {
+    if (!String(user.avatar_image || '').startsWith('data:')) return user;
+    try {
+      const ref = await storeAvatarFile(user, String(user.avatar_image));
+      await store.updateUser(user.id, { avatar_image: ref });
+      return Object.assign({}, user, { avatar_image: ref });
+    } catch (err) {
+      console.error('yoph avatar:', err);
+      return user;
+    }
+  }
 
   function mimeOf(row: any): string {
     return String(row.mime || mimeForName(String(row.name || '')) || 'application/octet-stream');
@@ -484,6 +549,16 @@ export function createApi(db: Db, env: Env) {
 
   /* ------------------------------------------------------------------ chats */
 
+  /* A chat icon is drawn once per chat, not once per file, so a small one may
+     still travel inline. A large one is a file reference: `chats.list` is
+     polled, and a 300 KB icon in that reply would cost real money. */
+  const ICON_INLINE_MAX = 4 * 1024;
+
+  function iconRef(value: unknown): string {
+    const text = String(value || '');
+    return text.startsWith('data:') && text.length > ICON_INLINE_MAX ? '' : text;
+  }
+
   function chatMeta(row: any) {
     let parsed: any = {};
     try { parsed = JSON.parse(String(row.content || '{}')); } catch { parsed = {}; }
@@ -496,7 +571,7 @@ export function createApi(db: Db, env: Env) {
       icon: {
         color: /^#[0-9a-f]{6}$/i.test(String(icon.color || '')) ? String(icon.color) : '#dd7e6b',
         emoji: String(icon.emoji || 'G').slice(0, 4),
-        image: String(icon.image || ''),
+        image: iconRef(icon.image),
       },
       background: /^#[0-9a-f]{6}$/i.test(String(parsed.background || '')) ? String(parsed.background) : '',
       adminId: String(parsed.adminId || row.owner_id || ''),
@@ -526,8 +601,8 @@ export function createApi(db: Db, env: Env) {
       authorId: String(row.author_id || ''),
       authorName: String(row.author_name || 'Someone'),
       authorUsername: String(row.author_username || ''),
-      avatar: row.avatar_color || row.avatar_emoji || row.avatar_image
-        ? { color: row.avatar_color || '', emoji: row.avatar_emoji || '', image: row.avatar_image || '' }
+      avatar: row.avatar_color || row.avatar_emoji || avatarRef(row.avatar_image)
+        ? { color: row.avatar_color || '', emoji: row.avatar_emoji || '', image: avatarRef(row.avatar_image) }
         : null,
       kind: row.kind,
       text: String(row.text || ''),
@@ -577,7 +652,7 @@ export function createApi(db: Db, env: Env) {
         author_username: String(item.authorUsername || '').slice(0, 24),
         avatar_color: item.avatar && item.avatar.color ? String(item.avatar.color) : null,
         avatar_emoji: item.avatar && item.avatar.emoji ? String(item.avatar.emoji) : null,
-        avatar_image: item.avatar && item.avatar.image ? String(item.avatar.image) : null,
+        avatar_image: item.avatar && item.avatar.image ? avatarRef(item.avatar.image) : null,
         kind: item.kind === 'file' || item.kind === 'image' || item.kind === 'system' || item.kind === 'ai' ? item.kind : 'text',
         text: String(item.text || '').slice(0, 4000),
         file: item.file && typeof item.file === 'object' ? item.file : null,
@@ -600,7 +675,7 @@ export function createApi(db: Db, env: Env) {
       : kind === 'ai'
         ? { id: 'ai', name: 'Yoph AI', username: 'yophai', color: '#dd7e6b', emoji: '✦' }
         : { id: user.id, name: user.display_name || user.username, username: user.username,
-            color: user.avatar_color, emoji: user.avatar_emoji, image: user.avatar_image || null };
+            color: user.avatar_color, emoji: user.avatar_emoji, image: avatarRef(user.avatar_image) || null };
     const text = String(payload.text || '').slice(0, 4000);
     const file = payload.file && typeof payload.file === 'object' ? {
       name: String(payload.file.name || 'Shared file').slice(0, 120),
@@ -723,7 +798,7 @@ export function createApi(db: Db, env: Env) {
         throw new ApiError(401, 'That username and password do not match.');
       }
       const token = await store.createSession(user.id, String(payload.device || 'browser'));
-      return { token, user: publicUser(user), admin: await store.isAdmin(user.id) };
+      return { token, user: publicUser(await withAvatarRef(user)), admin: await store.isAdmin(user.id) };
     },
 
     async 'shares.peek'(payload) {
@@ -736,7 +811,7 @@ export function createApi(db: Db, env: Env) {
         owner: publicUser({
           id: share.owner_id, username: share.username, display_name: share.display_name,
           avatar_color: share.avatar_color, avatar_emoji: share.avatar_emoji,
-          avatar_image: share.avatar_image, created_at: share.created_at,
+          avatar_image: avatarRef(share.avatar_image), created_at: share.created_at,
         }),
       };
     },
@@ -775,7 +850,8 @@ export function createApi(db: Db, env: Env) {
 
   const protectedRoutes: Record<string, (payload: any, ctx: Ctx) => Promise<unknown>> = {
     async 'auth.session'(payload, ctx) {
-      return { user: publicUser(ctx.user), admin: await store.isAdmin(ctx.user.id), serverTime: nowIso() };
+      const user = await withAvatarRef(ctx.user);
+      return { user: publicUser(user), admin: await store.isAdmin(ctx.user.id), serverTime: nowIso() };
     },
 
     async 'auth.logout'(payload, ctx) {
@@ -798,7 +874,10 @@ export function createApi(db: Db, env: Env) {
         patch.avatar_emoji = payload.avatarEmoji.trim().slice(0, 4) || letterFor(ctx.user.display_name);
       }
       if (payload.avatarImage !== undefined) {
-        patch.avatar_image = await checkedAvatar(payload.avatarImage, store, ctx.user.id);
+        const checked = await checkedAvatar(payload.avatarImage, store, ctx.user.id);
+        patch.avatar_image = checked.startsWith('data:')
+          ? await storeAvatarFile(ctx.user, checked)
+          : checked;
       }
       await store.updateUser(ctx.user.id, patch);
       return { user: publicUser(await store.userById(ctx.user.id)) };
@@ -1344,7 +1423,7 @@ export function createApi(db: Db, env: Env) {
         user: publicUser({
           id: share.target_user_id, username: share.username, display_name: share.display_name,
           avatar_color: share.avatar_color, avatar_emoji: share.avatar_emoji,
-          avatar_image: share.avatar_image, created_at: share.created_at,
+          avatar_image: avatarRef(share.avatar_image), created_at: share.created_at,
         }),
       }));
       return {
@@ -1402,6 +1481,23 @@ export function createApi(db: Db, env: Env) {
       };
     },
 
+    /* The desktop-notification worker asks every ten seconds whether a chat
+       has something new. Names, icons and owners are most of what `chats.list`
+       sends and none of what that worker reads, so this answers with the few
+       fields a notification needs. */
+    async 'chats.watch'(payload, ctx) {
+      const rows = await store.chatList(ctx.user.id);
+      return {
+        chats: rows.map(row => {
+          const chat = chatMeta(row);
+          return {
+            id: chat.id, fileId: chat.fileId, path: chat.path, name: chat.name,
+            lastMessage: lastMessageOut(row),
+          };
+        }),
+      };
+    },
+
     async 'chats.update'(payload, ctx) {
       const row = await chatFor(ctx.user.id, payload.fileId);
       if (String(row.owner_id) !== ctx.user.id) {
@@ -1420,7 +1516,9 @@ export function createApi(db: Db, env: Env) {
           ? String(nextIcon.color)
           : (/^#[0-9a-f]{6}$/i.test(String(currentIcon.color || '')) ? String(currentIcon.color) : '#dd7e6b'),
         emoji: String(nextIcon.emoji || currentIcon.emoji || 'G').slice(0, 4),
-        image: await checkedAvatar(nextIcon.image, store, ctx.user.id, typeof currentIcon.image === 'string' ? currentIcon.image : ''),
+        image: await chatIconRef(row, await checkedAvatar(
+          nextIcon.image, store, ctx.user.id, typeof currentIcon.image === 'string' ? currentIcon.image : '',
+        )),
       };
       const background = payload.background === undefined
         ? (/^#[0-9a-f]{6}$/i.test(String(parsed.background || '')) ? String(parsed.background) : '')

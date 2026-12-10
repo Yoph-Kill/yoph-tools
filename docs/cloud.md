@@ -184,6 +184,8 @@ Every byte that leaves the database costs money and time, so the client is built
 - Pictures, PDFs and audio on Drive stay lazy: they are fetched when shown, never with the tree.
 - `settings` is stored as one small JSON object. Older builds could leave it double-encoded and very large; `settings.get` and every read path now peel that back and rewrite the row (`normaliseSettings` in `lib.ts`).
 - Chat messages poll every 1.5 s while a chat is open and every 10 s for notifications, and both stop while the tab is hidden.
+- No reply repeats an image. A profile photo is stored as a file and named by `file:<id>`, so a tree of 120 files carries the reference 120 times and the bytes once - before that rule a 30 KB photo made one tree reply 5 MB. A photo saved the old way as a data URL is moved to a file on its owner's next `auth.session`, and until then it is simply left out of replies rather than repeated. A chat icon becomes a file when it is set; an icon written by an older build may stay inline only while it is under 4 KB.
+- The notification worker asks `chats.watch` every 10 s. It answers with the last message of each chat and nothing else - no names, icons or owners - because that worker reads none of them. A backend without that action is detected once and `chats.list` is used instead.
 - A failed pull backs off (30 s, 60 s, 2 m, 4 m, 5 m) instead of retrying on the same beat, and a failed push backs off the same way. A device that reports itself offline stops polling until the browser says it is online again.
 
 ## Outage mode

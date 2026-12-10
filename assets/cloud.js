@@ -500,10 +500,22 @@ const Cloud = (() => {
       return changed;
     }
 
+    /* A profile photo is a file, and a picture a page already holds is one it
+       does not ask for again: the cached copy fills the avatar map too, so a
+       warm page paints faces without a request. */
+    function rememberAvatar(file) {
+      if (file.type !== 'folder' && typeof file.content === 'string' && /^data:image\//i.test(file.content)) {
+        avatarFiles.set(String(file.id), file.content);
+      }
+    }
+
     function stateFromCache(cached) {
       const state = { files: {}, dirs: ['/'] };
       const contents = new Map();
-      cached.files.forEach(file => { if (file.type !== 'folder') contents.set(file.id, file.content || ''); });
+      cached.files.forEach(file => {
+        if (file.type !== 'folder') contents.set(file.id, file.content || '');
+        rememberAvatar(file);
+      });
       applyFiles(state, cached.files, contents);
       syncStamp = String(cached.stamp || '');
       lastSync = cached.at ? new Date(cached.at).toISOString() : '';
@@ -533,10 +545,8 @@ const Cloud = (() => {
         const files = list.files || [];
         const contents = new Map();
         files.forEach(file => {
-          if (file.type !== 'folder' && typeof file.content === 'string') {
-            contents.set(file.id, file.content);
-            if (/^data:image\//i.test(file.content)) avatarFiles.set(String(file.id), file.content);
-          }
+          if (file.type !== 'folder' && typeof file.content === 'string') contents.set(file.id, file.content);
+          rememberAvatar(file);
         });
         /* Drive-backed pictures, PDFs and audio stay lazy: they can be large,
            and a page only pays for one when it is shown. Remote text is small
