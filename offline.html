@@ -10,27 +10,25 @@
 <style>
   .outage { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
   .outage-card { width: min(100%, 560px); padding: 36px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); text-align: center; }
-  .outage-mark { display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 20px; background: var(--surface-2); color: var(--accent); font-size: 30px; }
+  .outage-mark { display: block; width: 72px; height: 72px; margin: 0 auto 18px; }
   .outage-card h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: -.03em; }
   .outage-card p { margin: 0 auto; max-width: 44ch; color: var(--text-2); line-height: 1.6; }
   .outage-time { margin: 22px 0 0; padding: 14px; border-radius: 14px; background: var(--surface-2); color: var(--text-2); font-size: 14px; }
   .outage-time b { color: var(--text); }
   .outage-actions { margin-top: 22px; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
-  .outage-note { margin-top: 18px; color: var(--dim); font-size: 12px; }
 </style>
 </head>
 <body>
 <main class="outage">
   <div class="outage-card">
-    <div class="outage-mark" aria-hidden="true">◷</div>
+    <img class="outage-mark" src="Profile-Hero.png" alt="" width="72" height="72">
     <h1>Yoph is offline</h1>
-    <p id="outage-message">The service is taking a short break. This page will check again by itself.</p>
+    <p id="outage-message">The service is taking a short break. Try again in a moment.</p>
     <div class="outage-time" id="outage-time" hidden></div>
     <div class="outage-actions">
       <button class="btn primary" id="outage-retry" type="button">Try again</button>
       <a class="btn outline" href="admin.html">Admin</a>
     </div>
-    <p class="outage-note">No work is lost. Everything stays saved and comes back when Yoph does.</p>
   </div>
 </main>
 <script src="assets/cloud.js?v=83"></script>
@@ -41,36 +39,52 @@
   const retry = document.getElementById('outage-retry');
   let until = 0;
 
+  function when(date) {
+    const at = date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
+      .formatToParts(date).find(part => part.type === 'timeZoneName');
+    return zone ? at + ' ' + zone.value : at;
+  }
+
   function paint() {
     if (!until) { time.hidden = true; return; }
-    const left = until - Date.now();
-    if (left <= 0) { location.replace('index.html'); return; }
-    const minutes = Math.ceil(left / 60000);
-    const at = new Date(until).toLocaleString();
     time.hidden = false;
-    time.innerHTML = 'Expected back by <b>' + at + '</b> · about ' + minutes + (minutes === 1 ? ' minute' : ' minutes') + ' left.';
+    time.innerHTML = until > Date.now()
+      ? 'Expected back by <b>' + when(new Date(until)) + '</b>.'
+      : 'This is taking longer than expected.';
   }
+
+  /* The admin's own sentence usually carries the time in their timezone; a
+     second, differently formatted line next to it reads as a contradiction. */
+  const statesTime = /(\d{1,2}:\d{2})|(\d{1,2}\/\d{1,2}\/\d{2,4})/;
 
   async function check() {
     retry.disabled = true;
+    let data;
     try {
-      const data = await Cloud.status();
-      if (!data.offline) { location.replace('index.html'); return; }
-      message.textContent = data.message || 'The service is taking a short break. This page will check again by itself.';
-      until = data.until ? Date.parse(data.until) : 0;
-      paint();
+      data = await Cloud.status();
     } catch (_) {
-      message.textContent = 'Yoph cannot be reached right now. This page will keep trying.';
-      time.hidden = true;
-    } finally {
       retry.disabled = false;
+      message.textContent = 'Yoph cannot be reached right now. Check your connection and try again.';
+      time.hidden = true;
+      return;
     }
+    retry.disabled = false;
+    if (!data.offline) {
+      /* cloud.js caches the status for a minute; a stale "offline" there would
+         bounce the person straight back to this page. */
+      try { sessionStorage.removeItem('yoph.status'); } catch (_) { /* storage is optional */ }
+      location.replace('index.html');
+      return;
+    }
+    const text = data.message || 'The service is taking a short break. Try again in a moment.';
+    message.textContent = text;
+    until = data.until && !statesTime.test(text) ? Date.parse(data.until) : 0;
+    paint();
   }
 
   retry.addEventListener('click', check);
   check();
-  setInterval(check, 30000);
-  setInterval(paint, 1000);
 })();
 </script>
 </body>
