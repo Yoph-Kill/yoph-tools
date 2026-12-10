@@ -8,7 +8,7 @@
 <script>try{var t=(localStorage.getItem('yoph.token')?localStorage.getItem('yoph.theme'):null);var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.dataset.motion='full';r.dataset.text='normal';r.dataset.density='comfortable';r.dataset.docfont='serif'}catch(e){}</script>
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/site.css?v=97">
+<link rel="stylesheet" href="assets/site.css?v=98">
 <style>
 .downloads-card { width: min(760px, 100%); }
 .downloads-card h1 { font-size: 28px; line-height: 1.2; margin-bottom: 8px; }
@@ -73,6 +73,16 @@
     <p class="form-public-foot"><a href="index.html">Open Yoph</a> · <a href="signin.html">Sign in</a></p>
   </div>
 </main>
+<script src="assets/cloud.js?v=86"></script>
+<script>
+  /* A closed site shows the notice instead of this page. The page stays hidden
+     until the answer arrives, and the timeout is the fallback that shows it
+     anyway if the call never comes back. */
+  document.documentElement.style.visibility = 'hidden';
+  const reveal = () => { document.documentElement.style.visibility = ''; };
+  Cloud.checkStatus().then(hidden => { if (!hidden) reveal(); }).catch(reveal);
+  setTimeout(reveal, 3000);
+</script>
 <script src="assets/viewport.js?v=1"></script>
 </body>
 </html>

@@ -179,7 +179,7 @@ Every byte that leaves the database costs money and time, so the client is built
 - Replies over 1 KB are gzipped when the client sends `Accept-Encoding: gzip`; JSON of this shape compresses about ten to one.
 - A poll sends `files.list` with `stamp` and without `content`. An unchanged account answers `{noChanges: true}` with no rows at all; a changed one answers with metadata, and only files whose `rev` moved are fetched.
 - A page paints the tree from `localStorage` first and catches up in the background, so opening a page is one small request rather than the whole account.
-- Opening a page is three calls: `health` (which carries the outage flag), `auth.session`, and one `files.list`. `status.get` is only used by `offline.html`, `share.html` and the once-a-minute check during an outage.
+- Opening a page is three calls: `health` (which carries the outage flag), `auth.session`, and one `files.list`. `status.get` is only used by `offline.html` and by the pre-boot gate on a page whose cached answer is older than a minute.
 - `health` starts the archive sweep and answers at once. The sweep is the only call that moves account blobs, and it is throttled to one look an hour and two accounts per look.
 - Pictures, PDFs and audio on Drive stay lazy: they are fetched when shown, never with the tree.
 - `settings` is stored as one small JSON object. Older builds could leave it double-encoded and very large; `settings.get` and every read path now peel that back and rewrite the row (`normaliseSettings` in `lib.ts`).
@@ -190,10 +190,10 @@ Every byte that leaves the database costs money and time, so the client is built
 
 An admin can close the site from `admin.html` (`admin.status.save`). `status.get` then answers `{offline: true, message, until}`.
 
-- Pages no longer redirect to `offline.html`. They show a bar at the top with the admin's message and the expected time, and keep working from the copy on the device.
-- While it lasts the client stops polling and stops sending writes; unsent work stays in the page and the local cache, marked "not saved yet". A single `status.get` a minute checks whether the doors have opened.
-- The session check (`auth.session`) trusts the profile on the device during an outage or a network failure, so pages do not bounce to the sign-in screen. Signing in, new shares and anything that needs the server wait.
-- `offline.html` still exists for links that point at it, and `admin.html` is never gated.
+- A closed site shows the notice page and nothing else. `Cloud.checkStatus()` runs before a tool boots, and `offline.html` replaces the page when `status.get` says `offline: true`. The answer is cached in `sessionStorage` for a minute, so moving between pages costs no extra call.
+- Sign-in, sign-up, the admin page and the notice itself are exempt, so the person who closed the doors can still open them. Everything else - tools, help pages, share links - shows the notice.
+- Nothing is polled or written on a page that is on its way out, and unsent work stays in the page and the local cache. The notice asks `status.get` on load and on "Try again", and returns to `index.html` when the doors open.
+- The session check (`auth.session`) trusts the profile on the device when the network fails, so a flaky connection does not bounce a page to sign-in.
 
 ## Cold archive
 

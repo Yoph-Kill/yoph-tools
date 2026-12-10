@@ -64,6 +64,7 @@
   }
 
   (async () => {
+    if (await Cloud.checkStatus()) return;
     if (!token) return fail('The link is missing its token.');
     let peek;
     try {
