@@ -1,15 +1,16 @@
-/* Yoph Cloud — the browser half of server/yoph-cloud.gs.
+/* Yoph Cloud — the browser half of the cloud API.
  *
- * Holds the session token, talks to the Apps Script web app, and gives VFS an
+ * Holds the session token, talks to the Worker in worker/src, and gives VFS an
  * adapter so every existing app keeps its synchronous file API while the data
- * lives in the sheet.
+ * lives in D1.
  */
 const Cloud = (() => {
-  /* Supabase project + the `api` edge function in supabase/functions/api.
-     The Google Sheet is no longer the live store: it keeps archived accounts
-     (server/yoph-cloud.gs), and the edge function moves them there. */
-  const SUPABASE_URL = 'https://xatomvnkvcxwqxfxxjrv.supabase.co';
-  const ENDPOINT = SUPABASE_URL + '/functions/v1/api';
+  /* The Worker. One JSON action per POST, a bearer token, the same replies the
+     Supabase edge function used to give. Nothing here is Supabase-shaped any
+     more, and the cached tree is keyed by this string, so a browser that still
+     holds the old one starts from the account rather than painting a stale
+     tree it cannot write to. */
+  const ENDPOINT = 'https://yoph.yoph-tools.workers.dev/';
   const K_TOKEN = 'yoph.token';
   const K_USER = 'yoph.user';
   const SYSTEM_FOLDERS = ['documents', 'drawings', 'chats'];
