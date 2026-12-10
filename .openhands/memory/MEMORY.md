@@ -160,8 +160,16 @@
 - Measuring egress: a throwaway account on the live function (register, fill, measure with
   `Accept-Encoding: gzip`, `account.delete`) and `/tmp/size-check.ts` locally (PGlite + `createApi`,
   same account shape) — numbers agree, and the local one needs no deploy.
-- Deploy: `GH_PAT` (git + API) and `SUPA_PAT` (`SUPABASE_ACCESS_TOKEN`) are in the sandbox env;
-  `GITHUB_TOKEN` and `OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB` are 401.
+- Deploy: `SUPA_PAT` (`SUPABASE_ACCESS_TOKEN`) is sometimes in the sandbox env, sometimes not.
+- The sandbox's own GitHub connection is a **read-only** App installation: `git push` answers
+  `Permission to Yoph-Kill/yoph-tools.git denied` and `POST /git/blobs` answers
+  `Resource not accessible by integration`. The repo API still reports `permissions.push: true`,
+  which is the account's role, not the token's grant - do not trust it.
+- Pushing with a PAT the user pastes: `~/.gitconfig` has a `credential.helper` for github.com, and a
+  helper that answers first wins, so the PAT is never used. Clear the list, then add one:
+  `git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo
+  "password=$(cat /tmp/gh.token)"; }; f' push -u origin <branch>`. Keep the token in a 0600 file,
+  never in the remote URL, and delete the file afterwards.
 
 ## Desktop app (2026-12-10)
 - Source: private repo `Yoph-Kill/yoph-desktop` (Electron). Sync lives in `sync.js`; it must ask
