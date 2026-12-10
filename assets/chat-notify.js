@@ -148,6 +148,23 @@ const ChatNotify = (() => {
     }
   }
 
+  /* `chats.watch` answers with the last message and nothing else, which is all
+     a notification needs; `chats.list` carries names, icons and owners too and
+     this asks every ten seconds. A backend that predates the smaller call says
+     so, and the bigger one is used from then on. */
+  let watchUnsupported = false;
+
+  async function watch() {
+    if (watchUnsupported) return Cloud.call('chats.list');
+    try {
+      return await Cloud.call('chats.watch');
+    } catch (err) {
+      if (!/unknown action/i.test((err && err.message) || '')) throw err;
+      watchUnsupported = true;
+      return Cloud.call('chats.list');
+    }
+  }
+
   async function poll() {
     if (polling || !enabled() || permission() !== 'granted') return;
     if (typeof Cloud === 'undefined' || !Cloud.signedIn) return;
@@ -156,7 +173,7 @@ const ChatNotify = (() => {
     if (Cloud.offline) return;
     polling = true;
     try {
-      const data = await Cloud.call('chats.list');
+      const data = await watch();
       await check(data.chats || []);
     } catch (_) {
       /* A failed poll is retried on the next tick. */

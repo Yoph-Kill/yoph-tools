@@ -147,8 +147,34 @@
   never a banner over a working tool (owner rejected that once).
   `Cloud.checkStatus()` must keep returning false or `UI.boot` stops booting the tool.
 - `settings` rows can be double-encoded by older builds; `normaliseSettings()` peels them on read.
-- Deploy: `GH_PAT` (git + API) and `SUPA_PAT` (`SUPABASE_ACCESS_TOKEN`) are in the sandbox env;
-  `GITHUB_TOKEN` and `OH_GIT_CREDENTIAL_ACCESS_TOKEN_GITHUB` are 401.
+- **No reply may carry a data-URL image.** A 30 KB profile photo, copied into every row that names a
+  person, made one `files.list` 4.98 MB (3.77 MB gzipped). A photo is a file under `/Images` named by
+  `file:<id>`; `avatarRef()` in `store.ts` drops any `data:` value it is handed, so the invariant is
+  enforced in one place. Legacy photos convert on their owner's next `auth.session` (`withAvatarRef`).
+  Chat icons become files at write time; a legacy inline icon may stay only under 4 KB.
+- The notification worker polls `chats.watch` (last message only), not `chats.list`.
+- The open chat page polls at 1.5 s only while the page is in use (a tap/key within 30 s) and backs
+  off to 12 s otherwise: idle cost 110 KB/h against 870 KB/h. Keep `state.wake()` called on send and
+  on visibilitychange, or replies arrive late.
+- `chats.messages` used to read every id in the chat to find deleted messages; it now asks about only
+  the ids the page sent (`store.chatMessagesPresent`, `id = any($2)`).
+- `files.list {content:true}` must not send `content: ''` for a file it did not read: the page treats a
+  string as the truth and saves it over its local copy. Absent means "not in this reply"; `''` means
+  "empty file". The inline text is capped in SQL (`listContents(userId, maxFile, budget)`), not after
+  the fact, or a 400 MB account is dragged out of Postgres for a 600 KB reply.
+- Measuring egress: a throwaway account on the live function (register, fill, measure with
+  `Accept-Encoding: gzip`, `account.delete`) and `/tmp/size-check.ts` locally (PGlite + `createApi`,
+  same account shape) — numbers agree, and the local one needs no deploy.
+- Deploy: `SUPA_PAT` (`SUPABASE_ACCESS_TOKEN`) is sometimes in the sandbox env, sometimes not.
+- The sandbox's own GitHub connection is a **read-only** App installation: `git push` answers
+  `Permission to Yoph-Kill/yoph-tools.git denied` and `POST /git/blobs` answers
+  `Resource not accessible by integration`. The repo API still reports `permissions.push: true`,
+  which is the account's role, not the token's grant - do not trust it.
+- Pushing with a PAT the user pastes: `~/.gitconfig` has a `credential.helper` for github.com, and a
+  helper that answers first wins, so the PAT is never used. Clear the list, then add one:
+  `git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo
+  "password=$(cat /tmp/gh.token)"; }; f' push -u origin <branch>`. Keep the token in a 0600 file,
+  never in the remote URL, and delete the file afterwards.
 
 ## Desktop app (2026-12-10)
 - Source: private repo `Yoph-Kill/yoph-desktop` (Electron). Sync lives in `sync.js`; it must ask

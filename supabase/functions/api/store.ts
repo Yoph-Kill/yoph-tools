@@ -43,6 +43,15 @@ const GRANTED = `
     select c.id, g.mode from files c join granted g on c.parent_id = g.id
   )`;
 
+/* A profile image can be a data URL of a few hundred kilobytes, and every
+   reply that mentions a person would carry it again: a tree of 120 files used
+   to repeat one 30 KB photo 120 times. Only a reference travels - `file:<id>`
+   for an uploaded image - and the bytes come down once, as that file. */
+export function avatarRef(value: unknown): string {
+  const text = String(value || '');
+  return text.startsWith('data:') ? '' : text;
+}
+
 export function publicUser(row: Partial<UserRow> | null | undefined) {
   if (!row) return null;
   return {
@@ -52,7 +61,7 @@ export function publicUser(row: Partial<UserRow> | null | undefined) {
     avatar: {
       color: String(row.avatar_color || '#6b8afd'),
       emoji: String(row.avatar_emoji || '?'),
-      image: String(row.avatar_image || ''),
+      image: avatarRef(row.avatar_image),
     },
     createdAt: String(row.created_at || ''),
   };
@@ -411,14 +420,22 @@ export function makeStore(db: Db) {
       return [Number(row.n), String(row.revs), Date.parse(String(row.latest)) || 0, String(row.last_id)].join(':');
     },
 
-    async listContents(userId: string) {
+    /* Only the text that can still fit in the reply is read out of the
+       database. Without the size filter and the running total, one cold load
+       of a full account dragged every byte out of Postgres and then threw most
+       of it away in `files.list`. */
+    async listContents(userId: string, maxFile: number, budget: number) {
       return db.query<{ id: string; content: string }>(
         `${GRANTED}
-         select f.id, f.content from files f
-           left join granted g on g.id = f.id
-          where (f.owner_id = $1 or g.id is not null) and f.type <> 'folder'
-            and coalesce(f.storage, 'supabase') = 'supabase'`,
-        [userId],
+         select t.id, t.content from (
+           select f.id, f.content, f.size,
+                  sum(f.size) over (order by f.updated_at desc, f.id) as running
+             from files f
+             left join granted g on g.id = f.id
+            where (f.owner_id = $1 or g.id is not null) and f.type <> 'folder'
+              and coalesce(f.storage, 'supabase') = 'supabase' and f.size <= $2
+         ) t where t.running <= $3`,
+        [userId, maxFile, budget],
       );
     },
 
@@ -741,8 +758,15 @@ export function makeStore(db: Db) {
       return Number(row ? row.n : 0);
     },
 
-    async chatMessageIds(fileId: string) {
-      const rows = await db.query<{ id: string }>('select id from chat_messages where file_id = $1', [fileId]);
+    /* Only the ids the page says it holds are looked up. Reading every id in
+       the chat, on every poll, just to notice that one image went away is a
+       cost that grows with the history, not with what the page is missing. */
+    async chatMessagesPresent(fileId: string, ids: string[]) {
+      if (!ids.length) return new Set<string>();
+      const rows = await db.query<{ id: string }>(
+        'select id from chat_messages where file_id = $1 and id = any($2)',
+        [fileId, ids],
+      );
       return new Set(rows.map(row => String(row.id)));
     },
 
