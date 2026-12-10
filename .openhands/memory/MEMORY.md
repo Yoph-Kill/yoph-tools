@@ -153,6 +153,10 @@
   enforced in one place. Legacy photos convert on their owner's next `auth.session` (`withAvatarRef`).
   Chat icons become files at write time; a legacy inline icon may stay only under 4 KB.
 - The notification worker polls `chats.watch` (last message only), not `chats.list`.
+- `files.list {content:true}` must not send `content: ''` for a file it did not read: the page treats a
+  string as the truth and saves it over its local copy. Absent means "not in this reply"; `''` means
+  "empty file". The inline text is capped in SQL (`listContents(userId, maxFile, budget)`), not after
+  the fact, or a 400 MB account is dragged out of Postgres for a 600 KB reply.
 - Measuring egress: a throwaway account on the live function (register, fill, measure with
   `Accept-Encoding: gzip`, `account.delete`) and `/tmp/size-check.ts` locally (PGlite + `createApi`,
   same account shape) — numbers agree, and the local one needs no deploy.

@@ -179,6 +179,7 @@ Every byte that leaves the database costs money and time, so the client is built
 - Replies over 1 KB are gzipped when the client sends `Accept-Encoding: gzip`; JSON of this shape compresses about ten to one.
 - A poll sends `files.list` with `stamp` and without `content`. An unchanged account answers `{noChanges: true}` with no rows at all; a changed one answers with metadata, and only files whose `rev` moved are fetched.
 - A page paints the tree from `localStorage` first and catches up in the background, so opening a page is one small request rather than the whole account.
+- The text carried by `files.list` is chosen in SQL: only files under 200 KB, newest first, and only while the running total is inside the 600 KB budget. A full account used to be read out of Postgres in full and thrown away in the reply. A file the query left out is absent from the reply, never an empty string - the page would save that emptiness over its own copy.
 - Opening a page is three calls: `health` (which carries the outage flag and feeds the pre-boot gate), `auth.session`, and one `files.list`. The gate and boot share one `health` answer; `status.get` is only used by `offline.html`.
 - `health` starts the archive sweep and answers at once. The sweep is the only call that moves account blobs, and it is throttled to one look an hour and two accounts per look.
 - Pictures, PDFs and audio on Drive stay lazy: they are fetched when shown, never with the tree.

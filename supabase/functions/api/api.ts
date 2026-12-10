@@ -1250,15 +1250,20 @@ export function createApi(db: Db, env: Env) {
       const rows = await store.listFiles(ctx.user.id);
       const files = rows.map(fileMeta);
       if (payload.content) {
-        const contents = await store.listContents(ctx.user.id);
+        const contents = await store.listContents(ctx.user.id, LIMITS.inlineFile, LIMITS.inlineBytes);
         const byId = new Map(contents.map(row => [String(row.id), String(row.content || '')]));
         let budget = LIMITS.inlineBytes;
         for (const file of files) {
           if (file.type === 'folder' || file.storage === 'drive') continue;
-          const text = byId.get(file.id) || '';
-          if (byteLength(text) <= LIMITS.inlineFile && byteLength(text) <= budget) {
+          /* A row the query left out has no text in this reply at all. Sending
+             an empty string for it would tell the page the file is empty, and
+             the page saves what it holds: leave it out instead. */
+          const text = byId.get(file.id);
+          if (text === undefined) continue;
+          const size = byteLength(text);
+          if (size <= LIMITS.inlineFile && size <= budget) {
             (file as any).content = text;
-            budget -= byteLength(text);
+            budget -= size;
           }
         }
       }

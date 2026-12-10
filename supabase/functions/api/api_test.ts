@@ -503,6 +503,30 @@ Deno.test("a photo stored the old way moves to a file on the next session", asyn
   equal(got.files[0].content, image, "the photo itself survived the move");
 });
 
+Deno.test("a cold load reads only the text that can fit in the reply", async () => {
+  const world = await makeWorld();
+  const alice = await newUser(world, "reader");
+  await alice.call("files.put", {
+    files: [
+      { name: "small.txt", content: "tiny" },
+      { name: "empty.txt", content: "" },
+      { name: "big.txt", content: "x".repeat(250 * 1024) },
+    ],
+  });
+  const me = (await alice.call("auth.session")).user.id as string;
+  const rows = await world.api.store.listContents(me, 200 * 1024, 600 * 1024);
+  assert(!rows.some((row: any) => row.content.length > 200 * 1024), "a file over the inline cap is not read");
+  const bytes = rows.reduce((sum: number, row: any) => sum + row.content.length, 0);
+  assert(bytes <= 600 * 1024, "and the rest stays inside the budget: " + bytes);
+  assert(rows.some((row: any) => row.content === "tiny"), "the small file still comes back");
+
+  const tree = await alice.call("files.list", { content: true });
+  const big = tree.files.find((file: any) => file.name === "big.txt");
+  equal(big.content, undefined, "the big file's text is not in the reply either");
+  const empty = tree.files.find((file: any) => file.name === "empty.txt");
+  equal(empty.content, "", "a file that really is empty still says so");
+});
+
 Deno.test("the notification watch list carries only what a notification needs", async () => {
   const world = await makeWorld();
   const alice = await newUser(world, "watcher");

@@ -420,14 +420,22 @@ export function makeStore(db: Db) {
       return [Number(row.n), String(row.revs), Date.parse(String(row.latest)) || 0, String(row.last_id)].join(':');
     },
 
-    async listContents(userId: string) {
+    /* Only the text that can still fit in the reply is read out of the
+       database. Without the size filter and the running total, one cold load
+       of a full account dragged every byte out of Postgres and then threw most
+       of it away in `files.list`. */
+    async listContents(userId: string, maxFile: number, budget: number) {
       return db.query<{ id: string; content: string }>(
         `${GRANTED}
-         select f.id, f.content from files f
-           left join granted g on g.id = f.id
-          where (f.owner_id = $1 or g.id is not null) and f.type <> 'folder'
-            and coalesce(f.storage, 'supabase') = 'supabase'`,
-        [userId],
+         select t.id, t.content from (
+           select f.id, f.content, f.size,
+                  sum(f.size) over (order by f.updated_at desc, f.id) as running
+             from files f
+             left join granted g on g.id = f.id
+            where (f.owner_id = $1 or g.id is not null) and f.type <> 'folder'
+              and coalesce(f.storage, 'supabase') = 'supabase' and f.size <= $2
+         ) t where t.running <= $3`,
+        [userId, maxFile, budget],
       );
     },
 
