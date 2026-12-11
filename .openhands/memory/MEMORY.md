@@ -40,6 +40,12 @@
   reloads the page and the pending message dies. `site.css` v99, `app-chats.js` v30.
 - Desktop folder sync had **no watcher**: `~/Yoph` changes waited 20 min. Now `fs.watch`
   (2s debounce) + tray "Sync now"; `desktop-files.js` compares real paths (symlink guard).
+- **Scope switch (1.4.5):** `settings.computerAccess` (off by default, Settings + tray) passes
+  `{computer:true}` into `desktop-files.js`, where "/" becomes the system drive root and real
+  paths like `C:\Users\ada` resolve as-is; drive roots can never be deleted or moved onto and
+  `searchTree` stops after 2000 folders. The Worker has **no scope column**, so the website
+  cannot read the scope: `assets/ai.js` describes both modes and relies on the guard's
+  "outside the Yoph folder" message to tell the model the switch is off.
 - **git push works, but only with the right username.** The runtime helper
   (`~/.openhands/git-credential-helper`, wired in `~/.gitconfig` as
   `credential.https://github.com.username = x-access-token`) hands out an installation
