@@ -10,6 +10,10 @@ import {
 import { fileMeta, makeStore, publicUser, requireWrite, type ChatMessageRow, type UserRow } from './store.ts';
 import { archiveDelete, archiveGet, archivePut, archiveReady, type ArchiveBlob } from './archive.ts';
 import { blobMode, blobReady, deleteBlob, getBlob, isRemote, putBlob, wireStorage } from './blobs.ts';
+import {
+  PAGE_TTL_MIN, SEARCH_TTL_MIN, WEATHER_TTL_MIN, WIKI_TTL_MIN,
+  assertPublicUrl, readPage, weatherAt, webSearch, wikipedia,
+} from './web.ts';
 
 type Ctx = { user: UserRow; session: { session_id: string }; token: string };
 
@@ -65,6 +69,23 @@ async function checkedAvatar(value: unknown, store: ReturnType<typeof makeStore>
 export function createApi(db: Db, env: Env) {
   const store = makeStore(db);
   const started = Date.now();
+
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
+
+  /* "What is X?" and "what is x" are the same question, so they share a cache
+     row: case, punctuation and spacing are all noise here. */
+  const cacheKey = (prefix: string, value: string) =>
+    prefix + String(value).toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+
+  /* Lookups are cheap but not free, so each account gets a daily allowance.
+     A cached answer never reaches this: it is checked before the count. */
+  async function spendWeb(ctx: Ctx) {
+    const day = nowIso().slice(0, 10);
+    const used = await store.bumpDaily(`web:${ctx.user.id}:${day}`);
+    if (used > env.webDaily) {
+      throw new ApiError(429, 'The assistant has looked things up as much as it can today. Try again tomorrow.');
+    }
+  }
 
   function mimeOf(row: any): string {
     return String(row.mime || mimeForName(String(row.name || '')) || 'application/octet-stream');
@@ -1519,6 +1540,56 @@ export function createApi(db: Db, env: Env) {
       /* Gemini's own error object already has { code, message }, which is the
          shape the page reads, so it can pass through untouched. */
       return data;
+    },
+
+    /* -------------------------------------------------------------- the web */
+    /* Four reads the assistant can make of the outside world. Each one is
+       cached in D1 first, so a repeated question costs nothing; only a cache
+       miss spends the day's allowance. */
+    async 'web.search'(payload, ctx) {
+      const query = str(payload.query, 'A question', 300);
+      const key = cacheKey('q:', query);
+      const hit = await store.cacheGet(key, minutesAgo(SEARCH_TTL_MIN));
+      if (hit) return Object.assign(JSON.parse(hit), { cached: true });
+      await spendWeb(ctx);
+      const found = await webSearch(env, query);
+      const body = { query, answer: found.answer, sources: found.sources, via: found.via };
+      await store.cachePut(key, 'search', JSON.stringify(body));
+      return body;
+    },
+
+    async 'web.read'(payload, ctx) {
+      const url = assertPublicUrl(payload.url);
+      const key = 'u:' + url.toString();
+      const hit = await store.cacheGet(key, minutesAgo(PAGE_TTL_MIN));
+      if (hit) return Object.assign(JSON.parse(hit), { cached: true });
+      await spendWeb(ctx);
+      const page = await readPage(url);
+      const body = { url: url.toString(), title: page.title, text: page.text, truncated: page.truncated, via: page.via };
+      await store.cachePut(key, 'page', JSON.stringify(body));
+      return body;
+    },
+
+    async 'wiki.get'(payload, ctx) {
+      const query = str(payload.query, 'A subject', 200);
+      const key = cacheKey('w:', query);
+      const hit = await store.cacheGet(key, minutesAgo(WIKI_TTL_MIN));
+      if (hit) return Object.assign(JSON.parse(hit), { cached: true });
+      await spendWeb(ctx);
+      const page = await wikipedia(query);
+      await store.cachePut(key, 'wiki', JSON.stringify(page));
+      return page;
+    },
+
+    async 'weather.get'(payload, ctx) {
+      const place = str(payload.place, 'A place', 120);
+      const key = cacheKey('y:', place);
+      const hit = await store.cacheGet(key, minutesAgo(WEATHER_TTL_MIN));
+      if (hit) return Object.assign(JSON.parse(hit), { cached: true });
+      await spendWeb(ctx);
+      const out = await weatherAt(place);
+      await store.cachePut(key, 'weather', JSON.stringify(out));
+      return out;
     },
   };
 

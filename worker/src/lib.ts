@@ -11,6 +11,8 @@ export type Env = {
   archiveAfterDays: number;
   aiKey: string;
   aiDaily: number;
+  webDaily: number;
+  tavilyKey?: string;
   FILES?: import('./blobs.ts').Bucket;
 };
 
@@ -39,6 +41,11 @@ export const LIMITS = {
    signed-in visitor cannot spend the server key on something expensive. */
 export const AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.7-flash'];
 export const AI_MAX_BODY = 200000;   // characters of request JSON accepted for one turn
+
+/* Grounding with Google Search is free on the 2.5 Flash models and paid only on
+   3.x, so search answers come from 2.5 Flash while the conversation stays on
+   whichever model the person picked. */
+export const SEARCH_MODEL = 'gemini-2.5-flash';
 
 export const AVATAR_COLORS = ['#dd7e6b', '#f2b880', '#7fa99b', '#6b8afd', '#b39ddb', '#e57373',
   '#4db6ac', '#ffb74d', '#9575cd', '#4fc3f7', '#aed581', '#f06292'];

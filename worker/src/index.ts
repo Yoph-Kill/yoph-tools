@@ -16,6 +16,8 @@ export type Bindings = {
   GEMINI_API_KEY?: string;
   ARCHIVE_AFTER_DAYS?: string;
   AI_DAILY_CALLS?: string;
+  WEB_DAILY_CALLS?: string;
+  TAVILY_API_KEY?: string;
 };
 
 /* D1's API is prepare/bind/all/run; the handlers speak `query(text, params)`. */
@@ -54,6 +56,8 @@ export default {
       archiveAfterDays: Number(bindings.ARCHIVE_AFTER_DAYS || 30),
       aiKey: bindings.GEMINI_API_KEY || '',
       aiDaily: Number(bindings.AI_DAILY_CALLS || 300),
+      webDaily: Number(bindings.WEB_DAILY_CALLS || 60),
+      tavilyKey: bindings.TAVILY_API_KEY || '',
       FILES: bindings.FILES,
     };
     const api = createApi(d1Db(bindings.DB), env);
@@ -95,6 +99,8 @@ export default {
       archiveAfterDays: Number(bindings.ARCHIVE_AFTER_DAYS || 30),
       aiKey: bindings.GEMINI_API_KEY || '',
       aiDaily: Number(bindings.AI_DAILY_CALLS || 300),
+      webDaily: Number(bindings.WEB_DAILY_CALLS || 60),
+      tavilyKey: bindings.TAVILY_API_KEY || '',
       FILES: bindings.FILES,
     };
     const db = d1Db(bindings.DB);
@@ -102,6 +108,7 @@ export default {
     const api = createApi(db, env);
     ctx.waitUntil((async () => {
       await store.pruneDesktopCommands();
+      await store.pruneWebCache();
       await api.sweep();
     })());
   },

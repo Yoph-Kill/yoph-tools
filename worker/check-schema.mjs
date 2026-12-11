@@ -64,6 +64,20 @@ for (const [table, columns] of Object.entries(pgColumns)) {
 }
 check(drift === 0, 'every column the Postgres schema had is in the D1 schema');
 
+/* The web cache is written on every lookup, so its shape is worth checking
+   here rather than finding out from a 500 in the middle of a chat. */
+run("insert into web_cache (key, kind, body, at) values ('q:one','search','{\"answer\":\"a\"}','2026-12-10T10:00:00.000Z')");
+run("insert into web_cache (key, kind, body, at) values ('q:one','search','{\"answer\":\"b\"}','2026-12-10T11:00:00.000Z') on conflict (key) do update set body = excluded.body, at = excluded.at");
+const cached = all("select body, at from web_cache where key='q:one'")[0];
+check(cached.body === '{"answer":"b"}' && cached.at === '2026-12-10T11:00:00.000Z', 'a cached answer is replaced, not duplicated');
+let kindBad = false;
+try {
+  run("insert into web_cache (key, kind, body) values ('q:bad','banana','{}')");
+} catch {
+  kindBad = true;
+}
+check(kindBad, 'an unknown cache kind is refused');
+
 run("insert into users (id, username, salt, hash, avatar_image) values ('u3','cy','s','h','data:image/webp;base64,AAAA')");
 check(all("select avatar_image from users where id='u3'")[0].avatar_image.startsWith('data:image/webp'), 'a profile photo is kept');
 run(`insert into chat_messages (id,file_id,avatar_image) values ('m1','f1','data:image/webp;base64,AAAA')`);

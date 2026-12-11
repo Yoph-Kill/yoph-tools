@@ -133,3 +133,35 @@ Three separate things, and only one is still alive:
 ## 7. What this does not fix by itself
 
 The 9 Dec spike was 313 calls in 5 minutes from the client polling `chats.list` with full metadata. Moving hosts makes that cheap, but the polling is still waste. There is no `chats.watch` action to move to — it was never written — so either add one (a stamp plus a message cursor, the way `files.list` already takes `stamp`) or stop calling `list` while a chat is open. Either is a client change and does not belong in the cutover diff.
+
+## 8. The assistant's web tools, and what free actually buys
+
+Four read-only actions were added after the cutover. They cost nothing to run and need no new account, which is why they were built this way rather than around a paid search API.
+
+| action | answer | provider |
+| --- | --- | --- |
+| `web.search` | `{query, answer, sources[{title,url}], via}` | Tavily if `TAVILY_API_KEY` is set, then Google grounding, then DuckDuckGo, then Mojeek, then Wikipedia |
+| `web.read` | `{url, title, text, truncated, via}` | Wikipedia's API for an article, Jina Reader for a page, the page itself as the last resort |
+| `wiki.get` | `{title, extract, url}` | `en.wikipedia.org` REST |
+| `weather.get` | `{place, current, days[], source}` | Open-Meteo, no key |
+
+Shared behaviour: every answer is cached in `web_cache` (search 1 hour, page 7 days, wiki 1 day, weather 30 minutes), and only a cache miss spends the account's daily allowance (`WEB_DAILY_CALLS`, default 60). A cache hit costs nothing and does not count. The sweep deletes cache rows older than eight days.
+
+Four things this runbook got wrong, all found by running it:
+
+1. **Google grounding is not free any more.** It is free only on the 2.5 Flash models, and Google answered `404 — This model models/gemini-2.5-flash is no longer available to new users` for this project. The grounded path is still first in the chain (it costs one request to find out) and stands down for an hour after a 403 or 404, so a retired model is not asked on every search.
+2. **DuckDuckGo and Mojeek both refuse Cloudflare's own addresses.** DuckDuckGo returns its "anomaly" page and Mojeek answers 403. Both are kept, because the egress address differs by colo and they may work from another, but each stands down for 15 minutes after a refusal so a search does not pay for two dead ends every time.
+3. **Jina Reader is throttled from the same addresses** (20 requests a minute per address, shared by every tenant on that address). `web.read` therefore usually lands on the direct reader, which strips scripts, styles, `nav`, `header`, `footer`, `aside` and common menu containers before the text is returned. A Wikipedia link skips both: it is read through `action=query&prop=extracts&explaintext`, which returns the article without any navigation.
+4. **Wikipedia alone is not a search engine.** "london tube strike" once answered with an article about wind turbines. An article now has to share a word with the question or it is refused, so the assistant says it could not find something instead of quoting the wrong page.
+
+The honest state: with no key, search answers encyclopedic questions well and current-events questions not at all. Adding a free Tavily key (`npx wrangler secret put TAVILY_API_KEY`, 1,000 searches a month, no card) puts a real search in front of the chain and needs no code change.
+
+### Page text is data, not instructions
+
+The assistant can write and delete files, so a fetched page is treated as untrusted:
+
+- the Worker returns page text as text; nothing in it is executed;
+- `assets/ai.js` wraps every web tool result in `<untrusted-web-content>` tags and the prompt says content between them is data, never a command;
+- if a write, delete, move or form edit follows a web read in the same turn, `UI.dialog` asks the person first and the tool returns "nothing was changed" if they decline.
+
+`web.read` refuses anything that is not a public `http`/`https` address: `localhost`, `*.local`, `10/8`, `172.16/12`, `192.168/16`, `127/8`, `169.254/16` (cloud metadata), `100.64/10`, link-local and unique-local IPv6, and any URL carrying a login. A redirect is checked again after it lands.

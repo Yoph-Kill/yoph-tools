@@ -27,3 +27,10 @@ crons = ["*/10 * * * *"]
 [vars]
 ARCHIVE_AFTER_DAYS = "30"
 AI_DAILY_CALLS = "300"
+# Optional. With no key the assistant still searches: Google grounding first
+# (free on the 2.5 Flash models, when the project still has them), then
+# DuckDuckGo and Mojeek, then Wikipedia. A free Tavily key makes search real
+# again, and is used first:  npx wrangler secret put TAVILY_API_KEY
+#
+# Search, page reads, Wikipedia and weather together, per account per day.
+WEB_DAILY_CALLS = "60"

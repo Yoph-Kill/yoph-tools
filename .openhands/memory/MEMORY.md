@@ -309,3 +309,31 @@
 - 1.4.2 apps ignore `approved`, double-prompt and answer `desktop_search` with
   "That desktop action is not available." Bump `desktop/latest.json` only after
   the 1.4.3 installers are published from the "Build installers" workflow.
+
+## The assistant's web tools (PR #48, branch assistant-web-tools)
+- Four Worker actions, all free: `web.search`, `web.read`, `wiki.get`,
+  `weather.get`. Code in `worker/src/web.ts`; routes and the daily allowance in
+  `worker/src/api.ts` (`spendWeb`); answers cached in `web_cache` (15th table).
+  Client tools `web_search`/`web_read`/`wiki`/`weather` in `assets/ai.js` (v88),
+  words in `assets/app-ai.js` (v80).
+- **Free search is mostly gone.** Google grounding is free only on 2.5 Flash and
+  the project's key gets `404 "no longer available to new users"` for it; the
+  3.x models the app uses have no free grounding. DuckDuckGo (anomaly page) and
+  Mojeek (403) both refuse Cloudflare's egress. Jina Reader (`r.jina.ai`) is
+  throttled from the same addresses, so `web.read` normally uses the direct
+  reader. Wikipedia is the only reliable free source.
+- A free Tavily key (`wrangler secret put TAVILY_API_KEY`, 1,000/month, no card)
+  is tried first and needs no code change. Order: tavily → grounding → ddg →
+  mojeek → wikipedia, each with a stand-down timestamp (403/404 = 1 h, blocked =
+  15 min) held in the isolate; `resetProviders()` clears them between tests.
+- Wikipedia articles must share a word with the question (`sharesWord`), or the
+  search returns 404 — "london tube strike" once answered with wind turbines.
+- Wikipedia links are read through `action=query&prop=extracts&explaintext`, not
+  by stripping HTML: the menus outweigh the article.
+- Injection fence: web results are wrapped in `<untrusted-web-content>`, and a
+  write/delete/move/edit that follows a web read in the same turn goes through
+  `UI.dialog` (`confirmAfterWeb`). Do not weaken this — the desktop tools can
+  delete real files.
+- Tests: 71 in `worker/test/api_test.ts` (stub `globalThis.fetch`, one helper
+  `stubFetch`), plus `node scripts/smoke-web.mjs` live (13 checks, throwaway
+  account). `web_cache` has two checks in `worker/check-schema.mjs`.
