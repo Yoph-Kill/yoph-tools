@@ -46,7 +46,11 @@
   *Yoph AI access* (ask/allow/off) is the only gate. Yoph documents are **not** read from disk: the
   prompt sends the model to `list_files`/`read_file` (the folder is already synced). Kept guards:
   `refuseRoot()` (a drive root can't be deleted or a move destination), hidden-file filter,
-  `SEARCH_DIRS = 2000`. Website side is `assets/ai.js?v=85`.
+  `SEARCH_DIRS = 2000`. Website side is `assets/ai.js?v=87`.
+- **Never put a literal user name in the assistant prompt.** `C:\\Users\\ada` as an example got
+  copied verbatim into tool calls, and the model then reworded "There is no folder at X" into
+  "Windows would not open X". The app has a `home` action (1.4.8) that returns the real home path,
+  user name and existing folders; the prompt tells the model to call `desktop_home` first.
 - **`desktop_list` of a drive root fails on Windows unless locked entries are skipped.** `C:\`
   holds `DumpStack.log.tmp` (EPERM even for its owner), so one failed `stat` used to sink the whole
   folder. `entryOf()` returns null for EPERM/EACCES/EBUSY/ENOENT/ELOOP and `listFolder` counts them
