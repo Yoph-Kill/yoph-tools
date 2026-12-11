@@ -368,3 +368,12 @@
   `sessionStorage['yoph.outage']` so the reason paints before the first request.
 - Style: the badge dot is neutral when up and takes the accent only when something
   is not — STYLE.md allows no success/danger hue.
+
+## Downloads page (2026-12-11)
+- `downloads.html` carries two products: Yoph (the desktop app, assets from `desktop-v*`
+  releases in this repo) and Yophuim (the browser, `Yoph-Kill/yophuim`, no installers yet,
+  so its buttons go to `/releases/latest` and the size line says "first builds").
+- `.download-meta` is card-footer styling (`margin-top: auto !important`); a links line
+  outside a card needs its own `.downloads-links`, or it pins itself to the last bullet.
+- One accent fill per group: Windows `primary`, macOS `outline`, Intel `ghost`. Platform
+  names inside a section are `h3` under its `h2`.
