@@ -352,9 +352,18 @@
   in yoph-tools, so no PAT and no access to the private yoph-desktop repo is needed.
 - Tests: `node --test tools/status.test.mjs` (9 cases). Runs in the workflow before
   the generator, so a broken merge rule fails the job, not the page.
-- Gotcha that cost a bug: `site.css` has `.app { display: flex }`, so never use
-  `app` as a bare modifier class — the history items use `is-app`/`is-site`.
-- `Status` is in the rail (`NAV_BOTTOM`, icon `monitoring`, `ui.js` now `v=90`), on
-  `signin.html` ("Having trouble?") and on `offline.html` ("See status").
+- Gotchas that each cost a bug: `site.css` owns `.app { display: flex }` (so no
+  bare `app` modifier) and `.dot { position: absolute; top: 50% }` (the timeline's
+  dot). Any new dot-like element needs its own name — the badge uses `.status-dot`.
+- `Status` is in the rail (`NAV_BOTTOM`, icon `monitoring`, `ui.js` now `v=90`) and
+  in Settings → About (`app-settings.js`). It is not on the sign-in page.
+- The page carries no lede and no timeline dots: the rows and the list say it.
+- A banner carries trouble, first match wins: `health.offline` (message + `until`),
+  the reason stashed by `cloud.js`, the live probe failing, or 2+ entries in
+  `service.failures` within the hour. `tools/status.mjs` records failures (a week,
+  cap 50) and still writes only when history, state or failures moved.
+- `offline.html` is gone. `cloud.js` `goOffline()` sends a closed site to
+  `status.html` (exempt in `exemptPage()`) and leaves `{message, until, at}` in
+  `sessionStorage['yoph.outage']` so the reason paints before the first request.
 - Style: the badge dot is neutral when up and takes the accent only when something
   is not — STYLE.md allows no success/danger hue.
