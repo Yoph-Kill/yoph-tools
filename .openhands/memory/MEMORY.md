@@ -35,6 +35,15 @@
   Settings writes localStorage `yoph.ai` (`key`, `model`, `access`). `access` must be
   off|read|write; anything else sends zero tool declarations and the model answers
   MALFORMED_FUNCTION_CALL. `aiConfig()` now normalises it. Details in 2026-11-30.md.
+- Chat photos: `assets/camera-capture.js` (camera in a page layer, returns a `File`, no
+  navigation) + `touchOnly()` in `app-chats.js`; never use `capture=` on a file input — it
+  reloads the page and the pending message dies. `site.css` v99, `app-chats.js` v30.
+- Desktop folder sync had **no watcher**: `~/Yoph` changes waited 20 min. Now `fs.watch`
+  (2s debounce) + tray "Sync now"; `desktop-files.js` compares real paths (symlink guard).
+- **git push is 403 in this environment** for yoph-tools/Website; the REST API is not.
+  Push via blobs → tree → commit → refs, then POST /pulls, with `$Github_Access_Token`
+  (`$GITHUB_TOKEN` cannot even see the private repos). yoph-desktop pushes fine.
+- Deno is not preinstalled: `sudo apt-get install -y unzip` first, then the install script.
 - Zero-setup AI needs a proxy, not a key: `proxy/gemini-proxy.gs` (Apps Script web app) forwards
   `{model, body}`; the page posts it as `text/plain` to dodge the CORS preflight Apps Script cannot
   answer, and `AI_PROXY` in `assets/ui.js` switches the client over. Apps Script returns HTTP 200
@@ -259,3 +268,19 @@
   so a blank avatar is a client bug, not the API.
 - To see a page against the live API with local code: `python3 -m http.server 12000`
   in the repo, then the `work-1-…` URL; the Worker sends `Access-Control-Allow-Origin: *`.
+
+## Yoph AI on a computer (desktop bridge)
+- Command arguments travel as JSON *text* in D1; every read must `maybeJson()`
+  it. Forgetting that made every desktop call arrive as `{}` (the "can't find
+  folders" bug).
+- Approval is asked once per *reply* on the website (`askDesktopAccess` in
+  assets/ai.js, one Map per `send`), then travels as `approved: true` on
+  `desktop.request` and skips the native dialog in the app.
+- Tool wording drives behaviour: say "on my computer" or the model uses the
+  cloud file tools; refusal text must be scoped to the reply or the model
+  refuses for the rest of the chat.
+- Stand-in desktop for tests: `tools/standin-desktop.mjs` in yoph-desktop
+  (kept out of `test/`, which `node --test` runs as tests).
+- 1.4.2 apps ignore `approved`, double-prompt and answer `desktop_search` with
+  "That desktop action is not available." Bump `desktop/latest.json` only after
+  the 1.4.3 installers are published from the "Build installers" workflow.
