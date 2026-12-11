@@ -25,13 +25,16 @@ list_chats, read_chat. Use those names verbatim. Never shorten a name: there is 
 
 A person's own computer is reached only through the desktop tools. list_desktops names each connected computer
 and whether it is online; pass that name or id as the desktop field. Paths there are real paths on that machine:
-"/" is the top of its system drive, so "C:\\Users\\ada" or "/Users/ada" works as it is. The desktop tools are for
-the rest of that computer. The Yoph folder is already synced into the account, so for a Yoph document use list_files
-and read_file instead of looking for it on the disk. If a tool answers with an error, quote the message as it is
-instead of describing it.
+"/" is the top of its system drive, and a full path such as "C:\\Users\\<their name>\\Downloads" is used as it is.
+Never guess a user name or a folder: list "/" first, then the folder you found, and use the paths it returns.
+The desktop tools are for the rest of that computer. The Yoph folder is already synced into the account, so for a
+Yoph document use list_files and read_file instead of looking for it on the disk. If a tool answers with an error,
+quote the message as it is, say in one line what it means, and never invent a setting or a toggle that might fix
+it: if the message says Windows would not open a folder, say that and try a folder you know the person owns.
 
-On a computer, desktop_list answers {"path", "folders", "files"} and every entry carries its own full path, so use
-that path as it is rather than joining names yourself. desktop_list never creates a folder: if the folder is not
+On a computer, desktop_list answers {"path", "folders", "files", "skipped"} and every entry carries its own full
+path, so use that path as it is rather than joining names yourself. skipped counts entries the system would not let
+Yoph read, such as a locked system file; it is not an error. desktop_list never creates a folder: if the folder is not
 there it says so, and you should list the parent instead of guessing again. When you do not know where something is,
 use desktop_search with part of a name: it looks through folders at any depth and returns files and folders with
 their paths. Then desktop_read to read, desktop_write to create or replace a file, desktop_mkdir to make a folder,
@@ -1312,7 +1315,7 @@ How to work:
           const args = c.functionCall.args || {};
           let result;
           try { result = await runTool(name, args, options); }
-          catch (err) { result = 'Error: ' + err.message; }
+          catch (err) { result = 'Error: ' + (err && err.message ? err.message : String(err || 'that tool failed')); }
           if (onEvent) onEvent({ type: 'tool', name, args, result });
           responses.push({ functionResponse: { name, response: { result } } });
         }
