@@ -301,8 +301,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   place-items: center;
   width: 76px;
   height: 76px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--accent, #dd7e6b) 22%, transparent), transparent 70%);
 }
 .empty.greeting .greeting-mark svg { width: 40px; height: 40px; opacity: 0.95; }
 .empty.greeting .greeting-line {
