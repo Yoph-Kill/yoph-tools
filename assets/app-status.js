@@ -13,6 +13,7 @@
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   let entries = [];
+  let failures = [];
   let shown = PAGE_SIZE;
   let area = 'all';
 
@@ -63,7 +64,7 @@
         ok,
         ms: Date.now() - started,
         note: ok ? (body.offline ? 'Running, with a notice up' : 'Answering') : 'Answered ' + res.status,
-        when: body && body.time,
+        health: body || null,
       };
     } catch {
       return { ok: false, ms: Date.now() - started, note: 'Could not be reached' };
@@ -109,15 +110,77 @@
     cell.innerHTML = '<b>' + head + '</b>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '');
   }
 
-  function paintNow(results) {
+  function paintNow(results, health) {
     const all = results.filter(Boolean);
     const down = all.filter(check => !check.ok).length;
-    const state = down === 0 ? 'up' : (down === all.length ? 'down' : 'partial');
+    const state = health && health.offline ? 'down'
+      : down === 0 ? 'up' : (down === all.length ? 'down' : 'partial');
     const badge = $('status-now');
     const text = $('status-now-text');
     badge.className = 'status-now ' + state;
-    text.textContent = state === 'up' ? 'All systems up'
+    text.textContent = health && health.offline ? 'Offline'
+      : state === 'up' ? 'All systems up'
       : state === 'down' ? 'Down' : 'Partly up';
+  }
+
+  /* ---------------------------------------------------------------- banner */
+
+  function timeOf(iso) {
+    const when = new Date(iso);
+    if (isNaN(when)) return '';
+    return when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function showBanner(title, text) {
+    const box = $('status-banner');
+    if (!box) return;
+    if (!title) {
+      box.hidden = true;
+      return;
+    }
+    $('status-banner-title').textContent = title;
+    $('status-banner-text').textContent = text;
+    box.hidden = false;
+  }
+
+  /* cloud.js leaves the reason here when it sends a closed site to this page,
+     so the message is on screen before the first request comes back. */
+  function stashedOutage() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('yoph.outage') || 'null');
+      if (!saved || Date.now() - Number(saved.at || 0) > 30 * 60 * 1000) return '';
+      const until = saved.until ? ' Back by ' + timeOf(saved.until) + '.' : '';
+      return String(saved.message || 'The service is taking a short break.') + until;
+    } catch {
+      return '';
+    }
+  }
+
+  /* Trouble is three things, in order of how sure we are: the service says it
+     is closed, it does not answer this browser, or the checks recorded by the
+     half-hourly job show it failing again and again. */
+  function paintBanner(api) {
+    const health = (api && api.health) || null;
+    if (health && health.offline) {
+      const until = health.until ? ' Back by ' + timeOf(health.until) + '.' : '';
+      showBanner('Yoph is offline', String(health.message || 'The service is taking a short break.') + until);
+      return;
+    }
+    const saved = stashedOutage();
+    if (saved) {
+      showBanner('Yoph is offline', saved);
+      return;
+    }
+    if (api && !api.ok) {
+      showBanner('Experiencing trouble', 'The service is not answering from your browser. Nothing you saved is lost, so try again in a moment.');
+      return;
+    }
+    const hour = failures.filter(failure => Date.now() - Date.parse(failure.at) < 60 * 60 * 1000).length;
+    if (hour >= 2) {
+      showBanner('Experiencing trouble', 'The service missed ' + hour + ' checks in the last hour.');
+      return;
+    }
+    showBanner('', '');
   }
 
   async function runChecks() {
@@ -131,7 +194,8 @@
         ? '<b>' + esc(app.version) + '</b><div class="sub">Latest release</div>'
         : '<b>—</b><div class="sub">' + esc(app.note) + '</div>';
     }
-    paintNow([api, site]);
+    paintNow([api, site], api.health);
+    paintBanner(api);
     return { api, site };
   }
 
@@ -142,7 +206,7 @@
     const label = entry.area === 'app' ? 'App' : 'Website';
     const version = entry.version ? ' ' + esc(entry.version) : '';
     /* Not "app"/"site": site.css already gives .app a flex shell. */
-    return '<li class="status-item ' + (entry.area === 'app' ? 'is-app' : 'is-site') + '">'
+    return '<li class="status-item">'
       + '<div class="status-meta">'
       + '<span class="chip">' + label + version + '</span>'
       + '<time datetime="' + esc(entry.at) + '" title="' + esc(exact(entry.at)) + '">' + esc(ago(entry.at)) + '</time>'
@@ -172,12 +236,7 @@
       if (!res.ok) throw new Error('no file');
       const body = await res.json();
       entries = Array.isArray(body.history) ? body.history : [];
-      const recorded = body.service && body.service.checkedAt;
-      const note = $('status-recorded');
-      if (note && recorded) {
-        note.textContent = 'Last recorded ' + ago(recorded) + '.';
-        note.hidden = false;
-      }
+      failures = (body.service && Array.isArray(body.service.failures)) ? body.service.failures : [];
     } catch {
       entries = [];
     }

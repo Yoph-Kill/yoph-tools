@@ -158,6 +158,26 @@ async function probes() {
 
 /* -------------------------------------------------------------------- main */
 
+const FAILURE_DAYS = 7;
+const FAILURE_MAX = 50;
+
+/* Only failures are kept: a run that answers well has nothing to add to the
+   record, and the page reads the last hour of these to decide whether to raise
+   the banner. */
+export function failuresFor(previous, checks, at) {
+  const before = (previous && previous.service && Array.isArray(previous.service.failures))
+    ? previous.service.failures : [];
+  const seen = new Set(before.map(failure => failure.at + '|' + failure.name));
+  const fresh = checks
+    .filter(check => !check.ok)
+    .map(check => ({ at, name: check.name, code: check.code }))
+    .filter(failure => !seen.has(failure.at + '|' + failure.name));
+  const since = Date.parse(at) - FAILURE_DAYS * 864e5;
+  return [...before, ...fresh]
+    .filter(failure => Date.parse(failure.at) > since)
+    .slice(-FAILURE_MAX);
+}
+
 export function build(previous, { history, checks, at }) {
   const service = previous && previous.service ? previous.service : {};
   const state = stateOf(checks);
@@ -171,6 +191,7 @@ export function build(previous, { history, checks, at }) {
       since: state === service.state ? String(service.since || at) : at,
       checkedAt: at,
       checks: checks.map(({ name, url, ok, ms, code }) => ({ name, url, ok, ms, code })),
+      failures: failuresFor(previous, checks, at),
     },
     history,
   };
@@ -208,11 +229,15 @@ async function main() {
     return;
   }
   /* A timestamp changes on every run, so the file is only written when the
-     history or the state actually moved. Otherwise a half-hourly job would
-     commit a half-hourly diff for nobody. */
+     history, the state or the failure record actually moved. Otherwise a
+     half-hourly job would commit a half-hourly diff for nobody. */
   const sameHistory = previous && JSON.stringify(previous.history) === JSON.stringify(next.history);
   const sameState = previous && previous.service && previous.service.state === next.service.state;
-  if (sameHistory && sameState) {
+  /* Raw, so a file written before this field existed is rewritten once to
+     carry it. */
+  const sameFailures = previous && previous.service
+    && JSON.stringify(previous.service.failures) === JSON.stringify(next.service.failures);
+  if (sameHistory && sameState && sameFailures) {
     console.log('status.json is unchanged');
     return;
   }

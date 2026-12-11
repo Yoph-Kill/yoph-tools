@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bullets, pickReleases, pickUpdates, merge, stateOf, build } from './status.mjs';
+import { bullets, pickReleases, pickUpdates, merge, stateOf, build, failuresFor } from './status.mjs';
 
 test('a bullet list becomes notes, and code is not quoted', () => {
   const body = [
@@ -74,6 +74,24 @@ test('the history is capped', () => {
     at: new Date(Date.UTC(2026, 0, 1) + index * 60000).toISOString(),
   }));
   assert.equal(merge([], many).length, 80);
+});
+
+test('only failures are recorded, once each, and old ones fall away', () => {
+  const broken = [
+    { name: 'api', url: 'u', ok: false, ms: 5, code: 0 },
+    { name: 'site', url: 'u', ok: true, ms: 5, code: 200 },
+  ];
+  const first = failuresFor(null, broken, '2026-12-11T00:00:00Z');
+  assert.deepEqual(first, [{ at: '2026-12-11T00:00:00Z', name: 'api', code: 0 }]);
+
+  const healthy = failuresFor({ service: { failures: first } }, [{ name: 'api', ok: true }], '2026-12-11T00:30:00Z');
+  assert.deepEqual(healthy, first, 'a good run adds nothing and forgets nothing');
+
+  const twice = failuresFor({ service: { failures: first } }, broken, '2026-12-11T01:00:00Z');
+  assert.equal(twice.length, 2, 'a second failure is a second entry');
+
+  const later = failuresFor({ service: { failures: twice } }, [{ name: 'api', ok: true }], '2026-12-20T00:00:00Z');
+  assert.deepEqual(later, [], 'anything older than a week is dropped');
 });
 
 test('state is up, down, or partial', () => {

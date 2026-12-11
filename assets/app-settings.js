@@ -285,6 +285,12 @@
         control: `<a class="btn ghost sm" href="help.html#/privacy">Read more</a>`,
       }) +
       row({
+        keys: 'status uptime outage trouble about',
+        label: 'Status',
+        desc: 'Is Yoph up, and what changed lately.',
+        control: `<a class="btn ghost sm" href="status.html">Open status</a>`,
+      }) +
+      row({
         keys: 'download desktop app windows mac installer about',
         label: 'Desktop app',
         desc: 'Windows and macOS installers.',
