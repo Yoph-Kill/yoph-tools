@@ -56,4 +56,4 @@ Nothing extra to do. Publishing a release tagged `desktop-vX.Y.Z` and merging it
 
 - The page is deliberately outside the app shell: no `cloud.js`, no rail, no session. That is what keeps it reachable when the API is not — and why it is the page a closed site lands on.
 - `status.html` carries its own styles, so a change here does not need a `site.css` version bump.
-- `Status` sits in the rail for signed-in people and in Settings, under About.
+- `Status` is reachable from Settings, under About, and from a closed site, which lands here.

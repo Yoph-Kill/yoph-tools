@@ -355,8 +355,9 @@
 - Gotchas that each cost a bug: `site.css` owns `.app { display: flex }` (so no
   bare `app` modifier) and `.dot { position: absolute; top: 50% }` (the timeline's
   dot). Any new dot-like element needs its own name — the badge uses `.status-dot`.
-- `Status` is in the rail (`NAV_BOTTOM`, icon `monitoring`, `ui.js` now `v=90`) and
-  in Settings → About (`app-settings.js`). It is not on the sign-in page.
+- `Status` is reachable from Settings → About (`app-settings.js`) and from a closed
+  site. It is deliberately not in the rail, not on the sign-in page, not on the
+  home page (`ui.js` now `v=91`).
 - The page carries no lede and no timeline dots: the rows and the list say it.
 - A banner carries trouble, first match wins: `health.offline` (message + `until`),
   the reason stashed by `cloud.js`, the live probe failing, or 2+ entries in
