@@ -46,7 +46,13 @@
   *Yoph AI access* (ask/allow/off) is the only gate. Yoph documents are **not** read from disk: the
   prompt sends the model to `list_files`/`read_file` (the folder is already synced). Kept guards:
   `refuseRoot()` (a drive root can't be deleted or a move destination), hidden-file filter,
-  `SEARCH_DIRS = 2000`. Website side is `assets/ai.js?v=84`.
+  `SEARCH_DIRS = 2000`. Website side is `assets/ai.js?v=85`.
+- **`desktop_list` of a drive root fails on Windows unless locked entries are skipped.** `C:\`
+  holds `DumpStack.log.tmp` (EPERM even for its owner), so one failed `stat` used to sink the whole
+  folder. `entryOf()` returns null for EPERM/EACCES/EBUSY/ENOENT/ELOOP and `listFolder` counts them
+  in `skipped`. Diagnose desktop failures by querying D1 directly:
+  `select action, status, error from desktop_commands order by created_at desc` via the Cloudflare
+  API (`/accounts/<id>/d1/database/<db>/query`) — that is how the real cause was found.
 - **git push works, but only with the right username.** The runtime helper
   (`~/.openhands/git-credential-helper`, wired in `~/.gitconfig` as
   `credential.https://github.com.username = x-access-token`) hands out an installation
