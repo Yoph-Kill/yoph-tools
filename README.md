@@ -29,6 +29,7 @@ help.html           help library            help-*.html        redirects to #/sl
 signin.html         sign in                 signup.html        create an account
 share.html          landing page for a share link
 downloads.html      public desktop app downloads
+status.html         public status page: is it up, and what changed
 desktop/            latest.json, the desktop update manifest
 assets/             site.css, ui.js (shell, theme, preferences), viewport.js
                     (phone keyboard and safe-area sizing), vfs.js (tree),
@@ -42,8 +43,10 @@ assets/             site.css, ui.js (shell, theme, preferences), viewport.js
 supabase/           the `api` edge function, tests and migrations
 server/             optional Apps Script archive endpoint
 proxy/              legacy Gemini proxy, unused by the current client
-tools/              build_help.py, build_seed.py, build_icons.py
+tools/              build_help.py, build_seed.py, build_icons.py, status.mjs
 seed.json           folders a new account starts with
+status.json         the update history the status page reads (written by
+                    .github/workflows/status.yml, do not edit by hand)
 ```
 
 ## Accounts, sync and sharing
@@ -57,6 +60,10 @@ Chats reuses this system for membership. A group is a small JSON file in `/data/
 Messages are not kept in that file. Each one is a row in `chat_messages`, so a send writes one small row instead of rewriting the whole conversation. The page pulls messages after the last `seq` it has, sends optimistically, retries with a `clientId` so a lost reply does not duplicate, and keeps sending in order while Yoph AI is answering. Click a message to reply to it.
 
 The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 15 MB file limit and a 400 MB account limit. When Google Drive is configured, files over 3 MB, or files that would push resident database files past about 10 MB, go to Drive and are indexed in Supabase; the browser fetches them through the API. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
+
+## Status page
+
+`status.html` is public and needs no account. It asks the service how it is from the browser, and lists every desktop release and every merged pull request as one history, newest first. `.github/workflows/status.yml` keeps that history current by running `tools/status.mjs` every half hour; see [docs/status-page.md](docs/status-page.md).
 
 ## Admin panel
 

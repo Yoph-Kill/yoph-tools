@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
+<title>Status — Yoph Suite</title>
+<meta name="description" content="Whether Yoph is up right now, and every change to the app and the website, newest first. No account needed.">
+<script>try{var t=localStorage.getItem('yoph.theme');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}</script>
+<link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/site.css?v=100">
+<style>
+  .status-wrap { width: min(100%, 820px); margin: 0 auto; padding: 22px 20px 64px; }
+  .status-top { display: flex; align-items: center; gap: 10px; padding: 6px 2px 26px; }
+  .status-top .brand { margin: 0; }
+  .status-top .links { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 13.5px; }
+  .status-top .links a { color: var(--dim); text-decoration: none; }
+  .status-top .links a:hover { color: var(--text); }
+
+  .status-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  .status-head h1 { margin: 0; font-size: 30px; letter-spacing: -.03em; }
+  .status-lede { margin: 0 0 22px; color: var(--dim); font-size: 13.5px; }
+
+  .status-now { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: var(--surface-2); color: var(--text); }
+  .status-now .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .status-now.up .dot { background: #3f9b6b; }
+  .status-now.down .dot { background: #c2564b; }
+  .status-now.partial .dot { background: #c98a3c; }
+
+  .status-rows { padding: 4px 18px; }
+  .status-row { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .status-row:last-child { border-bottom: 0; }
+  .status-row .name { font-weight: 550; font-size: 14px; }
+  .status-row .sub { color: var(--dim); font-size: 12.5px; margin-top: 2px; }
+  .status-row .state { margin-left: auto; text-align: right; font-size: 12.5px; color: var(--dim); }
+  .status-row .state b { color: var(--text); font-weight: 600; }
+
+  .status-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 34px 0 14px; }
+  .status-tools h2 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+  .status-tools .segmented { margin-left: auto; }
+
+  .status-history { list-style: none; margin: 0; padding: 0; }
+  .status-item { position: relative; padding: 0 0 20px 26px; }
+  .status-item::before { content: ''; position: absolute; left: 4px; top: 6px; bottom: -4px; width: 1px; background: var(--line); }
+  .status-item:last-child::before { display: none; }
+  .status-item::after { content: ''; position: absolute; left: 0; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line-2, var(--line)); }
+  .status-item.is-app::after { border-color: var(--accent); }
+  .status-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
+  .status-meta .chip { font-size: 11px; }
+  .status-title { margin: 4px 0 0; font-size: 14.5px; font-weight: 550; }
+  .status-title a { color: inherit; text-decoration: none; }
+  .status-title a:hover { text-decoration: underline; }
+  .status-notes { margin: 6px 0 0; padding-left: 18px; color: var(--dim); font-size: 13px; line-height: 1.55; }
+  .status-more { margin-top: 4px; }
+  .status-empty { color: var(--dim); font-size: 13.5px; padding: 18px 0; }
+  @media (max-width: 620px) {
+    .status-row { align-items: flex-start; }
+    .status-row .state { text-align: left; margin-left: 0; }
+    .status-row { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<div class="status-wrap">
+
+  <div class="status-top">
+    <a class="brand" href="index.html"><img src="Profile-Hero.png" alt="" width="26" height="26"><span class="name">Yoph Suite</span></a>
+    <div class="links">
+      <a href="index.html">Open Yoph</a>
+      <a href="help.html">Help</a>
+      <a href="downloads.html">Download</a>
+    </div>
+  </div>
+
+  <div class="status-head">
+    <h1>Status</h1>
+    <span class="status-now" id="status-now" aria-live="polite"><span class="dot"></span><span id="status-now-text">Checking…</span></span>
+  </div>
+  <p class="status-lede">This page needs no account. It checks the service from your browser each time you open it, and lists every change to the app and the website, newest first. <span id="status-recorded" hidden></span></p>
+
+  <section class="card status-rows" aria-label="Service state">
+    <div class="status-row" id="row-api">
+      <div>
+        <div class="name">Service</div>
+        <div class="sub">Accounts, files, chats and the assistant</div>
+      </div>
+      <div class="state" data-state><b>Checking…</b></div>
+    </div>
+    <div class="status-row" id="row-site">
+      <div>
+        <div class="name">Website</div>
+        <div class="sub">The pages you are reading</div>
+      </div>
+      <div class="state" data-state><b>Checking…</b></div>
+    </div>
+    <div class="status-row" id="row-app">
+      <div>
+        <div class="name">Desktop app</div>
+        <div class="sub">Yoph for Windows and macOS</div>
+      </div>
+      <div class="state" data-state><b>—</b></div>
+    </div>
+  </section>
+
+  <div class="status-tools">
+    <h2>Updates</h2>
+    <div class="segmented" id="status-filter" role="group" aria-label="Filter updates">
+      <button type="button" class="on" data-area="all">Everything</button>
+      <button type="button" data-area="app">App</button>
+      <button type="button" data-area="site">Website</button>
+    </div>
+  </div>
+
+  <ol class="status-history" id="status-history" aria-live="polite">
+    <li class="status-empty">Loading…</li>
+  </ol>
+  <div class="status-more"><button class="btn ghost sm" id="status-more" type="button" hidden>Show older updates</button></div>
+
+  <noscript><p class="status-empty">The checks and the list need JavaScript. The history itself is in <a href="status.json">status.json</a>.</p></noscript>
+
+</div>
+<script src="assets/app-status.js?v=1"></script>
+<script src="assets/viewport.js?v=1"></script>
+</body>
+</html>

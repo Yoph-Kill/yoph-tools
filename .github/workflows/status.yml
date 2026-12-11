@@ -1,0 +1,50 @@
+name: Status
+
+# Keeps status.json current: what changed in the app and the website, and
+# whether the service answered. The page reads that file, so this is the only
+# job that needs to run — no server, no login, nothing to deploy by hand.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# One run at a time: two jobs writing status.json would race on the push.
+concurrency:
+  group: status
+  cancel-in-progress: false
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Test the generator
+        run: node --test tools/status.test.mjs
+
+      - name: Probe and collect
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/status.mjs
+
+      - name: Commit when something moved
+        run: |
+          if git diff --quiet -- status.json; then
+            echo "nothing changed"
+            exit 0
+          fi
+          git config user.name "yoph-status"
+          git config user.email "status@yoph-tools.invalid"
+          git add status.json
+          git commit -m "Status: record what changed"
+          git push
