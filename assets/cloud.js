@@ -1073,8 +1073,8 @@ const Cloud = (() => {
     return adapter;
   }
 
-  /* A closed site sends the page to the notice, and clears the cached answer
-     first so the notice's "Try again" cannot bounce straight back here. */
+  /* A closed site sends the page to the status page, which shows the reason, and
+     clears the cached answer first so a reload cannot bounce straight back here. */
   function goOffline(data) {
     outage = {
       message: String(data && data.message || ''),
@@ -1082,16 +1082,23 @@ const Cloud = (() => {
     };
     getAdapter().stopPolling();
     try { sessionStorage.removeItem('yoph.status'); } catch (_) { /* storage is optional */ }
+    /* The status page draws the reason from here before its first request
+       comes back, so the message is never a blank moment. */
+    try {
+      sessionStorage.setItem('yoph.outage', JSON.stringify({
+        message: outage.message, until: outage.until, at: Date.now(),
+      }));
+    } catch (_) { /* storage is optional */ }
     /* A tool that has already painted must not flash under the notice. */
     if (document.documentElement) document.documentElement.style.visibility = 'hidden';
-    location.replace('offline.html');
+    location.replace('status.html');
   }
 
-  /* The pages that stay reachable while the doors are closed: the notice
+  /* The pages that stay reachable while the doors are closed: the status page
      itself, sign-in, and the admin page that can open them again. */
   function exemptPage() {
     const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-    return file === 'offline.html' || file === 'admin.html'
+    return file === 'status.html' || file === 'admin.html'
       || file === 'signin.html' || file === 'signup.html';
   }
 

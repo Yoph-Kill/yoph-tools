@@ -19,16 +19,19 @@
   .status-top .links a { color: var(--dim); text-decoration: none; }
   .status-top .links a:hover { color: var(--text); }
 
-  .status-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  .status-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
   .status-head h1 { margin: 0; font-size: 30px; letter-spacing: -.03em; }
-  .status-lede { margin: 0 0 22px; color: var(--dim); font-size: 13.5px; }
+
+  .status-banner { background: var(--accent-soft); border-radius: 16px; padding: 15px 18px; margin: 0 0 18px; }
+  .status-banner-title { font-size: 14px; font-weight: 600; color: var(--accent); }
+  .status-banner-text { margin: 4px 0 0; font-size: 13.5px; color: var(--text); line-height: 1.55; }
 
   .status-now { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: var(--surface-2); color: var(--text); }
-  .status-now .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .status-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
   /* Quiet when all is well; the one accent appears only when something is not.
      STYLE.md allows no second hue for success or danger. */
-  .status-now.up .dot { background: var(--dim); }
-  .status-now.down .dot, .status-now.partial .dot { background: var(--accent); }
+  .status-now.up .status-dot { background: var(--dim); }
+  .status-now.down .status-dot, .status-now.partial .status-dot { background: var(--accent); }
 
   .status-rows { padding: 4px 18px; }
   .status-row { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
@@ -43,11 +46,8 @@
   .status-tools .segmented { margin-left: auto; }
 
   .status-history { list-style: none; margin: 0; padding: 0; }
-  .status-item { position: relative; padding: 0 0 20px 26px; }
-  .status-item::before { content: ''; position: absolute; left: 4px; top: 6px; bottom: -4px; width: 1px; background: var(--line); }
-  .status-item:last-child::before { display: none; }
-  .status-item::after { content: ''; position: absolute; left: 0; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line-2, var(--line)); }
-  .status-item.is-app::after { border-color: var(--accent); }
+  .status-item { padding: 0 0 18px; }
+  .status-item + .status-item { border-top: 1px solid var(--line); padding-top: 16px; }
   .status-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
   .status-meta .chip { font-size: 11px; }
   .status-title { margin: 4px 0 0; font-size: 14.5px; font-weight: 550; }
@@ -77,9 +77,12 @@
 
   <div class="status-head">
     <h1>Status</h1>
-    <span class="status-now" id="status-now" aria-live="polite"><span class="dot"></span><span id="status-now-text">Checking…</span></span>
+    <span class="status-now" id="status-now" aria-live="polite"><span class="status-dot"></span><span id="status-now-text">Checking…</span></span>
   </div>
-  <p class="status-lede">This page needs no account. It checks the service from your browser each time you open it, and lists every change to the app and the website, newest first. <span id="status-recorded" hidden></span></p>
+  <div class="status-banner" id="status-banner" role="status" aria-live="polite" hidden>
+    <div class="status-banner-title" id="status-banner-title"></div>
+    <p class="status-banner-text" id="status-banner-text"></p>
+  </div>
 
   <section class="card status-rows" aria-label="Service state">
     <div class="status-row" id="row-api">
