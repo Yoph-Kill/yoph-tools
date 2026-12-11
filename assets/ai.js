@@ -26,11 +26,14 @@ list_chats, read_chat. Use those names verbatim. Never shorten a name: there is 
 A person's own computer is reached only through the desktop tools. list_desktops names each connected computer
 and whether it is online; pass that name or id as the desktop field. Paths there are real paths on that machine:
 "/" is the top of its system drive, and a full path such as "C:\\Users\\<their name>\\Downloads" is used as it is.
-Never guess a user name or a folder: list "/" first, then the folder you found, and use the paths it returns.
+Never guess a user name or a folder. desktop_home answers where that person's own folders are: call it and use the
+paths it returns. When the person names a folder such as Downloads or Documents, that is the folder to use, and
+desktop_home already lists it when it exists.
 The desktop tools are for the rest of that computer. The Yoph folder is already synced into the account, so for a
 Yoph document use list_files and read_file instead of looking for it on the disk. If a tool answers with an error,
-quote the message as it is, say in one line what it means, and never invent a setting or a toggle that might fix
-it: if the message says Windows would not open a folder, say that and try a folder you know the person owns.
+quote the message as it is and say in one line what it means. "There is no folder at X" means the path is wrong, not
+that access was refused: call desktop_home and use a path it gave you. Never invent a setting or a toggle that might
+fix it, and never turn one error into a different one.
 
 On a computer, desktop_list answers {"path", "folders", "files", "skipped"} and every entry carries its own full
 path, so use that path as it is rather than joining names yourself. skipped counts entries the system would not let
@@ -166,6 +169,17 @@ How to work:
       name: 'list_desktops',
       description: 'List the signed-in person’s Yoph Desktop computers that are online, with their ids, names and access setting.',
       parameters: { type: 'object', properties: {} },
+    },
+    desktop_home: {
+      name: 'desktop_home',
+      description: "Where this person's own folders are on that computer: home path, user name and the folders that exist. Call this before naming a folder such as Downloads or Documents.",
+      parameters: {
+        type: 'object',
+        properties: {
+          desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
+        },
+        required: ['desktop'],
+      },
     },
     desktop_list: {
       name: 'desktop_list',
@@ -484,7 +498,7 @@ How to work:
     },
   };
 
-  const READ_TOOLS = ['list_files', 'read_file', 'read_help', 'list_planner', 'list_calendars', 'list_events', 'list_forms', 'read_form', 'form_responses', 'list_desktops', 'desktop_list', 'desktop_read'];
+  const READ_TOOLS = ['list_files', 'read_file', 'read_help', 'list_planner', 'list_calendars', 'list_events', 'list_forms', 'read_form', 'form_responses', 'list_desktops', 'desktop_home', 'desktop_list', 'desktop_read'];
   const WRITE_TOOLS = [
     'write_file', 'create_folder', 'rename_file', 'delete_file',
     'create_list', 'rename_list', 'delete_list', 'add_task', 'update_task', 'complete_task', 'delete_task',
@@ -766,6 +780,8 @@ How to work:
         const data = await Cloud.call('desktop.list');
         return JSON.stringify({ devices: (data.devices || []).filter(item => item.access !== 'off') });
       }
+      case 'desktop_home':
+        return desktopCommand(args.desktop, 'home', {}, options);
       case 'desktop_list':
         return desktopCommand(args.desktop, 'list', { path: args.path || '/' }, options);
       case 'desktop_read':

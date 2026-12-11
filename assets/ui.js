@@ -651,19 +651,27 @@ const UI = (() => {
     }
     chip.setAttribute('role', 'status');
     let doneTimer = 0;
-    let wasBusy = false;
+    let startTimer = 0;
+    let shown = false;
+    /* A poll that answers in 60ms should not make the face flicker, so the
+       ring waits a moment; a save, which crosses the network, shows in full. */
     Cloud.onBusy(count => {
-      const busyNow = count > 0;
-      clearTimeout(doneTimer);
-      chip.classList.toggle('is-syncing', busyNow);
-      if (busyNow) {
-        wasBusy = true;
+      if (count > 0) {
+        clearTimeout(doneTimer);
         chip.classList.remove('is-done');
-        chip.setAttribute('aria-label', 'Syncing with your account');
+        if (shown || startTimer) return;
+        startTimer = setTimeout(() => {
+          startTimer = 0;
+          shown = true;
+          chip.classList.add('is-syncing');
+          chip.setAttribute('aria-label', 'Saving to your account');
+        }, 140);
         return;
       }
-      if (!wasBusy) return;
-      wasBusy = false;
+      if (startTimer) { clearTimeout(startTimer); startTimer = 0; }
+      if (!shown) return;
+      shown = false;
+      chip.classList.remove('is-syncing');
       chip.classList.add('is-done');
       chip.setAttribute('aria-label', 'Saved to your account');
       doneTimer = setTimeout(() => {
