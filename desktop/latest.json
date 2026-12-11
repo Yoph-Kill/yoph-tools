@@ -1,10 +1,10 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "1.4.5 lets Yoph AI reach the whole computer, if you turn on Reach the whole computer in Settings or the tray menu: it can then use any path, such as C:\\Users\\you\\Downloads, instead of only your Yoph folder. It stays off until you ask. This release also carries 1.4.4's folder watcher, so a file saved by any program reaches your account in seconds.",
+  "notes": "1.4.6 gives Yoph AI the whole computer, with one switch instead of two: paths are real paths, so C:\\Users\\you\\Downloads works as it is, and Reach the whole computer is gone because Yoph AI access already asks. Your Yoph files come from your account, so the assistant no longer looks for them on the disk.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.5/Yoph-Setup-1.4.5.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.5/Yoph-1.4.5.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.5/Yoph-1.4.5-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.6/Yoph-Setup-1.4.6.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.6/Yoph-1.4.6.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.6/Yoph-1.4.6-arm64.dmg"
   }
 }
