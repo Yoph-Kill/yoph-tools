@@ -310,7 +310,7 @@
   "That desktop action is not available." Bump `desktop/latest.json` only after
   the 1.4.3 installers are published from the "Build installers" workflow.
 
-## The assistant's web tools (PR #48, branch assistant-web-tools)
+## The assistant's web tools (merged as 955147e, PR #48)
 - Four Worker actions, all free: `web.search`, `web.read`, `wiki.get`,
   `weather.get`. Code in `worker/src/web.ts`; routes and the daily allowance in
   `worker/src/api.ts` (`spendWeb`); answers cached in `web_cache` (15th table).
