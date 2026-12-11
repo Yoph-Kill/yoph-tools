@@ -1,10 +1,10 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "1.4.3 fixes what Yoph AI could not do with your files: folders that exist are no longer reported as missing, the paths it sends actually arrive, it can search by name, and the permission question is asked once on the website per reply instead of on every step.",
+  "notes": "1.4.4 syncs the Yoph folder the moment it changes: a folder or document saved by any program reaches your account within seconds, instead of waiting for the twenty minute check. The tray menu gained Sync now. Yoph AI's file tools also follow shortcuts safely, so a shortcut inside the folder cannot lead it anywhere else.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.3/Yoph-Setup-1.4.3.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.3/Yoph-1.4.3.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.3/Yoph-1.4.3-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.4/Yoph-Setup-1.4.4.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.4/Yoph-1.4.4.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.4/Yoph-1.4.4-arm64.dmg"
   }
 }
