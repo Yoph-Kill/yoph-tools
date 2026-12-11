@@ -41,7 +41,7 @@ const HELP = {
           body: `
 <p>The Yoph desktop app runs on Windows 10 or 11 (64-bit) and macOS 12 or later. Download it from <a href="downloads.html">Downloads</a>. It adds a tray or menu-bar icon, chat notifications with reply, dark mode, an update check and a synced Yoph folder; on Windows the folder appears as a drive.</p>
 
-<p>Sign in with your existing account; the desktop session is separate from the website. Closing the window hides the app; <strong>Quit Yoph</strong> in the tray menu stops it. <strong>Open at startup</strong> is on by default. <strong>Yoph AI access</strong> (Ask each time, Allow or Off) lets the website assistant list, read and change files only inside your Yoph folder. <strong>.yophdoc</strong>, <strong>.yophpaint</strong>, <strong>.yophform</strong> and <strong>.yophchat</strong> files open in the matching app. Installers and first-launch notes are on <a href="downloads.html">Downloads</a>.</p>
+<p>Sign in with your existing account; the desktop session is separate from the website. Closing the window hides the app; <strong>Quit Yoph</strong> in the tray menu stops it. <strong>Open at startup</strong> is on by default. <strong>Yoph AI access</strong> (Ask each time, Allow or Off) lets the website assistant list, read and change files only inside your Yoph folder; <strong>Reach the whole computer</strong> widens that to any path the app can open, such as <code>C:\Users\you\Downloads</code>. <strong>.yophdoc</strong>, <strong>.yophpaint</strong>, <strong>.yophform</strong> and <strong>.yophchat</strong> files open in the matching app. Installers and first-launch notes are on <a href="downloads.html">Downloads</a>.</p>
 `,
         },
         {
@@ -221,7 +221,7 @@ const HELP = {
 
 <p>It can read form responses and edit forms, but cannot submit one. Assistant chats are saved from the first message; <strong>×</strong> deletes the chat, but files it made stay.</p>
 
-<p>With a connected Yoph Desktop, it can list, read and change files in that computer’s Yoph folder; the desktop app asks first unless <strong>Yoph AI access</strong> is Allow. The built-in assistant uses Yoph’s key and has a daily limit; your provider key stays in this browser. It can be wrong.</p>
+<p>With a connected Yoph Desktop, it can list, read and change files in that computer’s Yoph folder, or anywhere on it when <strong>Reach the whole computer</strong> is on there; the desktop app asks first unless <strong>Yoph AI access</strong> is Allow. The built-in assistant uses Yoph’s key and has a daily limit; your provider key stays in this browser. It can be wrong.</p>
 `,
         },
         {
