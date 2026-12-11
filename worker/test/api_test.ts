@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createApi } from '../src/api.ts';
 import { ADMIN_USER_ID, ApiError, type Db, type Env } from '../src/lib.ts';
 import type { Bucket } from '../src/blobs.ts';
+import { resetProviders } from '../src/web.ts';
 
 const SCHEMA = await Deno.readTextFile(new URL('../schema.sql', import.meta.url));
 
@@ -47,6 +48,8 @@ class FakeBucket implements Bucket {
 type Caller = { call: (action: string, body?: Record<string, unknown>) => Promise<any> };
 
 async function makeWorld(env: Partial<Env> = {}) {
+  /* The provider pauses are per isolate, so a fresh world gets a fresh start. */
+  resetProviders();
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON');
   sqlite.exec(SCHEMA);
@@ -69,6 +72,7 @@ async function makeWorld(env: Partial<Env> = {}) {
     archiveAfterDays: 30,
     aiKey: '',
     aiDaily: 300,
+    webDaily: 60,
     FILES: bucket,
     ...env,
   };
@@ -749,4 +753,283 @@ Deno.test('worker: the contract the page relies on is unchanged', async () => {
   const missing = await world.caller().call('');
   equal(missing.error.code, 400, 'a missing action is a 400');
   equal(missing.error.message, 'Missing action.', 'with the old words');
+});
+
+/* ---------------------------------------------------------------------- web */
+
+/* Every outside call in these tests is answered here, so nothing leaves the
+   machine and the request that was sent can be inspected. */
+function stubFetch(stub: (url: string, init: any) => Response | Promise<Response>) {
+  const real = globalThis.fetch;
+  const seen: { url: string; body: string }[] = [];
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const url = String(input);
+    seen.push({ url, body: String(init?.body || '') });
+    return stub(url, init);
+  }) as typeof fetch;
+  return { seen, restore: () => { globalThis.fetch = real; } };
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { 'Content-Type': 'application/json' },
+});
+
+Deno.test('worker: a search is answered by grounded 2.5 Flash, then kept', async () => {
+  const world = await makeWorld({ aiKey: 'test-key' });
+  const person = await newUser(world, 'seeker');
+  const stub = stubFetch(url => {
+    if (url.includes('generativelanguage')) {
+      return json({
+        candidates: [{
+          content: { parts: [{ text: 'The bridge opened in 1981.' }] },
+          groundingMetadata: {
+            groundingChunks: [{ web: { uri: 'https://example.org/bridge', title: 'The bridge' } }],
+          },
+        }],
+      });
+    }
+    throw new Error('unexpected call to ' + url);
+  });
+  try {
+    const first = await person.call('web.search', { query: 'When did the bridge open?' });
+    equal(first.answer, 'The bridge opened in 1981.', 'the answer comes back');
+    equal(first.sources, [{ title: 'The bridge', url: 'https://example.org/bridge' }], 'with the page it came from');
+    equal(first.via, 'google', 'the grounded model answered');
+    assert(stub.seen[0].url.includes('/models/gemini-2.5-flash:'), 'grounding is asked of 2.5 Flash');
+    equal(JSON.parse(stub.seen[0].body).tools, [{ google_search: {} }], 'with the search tool turned on');
+
+    const again = await person.call('web.search', { query: 'when did  the bridge open?' });
+    equal(again.answer, first.answer, 'the same question answers the same way');
+    equal(again.cached, true, 'from the cache');
+    equal(stub.seen.length, 1, 'and the search is not paid for twice');
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test('worker: a spent search pool falls back to Wikipedia', async () => {
+  const world = await makeWorld({ aiKey: 'test-key' });
+  const person = await newUser(world, 'fallback');
+  const stub = stubFetch(url => {
+    if (url.includes('generativelanguage')) return json({ error: { code: 429 } }, 429);
+    if (url.includes('en.wikipedia.org/w/api.php')) {
+      return json({ query: { search: [{ title: 'Clifton Suspension Bridge' }] } });
+    }
+    if (url.includes('/page/summary/')) {
+      return json({
+        title: 'Clifton Suspension Bridge',
+        extract: 'A bridge over the Avon Gorge.',
+        content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Clifton_Suspension_Bridge' } },
+      });
+    }
+    throw new Error('unexpected call to ' + url);
+  });
+  try {
+    const out = await person.call('web.search', { query: 'clifton bridge' });
+    equal(out.via, 'wikipedia', 'the answer comes from Wikipedia');
+    equal(out.answer, 'A bridge over the Avon Gorge.', 'with the article text');
+    equal(out.sources[0].url, 'https://en.wikipedia.org/wiki/Clifton_Suspension_Bridge', 'and a link');
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test('worker: a search key is used first when the server has one', async () => {
+  const world = await makeWorld({ aiKey: 'test-key', tavilyKey: 'tvly-test' });
+  const person = await newUser(world, 'keyed');
+  const stub = stubFetch(url => {
+    if (url.includes('api.tavily.com')) {
+      return json({
+        answer: 'It opened in 1981.',
+        results: [{ title: 'The bridge', url: 'https://example.org/bridge', content: 'The bridge opened in 1981.' }],
+      });
+    }
+    throw new Error('unexpected call to ' + url);
+  });
+  try {
+    const out = await person.call('web.search', { query: 'when did the bridge open' });
+    equal(out.via, 'tavily', 'the keyed search answers');
+    equal(out.answer, 'It opened in 1981.', 'with its own summary');
+    equal(out.sources, [{ title: 'The bridge', url: 'https://example.org/bridge' }], 'and its pages');
+    const sent = JSON.parse(stub.seen[0].body);
+    equal(sent.api_key, 'tvly-test', 'the key travels in the body');
+    equal(sent.query, 'when did the bridge open', 'and the question as asked');
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test('worker: an article that shares no word with the question is not the answer', async () => {
+  const world = await makeWorld({ aiKey: 'test-key' });
+  const person = await newUser(world, 'offtopic');
+  const stub = stubFetch(url => {
+    if (url.includes('generativelanguage')) return json({ error: { code: 404 } }, 404);
+    if (url.includes('html.duckduckgo.com')) return json({ error: 'blocked' }, 503);
+    if (url.includes('en.wikipedia.org/w/api.php')) {
+      return json({ query: { search: [{ title: 'Wind turbine' }] } });
+    }
+    if (url.includes('/page/summary/Wind_turbine')) {
+      return json({ title: 'Wind turbine', extract: 'A machine that turns wind into electricity.' });
+    }
+    throw new Error('unexpected call to ' + url);
+  });
+  try {
+    const out = await person.call('web.search', { query: 'london tube strike' });
+    equal(out.error.code, 404, 'an unrelated article is refused');
+    equal(out.error.message, 'Nothing on Wikipedia for that.', 'plainly, rather than as an answer');
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test('worker: a page is read through Jina and falls back to the page itself', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'reader');
+  const stub = stubFetch(url => {
+    if (url.startsWith('https://r.jina.ai/')) {
+      return new Response('Title: Example page\nURL Source: https://example.com/a\n\nMarkdown Content:\nHello from the reader.', {
+        headers: { 'Content-Type': 'text/plain' },
+      });
+    }
+    throw new Error('unexpected call to ' + url);
+  });
+  try {
+    const out = await person.call('web.read', { url: 'https://example.com/a' });
+    equal(out.via, 'jina', 'Jina Reader read it');
+    equal(out.title, 'Example page', 'with its title');
+    assert(out.text.includes('Hello from the reader.'), 'and its text');
+    equal(out.truncated, false, 'nothing was cut');
+
+    const again = await person.call('web.read', { url: 'https://example.com/a' });
+    equal(again.cached, true, 'the second read is free');
+    equal(stub.seen.length, 1, 'and does not call out again');
+  } finally {
+    stub.restore();
+  }
+
+  const direct = stubFetch(url => {
+    if (url.startsWith('https://r.jina.ai/')) return new Response('busy', { status: 503 });
+    if (url.startsWith('https://example.com/b')) {
+      return new Response('<html><head><title>Plain</title><style>p{}</style></head><body><h1>One</h1><p>Two &amp; three</p><script>bad()</script></body></html>', {
+        headers: { 'Content-Type': 'text/html' },
+      });
+    }
+    throw new Error('unexpected call to ' + url);
+  });
+  try {
+    const out = await person.call('web.read', { url: 'https://example.com/b' });
+    equal(out.via, 'direct', 'a busy reader is not a dead end');
+    equal(out.title, 'Plain', 'the title is read from the page');
+    assert(out.text.includes('Two & three'), 'entities are decoded');
+    assert(!out.text.includes('bad()'), 'and scripts are dropped');
+  } finally {
+    direct.restore();
+  }
+});
+
+Deno.test('worker: a Wikipedia link is read as its article, not its menus', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'wikiread');
+  const stub = stubFetch(url => {
+    if (url.includes('en.wikipedia.org/w/api.php')) {
+      return json({ query: { pages: { '1234': { title: 'Canberra', extract: 'Canberra is the capital of Australia.' } } } });
+    }
+    throw new Error('unexpected call to ' + url);
+  });
+  try {
+    const out = await person.call('web.read', { url: 'https://en.wikipedia.org/wiki/Canberra' });
+    equal(out.via, 'wikipedia', 'the article comes from the API');
+    equal(out.title, 'Canberra', 'with its title');
+    equal(out.text, 'Canberra is the capital of Australia.', 'and no navigation');
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test('worker: the reader will not be pointed inside the network', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'guarded');
+  const stub = stubFetch(url => { throw new Error('nothing should be fetched: ' + url); });
+  try {
+    const refused = [
+      'http://localhost:8080/x', 'http://127.0.0.1/', 'http://10.0.0.5/', 'http://192.168.1.1/',
+      'http://172.20.0.1/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/',
+      'file:///etc/passwd', 'http://user:pass@example.com/', 'http://printer.local/',
+    ];
+    for (const url of refused) {
+      const out = await person.call('web.read', { url });
+      equal(out.error.code, 400, url + ' is refused');
+    }
+    equal(stub.seen.length, 0, 'and nothing was fetched');
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test('worker: weather and Wikipedia answer in their own shape', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'forecast');
+  const stub = stubFetch(url => {
+    if (url.includes('geocoding-api.open-meteo.com')) {
+      return json({ results: [{ name: 'Bristol', admin1: 'England', country: 'United Kingdom', latitude: 51.45, longitude: -2.59, timezone: 'Europe/London' }] });
+    }
+    if (url.includes('api.open-meteo.com/v1/forecast')) {
+      return json({
+        timezone: 'Europe/London',
+        current: { temperature_2m: 7.4, apparent_temperature: 5.1, precipitation: 0, weather_code: 61, wind_speed_10m: 14.2 },
+        daily: {
+          time: ['2026-12-10', '2026-12-11'],
+          weather_code: [61, 0],
+          temperature_2m_max: [9.2, 6.8],
+          temperature_2m_min: [4.1, 2.0],
+          precipitation_probability_max: [80, 5],
+        },
+      });
+    }
+    if (url.includes('en.wikipedia.org/w/api.php')) {
+      return json({ query: { search: [{ title: 'Bristol' }] } });
+    }
+    if (url.includes('/page/summary/Bristol')) {
+      return json({ title: 'Bristol', extract: 'Bristol is a city in England.', content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Bristol' } } });
+    }
+    throw new Error('unexpected call to ' + url);
+  });
+  try {
+    const out = await person.call('weather.get', { place: 'Bristol' });
+    equal(out.place, 'Bristol, England, United Kingdom', 'the place is named in full');
+    equal(out.current.condition, 'Light rain', 'the code is put into words');
+    equal(out.current.tempC, 7.4, 'with the temperature');
+    equal(out.days[0].rainChance, 80, 'and the chance of rain');
+    equal(out.days[1].condition, 'Clear sky', 'day by day');
+
+    const page = await person.call('wiki.get', { query: 'Bristol' });
+    equal(page.title, 'Bristol', 'the article title comes back');
+    equal(page.extract, 'Bristol is a city in England.', 'with the opening');
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test('worker: lookups stop at the daily allowance, and a cache hit does not spend it', async () => {
+  const world = await makeWorld({ aiKey: 'test-key', webDaily: 1 });
+  const person = await newUser(world, 'budget');
+  const stub = stubFetch(url => {
+    if (url.includes('generativelanguage')) {
+      return json({ candidates: [{ content: { parts: [{ text: 'one' }] } }] });
+    }
+    throw new Error('unexpected call to ' + url);
+  });
+  try {
+    await person.call('web.search', { query: 'first' });
+    const cached = await person.call('web.search', { query: 'first' });
+    equal(cached.cached, true, 'the cached answer still comes back');
+    const second = await person.call('web.search', { query: 'second' });
+    equal(second.error.code, 429, 'a new question is refused once the day is spent');
+    equal(second.error.message, 'The assistant has looked things up as much as it can today. Try again tomorrow.',
+      'with words a person can act on');
+    equal(stub.seen.length, 1, 'only one lookup left the server');
+  } finally {
+    stub.restore();
+  }
 });

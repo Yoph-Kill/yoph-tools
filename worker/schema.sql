@@ -162,3 +162,14 @@ create table if not exists service_status (
   updated_at text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_by text not null default ''
 );
+
+/* What the assistant found on the web. A repeated question costs nothing and a
+   provider's rate limit is not spent twice on the same page. The `at` column
+   decides freshness: the reader picks the time to live, not the writer. */
+create table if not exists web_cache (
+  key        text primary key,
+  kind       text not null check (kind in ('search', 'page', 'wiki', 'weather')),
+  body       text not null,
+  at         text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+create index if not exists web_cache_at_idx on web_cache(at);

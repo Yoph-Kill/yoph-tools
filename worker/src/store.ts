@@ -1054,6 +1054,31 @@ export function makeStore(db: Db) {
       );
     },
 
+    /* ------------------------------------------------------------ web cache */
+    /* The caller names the freshness it wants, so a search answer and a page
+       can have different lifetimes without two tables. */
+    async cacheGet(key: string, since: string) {
+      const rows = await db.query<{ body: string }>(
+        'select body from web_cache where key = ? and at >= ?', [key, since],
+      );
+      return rows[0] ? String(rows[0].body) : '';
+    },
+
+    async cachePut(key: string, kind: string, body: string) {
+      await db.query(
+        `insert into web_cache (key, kind, body, at) values (?, ?, ?, ${NOW})
+         on conflict (key) do update set kind = excluded.kind, body = excluded.body, at = ${NOW}`,
+        [key, kind, body],
+      );
+    },
+
+    async pruneWebCache(days = 8) {
+      await db.query(
+        `delete from web_cache where at < strftime('%Y-%m-%dT%H:%M:%fZ','now', ?)`,
+        ['-' + days + ' days'],
+      );
+    },
+
     /* -------------------------------------------------------------- counters */
     /* One row per key per day. The increment happens in the update itself, so
        two tabs cannot both spend the last call of the day. */
@@ -1069,7 +1094,9 @@ export function makeStore(db: Db) {
       const n = Number(rows[0] ? rows[0].n : 0);
       /* A fresh day is the moment to drop the days nobody needs. */
       if (n === 1) {
-        await db.query(`delete from meta where key like 'ai:%' and at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-7 days')`);
+        await db.query(`delete from meta
+                         where (key like 'ai:%' or key like 'web:%')
+                           and at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-7 days')`);
       }
       return n;
     },
