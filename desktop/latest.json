@@ -1,10 +1,10 @@
 {
-  "version": "1.4.6",
+  "version": "1.4.7",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "1.4.6 gives Yoph AI the whole computer, with one switch instead of two: paths are real paths, so C:\\Users\\you\\Downloads works as it is, and Reach the whole computer is gone because Yoph AI access already asks. Your Yoph files come from your account, so the assistant no longer looks for them on the disk.",
+  "notes": "1.4.7 fixes the folder that would not open: Windows keeps a few system files locked, and one of them used to sink the whole listing. A locked file is now skipped and counted instead. The assistant also stops guessing paths and stops blaming settings that do not exist. And it starts with the mark pulsing in the centre before the window fades in.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.6/Yoph-Setup-1.4.6.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.6/Yoph-1.4.6.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.6/Yoph-1.4.6-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.7/Yoph-Setup-1.4.7.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.7/Yoph-1.4.7.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.7/Yoph-1.4.7-arm64.dmg"
   }
 }
