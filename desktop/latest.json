@@ -1,10 +1,10 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "1.4.2 takes its cloud address from this file instead of carrying it in the app, so the backend can move without another installer. Nothing else changes: sync, the tray, the command bridge and Yoph AI work as before.",
+  "notes": "1.4.3 fixes what Yoph AI could not do with your files: folders that exist are no longer reported as missing, the paths it sends actually arrive, it can search by name, and the permission question is asked once on the website per reply instead of on every step.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.2/Yoph-Setup-1.4.2.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.2/Yoph-1.4.2.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.2/Yoph-1.4.2-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.3/Yoph-Setup-1.4.3.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.3/Yoph-1.4.3.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.3/Yoph-1.4.3-arm64.dmg"
   }
 }
