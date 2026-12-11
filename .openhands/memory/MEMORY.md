@@ -337,3 +337,24 @@
 - Tests: 71 in `worker/test/api_test.ts` (stub `globalThis.fetch`, one helper
   `stubFetch`), plus `node scripts/smoke-web.mjs` live (13 checks, throwaway
   account). `web_cache` has two checks in `worker/check-schema.mjs`.
+
+## Status page (merged as 606b729)
+- `status.html` + `assets/app-status.js` (v1) is public: no `cloud.js`, no rail, own
+  `<style>` like `offline.html`. It probes `?action=health` and `index.html` from the
+  visitor's browser (on open, on tab focus, every 60 s) and reads `status.json`.
+- `tools/status.mjs` builds `status.json`: releases tagged `desktop-v*` (area `app`)
+  plus merged PRs in yoph-tools (area `site`), merged by id, newest first, cap 80,
+  append-only. Notes are bullets from the release/PR body, with code fences, tables
+  and JSON skipped. `--dry-run` prints, writes nothing.
+- `.github/workflows/status.yml`: cron `*/30`, `workflow_dispatch`, push to main.
+  It writes only when the history or the state moved, so a quiet day makes no
+  commits. The default `GITHUB_TOKEN` is enough — the desktop releases are published
+  in yoph-tools, so no PAT and no access to the private yoph-desktop repo is needed.
+- Tests: `node --test tools/status.test.mjs` (9 cases). Runs in the workflow before
+  the generator, so a broken merge rule fails the job, not the page.
+- Gotcha that cost a bug: `site.css` has `.app { display: flex }`, so never use
+  `app` as a bare modifier class — the history items use `is-app`/`is-site`.
+- `Status` is in the rail (`NAV_BOTTOM`, icon `monitoring`, `ui.js` now `v=90`), on
+  `signin.html` ("Having trouble?") and on `offline.html` ("See status").
+- Style: the badge dot is neutral when up and takes the accent only when something
+  is not — STYLE.md allows no success/danger hue.
