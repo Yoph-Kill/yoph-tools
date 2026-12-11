@@ -24,8 +24,11 @@ list_desktops, desktop_list, desktop_read, desktop_write, desktop_mkdir, desktop
 list_chats, read_chat. Use those names verbatim. Never shorten a name: there is no tool called list, read or files.
 
 A person's own computer is reached only through the desktop tools. list_desktops names each connected computer
-and whether it is online; pass that name or id as the desktop field. Paths start at that computer's Yoph folder ("/"),
-not at the whole disk. If a tool answers with an error, quote the message as it is instead of describing it.
+and whether it is online; pass that name or id as the desktop field. Paths start at that computer's Yoph folder ("/")
+unless the person turned on "Reach the whole computer" in Yoph Desktop, and then "/" is the top of the system drive
+and a real path such as C:\\Users\\ada or /Users/ada works as it is. If a tool answers with an error, quote the
+message as it is instead of describing it; when it says a path is outside the Yoph folder, the person has not turned
+that setting on, so say so plainly instead of trying the same path again.
 
 On a computer, desktop_list answers {"path", "folders", "files"} and every entry carries its own full path, so use
 that path as it is rather than joining names yourself. desktop_list never creates a folder: if the folder is not
@@ -74,7 +77,7 @@ How to work:
       ? '\n\nYou can read the user\'s group chats with list_chats and read_chat when they allow it. Chat access is separate from file access. These tools are read only; never change a chat.'
       : '';
     const desktop = options && options.chatTools
-      ? '\n\nThe user may also have Yoph Desktop computers connected. Call list_desktops to see them. The desktop tools reach only that computer\'s Yoph folder, and the person is asked before access unless they chose to allow it. Use desktop_* only when the user names a computer or asks about files on their computer.'
+      ? '\n\nThe user may also have Yoph Desktop computers connected. Call list_desktops to see them. The desktop tools reach that computer\'s Yoph folder, or the whole computer if the person turned on "Reach the whole computer" there; when it is on, "/" is the top of the drive and real paths like C:\\Users\\ada work. The person is asked before access unless they chose to allow it. Use desktop_* only when the user names a computer or asks about files on their computer.'
       : '';
     return SYSTEM + chats + desktop + `\n\nThe current date and time is ${stamp} (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Use it whenever the user asks about today, this week or how long something is until a date.`;
   }
@@ -168,7 +171,7 @@ How to work:
         type: 'object',
         properties: {
           desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
-          path: { type: 'string', description: 'Absolute path inside the Yoph folder. Defaults to /.' },
+          path: { type: 'string', description: 'Absolute path: "/" is the Yoph folder, or the top of the drive when the whole computer is allowed. Defaults to /.' },
         },
         required: ['desktop'],
       },
@@ -180,7 +183,7 @@ How to work:
         type: 'object',
         properties: {
           desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
-          path: { type: 'string', description: 'Absolute path inside the Yoph folder.' },
+          path: { type: 'string', description: 'Absolute path inside the Yoph folder, or a real path like C:\\Users\\ada when the whole computer is allowed.' },
         },
         required: ['desktop', 'path'],
       },
@@ -192,7 +195,7 @@ How to work:
         type: 'object',
         properties: {
           desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
-          path: { type: 'string', description: 'Absolute path inside the Yoph folder.' },
+          path: { type: 'string', description: 'Absolute path inside the Yoph folder, or a real path like C:\\Users\\ada when the whole computer is allowed.' },
           content: { type: 'string', description: 'The full new contents of the file.' },
         },
         required: ['desktop', 'path', 'content'],
@@ -205,7 +208,7 @@ How to work:
         type: 'object',
         properties: {
           desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
-          path: { type: 'string', description: 'Absolute folder path inside the Yoph folder.' },
+          path: { type: 'string', description: 'Absolute folder path inside the Yoph folder, or a real path when the whole computer is allowed.' },
         },
         required: ['desktop', 'path'],
       },
@@ -231,7 +234,7 @@ How to work:
         properties: {
           desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
           query: { type: 'string', description: 'Part of a file or folder name.' },
-          path: { type: 'string', description: 'Folder to search under. Defaults to the whole Yoph folder.' },
+          path: { type: 'string', description: 'Folder to search under. Defaults to the whole Yoph folder, or the drive root when the whole computer is allowed.' },
         },
         required: ['desktop', 'query'],
       },
@@ -243,7 +246,7 @@ How to work:
         type: 'object',
         properties: {
           desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
-          path: { type: 'string', description: 'Absolute path inside the Yoph folder.' },
+          path: { type: 'string', description: 'Absolute path inside the Yoph folder, or a real path like C:\\Users\\ada when the whole computer is allowed.' },
         },
         required: ['desktop', 'path'],
       },
@@ -1269,7 +1272,8 @@ How to work:
       const ok = await UI.dialog({
         title: 'Let Yoph AI use ' + name + '?',
         body: 'Yoph AI wants to ' + (DESKTOP_VERBS[action] || 'use your files') + ' on ' + name
-          + '. It can only reach files in that computer’s Yoph folder, and this covers every step of the reply you are reading.',
+          + '. It reaches that computer’s Yoph folder, or the whole computer if "Reach the whole computer" is on there,'
+          + ' and this covers every step of the reply you are reading.',
         confirm: 'Allow',
         cancel: 'Not now',
       });
