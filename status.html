@@ -25,9 +25,10 @@
 
   .status-now { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: var(--surface-2); color: var(--text); }
   .status-now .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
-  .status-now.up .dot { background: #3f9b6b; }
-  .status-now.down .dot { background: #c2564b; }
-  .status-now.partial .dot { background: #c98a3c; }
+  /* Quiet when all is well; the one accent appears only when something is not.
+     STYLE.md allows no second hue for success or danger. */
+  .status-now.up .dot { background: var(--dim); }
+  .status-now.down .dot, .status-now.partial .dot { background: var(--accent); }
 
   .status-rows { padding: 4px 18px; }
   .status-row { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
