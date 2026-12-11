@@ -1,10 +1,10 @@
 {
-  "version": "1.4.7",
+  "version": "1.4.8",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "1.4.7 fixes the folder that would not open: Windows keeps a few system files locked, and one of them used to sink the whole listing. A locked file is now skipped and counted instead. The assistant also stops guessing paths and stops blaming settings that do not exist. And it starts with the mark pulsing in the centre before the window fades in.",
+  "notes": "1.4.8 asks your computer where your folders are instead of guessing a name, so Downloads and Documents open on the first try. The assistant also repeats an error as it was said.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.7/Yoph-Setup-1.4.7.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.7/Yoph-1.4.7.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.7/Yoph-1.4.7-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.8/Yoph-Setup-1.4.8.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.8/Yoph-1.4.8.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.8/Yoph-1.4.8-arm64.dmg"
   }
 }
