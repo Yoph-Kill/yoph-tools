@@ -718,6 +718,7 @@ How to work:
      gets. A refusal lasts for the rest of the reply too, so a reply that needs
      six steps does not ask six times. */
   const DESKTOP_VERBS = {
+    home: 'find where your folders are',
     list: 'look through your folders',
     search: 'search your files',
     read: 'read a file',

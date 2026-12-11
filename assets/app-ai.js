@@ -70,7 +70,7 @@
 
   function toolLabel(step) {
     const args = step.args || {};
-    const words = TOOL_WORDS[step.name] || String(step.name || '').replace(/_/g, ' ');
+    const words = TOOL_WORDS[step.name] || String(step.name || 'Working').replace(/_/g, ' ');
     const raw = args.path || args.new_path || args.query || args.chat || args.title || args.name || args.task || '';
     const target = /[\\/]/.test(String(raw)) ? shortPath(raw) : String(raw || '');
     return target ? words + ' ' + target : words;
@@ -96,7 +96,7 @@
       return `<div class="bubble-row user">${face}<div class="bubble user">${UI.esc(message.text)}</div></div>`;
     }
     if (message.role === 'tool') {
-      const words = TOOL_WORDS[message.name] || String(message.name || '').replace(/_/g, ' ');
+      const words = TOOL_WORDS[message.name] || String(message.name || 'Working').replace(/_/g, ' ');
       const target = toolLabel(message).slice(words.length).trim();
       return `<div class="tool-line">${UI.icon('check', 14)}<span>${UI.esc(words)}`
         + (target ? ` <span class="tool-target">${UI.esc(target)}</span>` : '') + '</span></div>';
