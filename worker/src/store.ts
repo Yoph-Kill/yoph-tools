@@ -957,12 +957,17 @@ export function makeStore(db: Db) {
     },
 
     async completeDesktopCommand(id: string, deviceId: string, ok: boolean, result: unknown, error: string) {
+      /* The app answers with JSON text and this column holds JSON, so a string
+         that parses is stored as the value it describes rather than as a string
+         inside a string, which the assistant would then have to unquote. */
+      const answer = result == null
+        ? null
+        : JSON.stringify(typeof result === 'string' ? maybeJson(result) ?? result : result);
       await db.query(
         `update desktop_commands
             set status = ?, result = ?, error = ?, updated_at = ${NOW}
           where id = ? and device_id = ? and status = 'pending'`,
-        [ok ? 'done' : 'error', result == null ? null : JSON.stringify(result),
-          String(error || '').slice(0, 1000), id, deviceId],
+        [ok ? 'done' : 'error', answer, String(error || '').slice(0, 1000), id, deviceId],
       );
     },
 

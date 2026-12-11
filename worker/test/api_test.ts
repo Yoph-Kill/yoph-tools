@@ -519,6 +519,15 @@ Deno.test('worker: a desktop request is queued, polled and answered', async () =
   equal(done.pending, false, 'the answer arrived');
   equal(done.status, 'done', 'and is marked done');
 
+  const askedAgain = await person.call('desktop.request', { deviceId: 'd1', command: 'list', args: { path: '/' } });
+  await person.call('desktop.complete', {
+    deviceId: 'd1', requestId: askedAgain.requestId, ok: true,
+    result: '{"path":"/","folders":[{"name":"Users"}],"files":[],"skipped":1}',
+  });
+  const parsed = await person.call('desktop.result', { requestId: askedAgain.requestId });
+  equal(typeof parsed.result, 'object', 'JSON text from the app is stored as JSON, not as a string');
+  equal(parsed.result.folders[0].name, 'Users', 'and keeps what it said');
+
   const refused = await person.call('desktop.request', { deviceId: 'd1', command: 'format-disk' });
   equal(refused.error.code, 400, 'an action outside the list is refused');
 
