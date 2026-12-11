@@ -528,6 +528,49 @@ Deno.test('worker: a desktop request is queued, polled and answered', async () =
   equal(noVerb.error.code, 400, 'a request with no verb is refused');
 });
 
+Deno.test('worker: an approval given on the website travels with the command', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'approver');
+  await person.call('desktop.register', { deviceId: 'd1', name: 'Box', platform: 'linux', access: 'ask' });
+
+  const asked = await person.call('desktop.request', { deviceId: 'd1', command: 'search', args: { query: 'tax' }, approved: true });
+  const polled = await person.call('desktop.poll', { deviceId: 'd1' });
+  equal(polled.commands[0].approved, true, 'the machine is told the person already allowed it');
+
+  /* The next reply starts unapproved: an old yes does not cover new work. */
+  await person.call('desktop.request', { deviceId: 'd1', command: 'list', args: { path: '/' } });
+  const next = await person.call('desktop.poll', { deviceId: 'd1' });
+  const first = String(polled.commands[0].id);
+  const second = next.commands.find((c: { id: string }) => String(c.id) !== first);
+  equal(second.approved, false, 'a fresh request is not approved on its own');
+
+  const unapproved = await person.call('desktop.request', { deviceId: 'd1', command: 'read', args: { path: '/a' } });
+  equal(unapproved.error, undefined, 'a request without the flag is still queued');
+});
+
+Deno.test('worker: the arguments a desktop request carries reach the machine', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'args');
+  await person.call('desktop.register', { deviceId: 'd1', name: 'Box', platform: 'linux', access: 'allow' });
+
+  /* Postgres handed jsonb back parsed; D1 keeps text, so a payload read
+     without parsing arrives as {} and every path the assistant sends is lost. */
+  const asked = await person.call('desktop.request', {
+    deviceId: 'd1', command: 'list', args: { path: '/Documents/Taxes 2025' },
+  });
+  const polled = await person.call('desktop.poll', { deviceId: 'd1' });
+  equal(polled.commands[0].payload.path, '/Documents/Taxes 2025', 'the path survives the queue');
+  equal(polled.commands[0].action, 'list', 'and so does the verb');
+
+  await person.call('desktop.complete', {
+    deviceId: 'd1', requestId: asked.requestId, ok: true,
+    result: { path: '/Documents', folders: [{ name: 'Taxes 2025', path: '/Documents/Taxes 2025' }] },
+  });
+  const done = await person.call('desktop.result', { requestId: asked.requestId });
+  equal(typeof done.result, 'object', 'the answer comes back as an object, not a string');
+  equal(done.result.folders[0].path, '/Documents/Taxes 2025', 'with its paths intact');
+});
+
 Deno.test('worker: two people can name their desktop the same thing', async () => {
   const world = await makeWorld();
   const first = await newUser(world, 'first');

@@ -20,6 +20,15 @@ import { isRemote, wireStorage } from './blobs.ts';
 /* ISO-8601 UTC with milliseconds, the shape the schema's defaults use. */
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
 
+/* JSON columns are text in SQLite. Postgres handed back parsed values, so a
+   row read straight from D1 has to be parsed or the caller gets a string where
+   it expects an object — which is how desktop commands lost their arguments. */
+function maybeJson<T = unknown>(value: unknown): T | null {
+  if (value == null) return null;
+  if (typeof value === 'object') return value as T;
+  try { return JSON.parse(String(value)) as T; } catch { return null; }
+}
+
 export const USER_COLUMNS =
   'id, username, display_name, salt, hash, avatar_color, avatar_emoji, avatar_image, created_at, seen_at';
 
@@ -915,30 +924,36 @@ export function makeStore(db: Db) {
       );
     },
 
-    async createDesktopCommand(userId: string, deviceId: string, action: string, payload: unknown) {
+    async createDesktopCommand(userId: string, deviceId: string, action: string, payload: unknown, approved = false) {
       const id = newId('dc');
       await db.query(
-        `insert into desktop_commands (id, user_id, device_id, action, payload)
-         values (?, ?, ?, ?, ?)`,
-        [id, userId, deviceId, action, JSON.stringify(payload || {})],
+        `insert into desktop_commands (id, user_id, device_id, action, payload, approved)
+         values (?, ?, ?, ?, ?, ?)`,
+        [id, userId, deviceId, action, JSON.stringify(payload || {}), approved ? 1 : 0],
       );
       return id;
     },
 
     async pendingDesktopCommands(deviceId: string, limit = 20) {
-      return db.query<any>(
-        `select id, action, payload, created_at from desktop_commands
+      const rows = await db.query<any>(
+        `select id, action, payload, approved, created_at from desktop_commands
           where device_id = ? and status = 'pending'
           order by created_at asc limit ?`,
         [deviceId, limit],
       );
+      return rows.map(row => Object.assign({}, row, { payload: maybeJson<Record<string, unknown>>(row.payload) || {} }));
     },
 
     async desktopCommand(id: string, userId: string) {
-      return one<any>(
+      const row = await one<any>(
         'select * from desktop_commands where id = ? and user_id = ?',
         [id, userId],
       );
+      if (!row) return row;
+      return Object.assign({}, row, {
+        payload: maybeJson<Record<string, unknown>>(row.payload) || {},
+        result: maybeJson(row.result),
+      });
     },
 
     async completeDesktopCommand(id: string, deviceId: string, ok: boolean, result: unknown, error: string) {

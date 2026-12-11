@@ -144,6 +144,7 @@ create table if not exists desktop_commands (
   device_id  text not null references desktop_devices(id) on delete cascade,
   action     text not null,
   payload    text not null default '{}',
+  approved   integer not null default 0,
   status     text not null default 'pending' check (status in ('pending', 'done', 'error', 'denied')),
   result     text,
   error      text not null default '',

@@ -20,12 +20,19 @@ Your tools are named exactly: list_files, read_file, write_file, create_folder, 
 list_planner, create_list, rename_list, delete_list, add_task, update_task, complete_task, delete_task,
 list_calendars, create_calendar, list_events, add_event, update_event, move_event, delete_event,
 list_forms, read_form, form_responses, edit_form,
-list_desktops, desktop_list, desktop_read, desktop_write, desktop_mkdir, desktop_move, desktop_delete,
+list_desktops, desktop_list, desktop_read, desktop_write, desktop_mkdir, desktop_move, desktop_delete, desktop_search,
 list_chats, read_chat. Use those names verbatim. Never shorten a name: there is no tool called list, read or files.
 
 A person's own computer is reached only through the desktop tools. list_desktops names each connected computer
 and whether it is online; pass that name or id as the desktop field. Paths start at that computer's Yoph folder ("/"),
 not at the whole disk. If a tool answers with an error, quote the message as it is instead of describing it.
+
+On a computer, desktop_list answers {"path", "folders", "files"} and every entry carries its own full path, so use
+that path as it is rather than joining names yourself. desktop_list never creates a folder: if the folder is not
+there it says so, and you should list the parent instead of guessing again. When you do not know where something is,
+use desktop_search with part of a name: it looks through folders at any depth and returns files and folders with
+their paths. Then desktop_read to read, desktop_write to create or replace a file, desktop_mkdir to make a folder,
+and desktop_move to rename or move either one. Look before you write: read a file before replacing it.
 
 Forms:
 - A form collects answers. list_forms shows what exists; read_form shows its questions; form_responses shows who answered and what they said; edit_form changes the questions or settings.
@@ -156,7 +163,7 @@ How to work:
     },
     desktop_list: {
       name: 'desktop_list',
-      description: 'List folders and files inside a folder on one connected Yoph Desktop. Paths are relative to that computer’s Yoph folder and start with "/".',
+      description: 'List folders and files inside one folder on a connected Yoph Desktop. Each entry carries its full path. A folder that is not there is reported, never created.',
       parameters: {
         type: 'object',
         properties: {
@@ -205,7 +212,7 @@ How to work:
     },
     desktop_move: {
       name: 'desktop_move',
-      description: 'Rename or move a file or folder on a connected Yoph Desktop.',
+      description: 'Rename or move a file or folder on a connected Yoph Desktop. It will not overwrite something that already exists.',
       parameters: {
         type: 'object',
         properties: {
@@ -214,6 +221,19 @@ How to work:
           new_path: { type: 'string', description: 'New absolute path.' },
         },
         required: ['desktop', 'path', 'new_path'],
+      },
+    },
+    desktop_search: {
+      name: 'desktop_search',
+      description: 'Find files and folders by name on a connected Yoph Desktop, at any depth. Matches part of a name, ignoring case, and returns each hit with its full path and whether it is a folder.',
+      parameters: {
+        type: 'object',
+        properties: {
+          desktop: { type: 'string', description: 'Desktop id or name from list_desktops.' },
+          query: { type: 'string', description: 'Part of a file or folder name.' },
+          path: { type: 'string', description: 'Folder to search under. Defaults to the whole Yoph folder.' },
+        },
+        required: ['desktop', 'query'],
       },
     },
     desktop_delete: {
@@ -674,13 +694,38 @@ How to work:
     return pick(all.filter(item => String(item.name || '').toLowerCase().includes(key)));
   }
 
-  async function desktopCommand(desktop, action, args) {
+  /* What the person is agreeing to, in their words, for the one popup a reply
+     gets. A refusal lasts for the rest of the reply too, so a reply that needs
+     six steps does not ask six times. */
+  const DESKTOP_VERBS = {
+    list: 'look through your folders',
+    search: 'search your files',
+    read: 'read a file',
+    write: 'create or change a file',
+    mkdir: 'make a folder',
+    move: 'move or rename something',
+    delete: 'delete something',
+    stat: 'check a file',
+  };
+
+  async function desktopCommand(desktop, action, args, options) {
     if (Cloud.offline) return 'Yoph is offline right now, so no computer can be reached.';
     const device = await findDesktop(desktop);
     if (!device) return 'No connected desktop matches "' + desktop + '". Call list_desktops first.';
     if (!device.online) return 'That computer is offline. Ask the person to open Yoph Desktop.';
     if (device.access === 'off') return 'Yoph AI access is turned off for that computer.';
-    const started = await Cloud.call('desktop.request', { deviceId: device.id, command: action, args });
+    let approved = false;
+    if (device.access !== 'allow') {
+      const allowed = options && options.allowDesktop
+        ? await options.allowDesktop(device, action)
+        : false;
+      if (!allowed) {
+        return 'The person did not allow Yoph AI to use ' + (device.name || 'that computer')
+          + ' for this reply. Say what you would have done and answer without it, and do not try that computer again during this reply. A later message from the person is a fresh decision.';
+      }
+      approved = true;
+    }
+    const started = await Cloud.call('desktop.request', { deviceId: device.id, command: action, args, approved });
     if (!started || !started.requestId) return 'The desktop request could not be sent.';
     const until = Date.now() + 45000;
     while (Date.now() < until) {
@@ -716,17 +761,19 @@ How to work:
         return JSON.stringify({ devices: (data.devices || []).filter(item => item.access !== 'off') });
       }
       case 'desktop_list':
-        return desktopCommand(args.desktop, 'list', { path: args.path || '/' });
+        return desktopCommand(args.desktop, 'list', { path: args.path || '/' }, options);
       case 'desktop_read':
-        return desktopCommand(args.desktop, 'read', { path: args.path });
+        return desktopCommand(args.desktop, 'read', { path: args.path }, options);
       case 'desktop_write':
-        return desktopCommand(args.desktop, 'write', { path: args.path, content: args.content == null ? '' : String(args.content) });
+        return desktopCommand(args.desktop, 'write', { path: args.path, content: args.content == null ? '' : String(args.content) }, options);
       case 'desktop_mkdir':
-        return desktopCommand(args.desktop, 'mkdir', { path: args.path });
+        return desktopCommand(args.desktop, 'mkdir', { path: args.path }, options);
       case 'desktop_move':
-        return desktopCommand(args.desktop, 'move', { path: args.path, newPath: args.new_path });
+        return desktopCommand(args.desktop, 'move', { path: args.path, newPath: args.new_path }, options);
+      case 'desktop_search':
+        return desktopCommand(args.desktop, 'search', { query: args.query, path: args.path || '/' }, options);
       case 'desktop_delete':
-        return desktopCommand(args.desktop, 'delete', { path: args.path });
+        return desktopCommand(args.desktop, 'delete', { path: args.path }, options);
       case 'list_files':
         return describe(args.path || '/');
       case 'read_file': {
@@ -1211,7 +1258,25 @@ How to work:
       if (ok) chatAllowed = true;
       return ok;
     };
-    const options = { chatTools: chatTools !== false, allowChat };
+    /* One answer per computer per reply: the first desktop tool that needs a
+       yes asks, and every later step of the same reply reuses it. */
+    const desktopDecisions = new Map();
+    const allowDesktop = async (device, action) => {
+      const key = String(device.id || device.name || '');
+      if (desktopDecisions.has(key)) return desktopDecisions.get(key);
+      if (typeof UI === 'undefined' || !UI.dialog) return false;
+      const name = device.name || 'your computer';
+      const ok = await UI.dialog({
+        title: 'Let Yoph AI use ' + name + '?',
+        body: 'Yoph AI wants to ' + (DESKTOP_VERBS[action] || 'use your files') + ' on ' + name
+          + '. It can only reach files in that computer’s Yoph folder, and this covers every step of the reply you are reading.',
+        confirm: 'Allow',
+        cancel: 'Not now',
+      });
+      desktopDecisions.set(key, Boolean(ok));
+      return Boolean(ok);
+    };
+    const options = { chatTools: chatTools !== false, allowChat, allowDesktop };
 
     const history = contents;
     let steps = 0;

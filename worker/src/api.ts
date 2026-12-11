@@ -1110,6 +1110,9 @@ export function createApi(db: Db, env: Env) {
           id: String(row.id),
           action: String(row.action),
           payload: row.payload && typeof row.payload === 'object' ? row.payload : {},
+          /* The person allowed this reply on the website, so the computer runs
+             it without asking again. */
+          approved: Number(row.approved) === 1,
           createdAt: row.created_at ? new Date(row.created_at).toISOString() : '',
         })),
       };
@@ -1137,7 +1140,7 @@ export function createApi(db: Db, env: Env) {
       if (!allowed.has(action)) throw new ApiError(400, 'That desktop action is not available.');
       const args = payload.args && typeof payload.args === 'object' ? payload.args : {};
       if (JSON.stringify(args).length > 30000) throw new ApiError(413, 'That desktop request is too large.');
-      const requestId = await store.createDesktopCommand(ctx.user.id, id, action, args);
+      const requestId = await store.createDesktopCommand(ctx.user.id, id, action, args, payload.approved === true);
       return { requestId, device: desktopOut(device) };
     },
 

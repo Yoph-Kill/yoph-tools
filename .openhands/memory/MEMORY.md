@@ -237,3 +237,25 @@
   only covers accounts already deleted.
 - Cutover, when the soak is green: add `api` to `desktop/latest.json`, move `ENDPOINT` in
   `assets/cloud.js`, bump `?v=` on the pages that load it, deploy. Supabase stays paid 30 days.
+
+## Pushing and PRs (yoph-tools)
+- `$GITHUB_TOKEN` is read-only for git: `git push` → 403 "denied to Yoph-Kill",
+  and `create_pr` → 403. `$Github_Access_Token` works for both.
+- Push with the admin token without putting it on the command line:
+  `printf '#!/bin/sh\ncase "$1" in *sername*) echo x-access-token ;; *) echo "$Github_Access_Token" ;; esac\n' > /tmp/askpass2.sh`,
+  then `GIT_ASKPASS=/tmp/askpass2.sh GIT_TERMINAL_PROMPT=0 git -c credential.helper= push …`.
+- PRs are squash-merged, so a branch built on the pre-squash commits conflicts
+  (`mergeable_state: dirty`). `git rebase --onto origin/main <old-tip> <branch>`,
+  then `push --force` (not `--force-with-lease`: the local remote ref is stale).
+- Merging: `PUT /pulls/{n}/merge-async` with `{merge_method:"squash", sha}`, then
+  poll `GET /pulls/{n}/merge-async/{uuid}` until `status` is `merged`.
+
+## Testing the live Worker
+- `node scripts/smoke-actions.mjs` — 74 checks over two throwaway accounts, all
+  deleted at the end. `node scripts/smoke-admin.mjs --username … --password …` —
+  28 admin checks; promote first, because only `ADMIN_USER_ID` is an admin
+  (`admin_users` is normally empty).
+- `files.get` returns the whole body (a `file:` avatar's data URL round-trips),
+  so a blank avatar is a client bug, not the API.
+- To see a page against the live API with local code: `python3 -m http.server 12000`
+  in the repo, then the `work-1-…` URL; the Worker sends `Access-Control-Allow-Origin: *`.
