@@ -63,6 +63,8 @@ const Cloud = (() => {
     const headers = { 'Content-Type': 'text/plain;charset=utf-8' };
     if (token && !(options && options.anonymous)) headers.Authorization = 'Bearer ' + token;
     let res;
+    /* The account face spins while this is open and ticks when it lands. */
+    busy(1);
     try {
       res = await fetch(ENDPOINT, {
         method: 'POST',
@@ -72,6 +74,8 @@ const Cloud = (() => {
       });
     } catch (err) {
       throw CloudError('Cannot reach Yoph Cloud. Check your connection.', 0);
+    } finally {
+      busy(-1);
     }
     /* The server sends its own words with a real status code, so read the body
        first: "Your account is full" is more use than "answered 413". */
@@ -171,11 +175,39 @@ const Cloud = (() => {
     return match ? match[1] : '';
   }
 
+  /* The picture is a file in the account, so every page used to fetch it
+     again. The copy kept here is keyed by the file id, which changes when the
+     person changes their icon, so a stale face cannot outlive its file. */
+  const AVATAR_KEY = 'yoph.avatar.';
+  const AVATAR_INDEX = 'yoph.avatar.ids';
+  const AVATAR_KEEP = 6;
+
+  function avatarCached(id) {
+    try { return localStorage.getItem(AVATAR_KEY + id) || ''; } catch (_) { return ''; }
+  }
+
+  function avatarRemember(id, data) {
+    if (!id || !data) return;
+    try {
+      const ids = JSON.parse(localStorage.getItem(AVATAR_INDEX) || '[]')
+        .filter(item => item !== id && localStorage.getItem(AVATAR_KEY + item));
+      ids.push(id);
+      while (ids.length > AVATAR_KEEP) localStorage.removeItem(AVATAR_KEY + ids.shift());
+      localStorage.setItem(AVATAR_KEY + id, data);
+      localStorage.setItem(AVATAR_INDEX, JSON.stringify(ids));
+    } catch (_) { /* full or blocked: the fetch still works */ }
+  }
+
   function avatarImage(ref) {
     if (!ref) return '';
     if (/^data:image\//i.test(String(ref))) return String(ref);
     const id = avatarFileId(ref);
-    return id ? (avatarFiles.get(id) || '') : '';
+    if (!id) return '';
+    const kept = avatarFiles.get(id);
+    if (kept) return kept;
+    const stored = avatarCached(id);
+    if (stored) avatarFiles.set(id, stored);
+    return stored;
   }
 
   function avatar(target, size) {
@@ -200,8 +232,8 @@ const Cloud = (() => {
     const id = image.dataset.avatarFile;
     delete image.dataset.avatarFile;
     if (!id) return;
-    const cached = avatarFiles.get(id);
-    if (cached) { image.src = cached; return; }
+    const cached = avatarFiles.get(id) || avatarCached(id);
+    if (cached) { avatarFiles.set(id, cached); image.src = cached; return; }
     if (avatarLoading.has(id)) {
       if (!avatarWaiting.has(id)) avatarWaiting.set(id, new Set());
       avatarWaiting.get(id).add(image);
@@ -215,6 +247,7 @@ const Cloud = (() => {
       if (hit && /^data:image\//i.test(String(hit.content || ''))) {
         found = String(hit.content);
         avatarFiles.set(id, found);
+        avatarRemember(id, found);
       }
     } catch (_) { /* fall back to the letter or emoji */ }
     finally { avatarLoading.delete(id); }

@@ -147,7 +147,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .main {
   flex: 1;
   min-width: 0;
-  padding: 22px 30px 48px;
+  /* The sticky heads below cancel this with an equal negative margin, so they
+     read the same gap from the top whether or not they are stuck. One value,
+     one place: a mismatch here is the 4px jump at the top of the editor. */
+  --main-pad-top: 22px;
+  padding: var(--main-pad-top) 30px 48px;
   max-width: 1180px;
 }
 .main.wide { max-width: none; }
@@ -159,8 +163,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--bg);
   /* The gap above belongs to the head, not to main's padding: padding above a
      sticky child scrolls away and makes the head jump when it sticks. */
-  padding: 22px 0 12px;
-  margin: -22px 0 8px;
+  padding: var(--main-pad-top, 22px) 0 12px;
+  margin: calc(-1 * var(--main-pad-top, 22px)) 0 8px;
 }
 .page-head {
   display: flex;
@@ -285,6 +289,30 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 13px;
 }
 .empty svg { width: 26px; height: 26px; opacity: 0.6; }
+
+/* The first thing a new chat says: the mark, then the person's name. */
+.empty.greeting {
+  border: 0;
+  padding: 64px 16px;
+  gap: 20px;
+}
+.empty.greeting .greeting-mark {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--accent, #dd7e6b) 22%, transparent), transparent 70%);
+}
+.empty.greeting .greeting-mark svg { width: 40px; height: 40px; opacity: 0.95; }
+.empty.greeting .greeting-line {
+  font-size: 21px;
+  line-height: 1.35;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  max-width: 22ch;
+}
 
 /* tool grid ------------------------------------------------------------- */
 .tools {
@@ -480,10 +508,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--bg);
   /* Sticky pins the box to the viewport edge, so the gap above the toolbar has
      to live inside the box as padding, cancelled by an equal negative margin. */
-  padding-top: 18px;
-  margin-top: -18px;
+  padding-top: var(--main-pad-top, 22px);
+  margin-top: calc(-1 * var(--main-pad-top, 22px));
   padding-bottom: 10px;
   margin-bottom: 4px;
+  /* Held open in both states, so the shadow and the hairline cannot move the
+     page by a pixel when the head sticks. */
+  border-bottom: 1px solid transparent;
   transition: box-shadow 140ms ease;
 }
 .editor-top.stuck { box-shadow: 0 10px 14px -16px rgba(0, 0, 0, 0.4); }
@@ -1037,12 +1068,14 @@ html[data-motion="reduced"] .bubble.bot .ai-word { animation: none; opacity: 1; 
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  color: var(--dim);
-  padding: 4px 10px;
+  font-size: 12.5px;
+  color: var(--text);
+  padding: 5px 12px;
   border-radius: var(--r-pill);
   background: var(--surface-2);
 }
+.tool-line svg { color: var(--dim); flex: 0 0 auto; }
+.tool-line .tool-target { color: var(--dim); }
 .composer { padding-top: 12px; flex: 0 0 auto; }
 .composer .box {
   display: flex;
@@ -1166,7 +1199,7 @@ html[data-motion="reduced"] *::after {
   transition-duration: 0.001ms !important;
 }
 
-html[data-density="compact"] .main { padding: 20px 26px 44px; }
+html[data-density="compact"] .main { --main-pad-top: 20px; padding: var(--main-pad-top) 26px 44px; }
 html[data-density="compact"] .page-head { margin-bottom: 12px; }
 html[data-density="compact"] .card { padding: 14px; }
 html[data-density="compact"] .doc-row { padding: 9px 12px; }
@@ -1442,7 +1475,7 @@ body.rail-dragging { user-select: none; cursor: grabbing; }
     border-radius: var(--r-md);
   }
   .rail .account-chip .face-name { display: none; }
-  .main { padding: 14px 14px calc(40px + env(safe-area-inset-bottom)); }
+  .main { --main-pad-top: 14px; padding: var(--main-pad-top) 14px calc(40px + env(safe-area-inset-bottom)); }
   .chat { height: calc(var(--app-height, 100dvh) - var(--rail-h) - 54px); min-height: 320px; }
   .files-split { grid-template-columns: 1fr; }
   .chat-list { max-height: 168px; }
@@ -1450,7 +1483,6 @@ body.rail-dragging { user-select: none; cursor: grabbing; }
   .column { flex: 1 1 auto; max-width: none; }
   .cal-shell { grid-template-columns: 1fr; }
   .cal-side { position: static; }
-  .editor-top { padding-top: 10px; margin-top: -10px; }
   /* The canvas needs the width more than the layer list does. */
   .paint-body { flex-direction: column; }
   .paint-side { width: auto; flex: 0 0 auto; }
@@ -1465,7 +1497,7 @@ body.rail-dragging { user-select: none; cursor: grabbing; }
 }
 
 @media (max-width: 760px) {
-  .main { padding: 12px 12px calc(32px + env(safe-area-inset-bottom)); }
+  .main { --main-pad-top: 12px; padding: var(--main-pad-top) 12px calc(32px + env(safe-area-inset-bottom)); }
   .hero { padding: 4px 0 14px; }
   .hero h1 { font-size: 26px; }
   .section-title { margin: 16px 0 8px; }

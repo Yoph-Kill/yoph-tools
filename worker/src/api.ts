@@ -1136,7 +1136,7 @@ export function createApi(db: Db, env: Env) {
       /* `command`, not `action`: `action` names the route, so a verb sent in it
          would replace the route and never reach here. */
       const action = String(payload.command || '').trim();
-      const allowed = new Set(['list', 'read', 'write', 'mkdir', 'move', 'delete', 'stat', 'search']);
+      const allowed = new Set(['home', 'list', 'read', 'write', 'mkdir', 'move', 'delete', 'stat', 'search']);
       if (!allowed.has(action)) throw new ApiError(400, 'That desktop action is not available.');
       const args = payload.args && typeof payload.args === 'object' ? payload.args : {};
       if (JSON.stringify(args).length > 30000) throw new ApiError(413, 'That desktop request is too large.');

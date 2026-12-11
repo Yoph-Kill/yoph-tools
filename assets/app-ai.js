@@ -21,15 +21,59 @@
   const reducedMotion = () => document.documentElement.dataset.motion === 'reduced'
     || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* What the assistant is doing, in the words a person would use. The tool
+     names themselves are the model's vocabulary, not the reader's. */
+  const TOOL_WORDS = {
+    list_files: 'Looking through your files',
+    read_file: 'Reading',
+    write_file: 'Writing',
+    create_folder: 'Making a folder',
+    rename_file: 'Renaming',
+    delete_file: 'Deleting',
+    read_help: 'Checking the help',
+    list_chats: 'Looking at your chats',
+    read_chat: 'Reading a chat',
+    list_desktops: 'Looking for your computers',
+    desktop_home: 'Finding your folders',
+    desktop_list: 'Looking at your folders',
+    desktop_read: 'Reading a file on your computer',
+    desktop_write: 'Writing a file on your computer',
+    desktop_mkdir: 'Making a folder on your computer',
+    desktop_move: 'Moving something on your computer',
+    desktop_delete: 'Deleting something on your computer',
+    desktop_search: 'Searching your computer',
+    list_planner: 'Looking at your planner',
+    create_list: 'Making a list',
+    rename_list: 'Renaming a list',
+    delete_list: 'Deleting a list',
+    add_task: 'Adding a task',
+    update_task: 'Updating a task',
+    complete_task: 'Ticking off a task',
+    delete_task: 'Deleting a task',
+    list_calendars: 'Looking at your calendars',
+    create_calendar: 'Making a calendar',
+    list_events: 'Looking at your calendar',
+    add_event: 'Adding an event',
+    update_event: 'Updating an event',
+    move_event: 'Moving an event',
+    delete_event: 'Deleting an event',
+    list_forms: 'Looking at your forms',
+    read_form: 'Reading a form',
+    form_responses: 'Reading responses',
+    edit_form: 'Editing a form',
+  };
+
+  function shortPath(value) {
+    const parts = String(value || '').split(/[\\/]/).filter(Boolean);
+    return parts.length > 1 ? parts.slice(-2).join('/') : (parts[0] || '');
+  }
+
   function toolLabel(step) {
-    const names = {
-      list_files: 'looked at', read_file: 'read', write_file: 'wrote',
-      create_folder: 'created', rename_file: 'moved', delete_file: 'deleted',
-      read_help: 'searched help for', list_chats: 'listed chats',
-      read_chat: 'read chat',
-    };
-    const target = step.args.path || step.args.new_path || step.args.query || step.args.chat || '';
-    return (names[step.name] || step.name) + (target ? ' ' + target : '');
+    const args = step.args || {};
+    const words = TOOL_WORDS[step.name] || String(step.name || '').replace(/_/g, ' ');
+    const raw = args.path || args.new_path || args.query || args.chat || args.title || args.name || args.task || '';
+    const target = /[\\/]/.test(String(raw)) ? shortPath(raw) : String(raw || '');
+    return target ? words + ' ' + target : words;
   }
 
   function senderOf(person) {
@@ -52,10 +96,31 @@
       return `<div class="bubble-row user">${face}<div class="bubble user">${UI.esc(message.text)}</div></div>`;
     }
     if (message.role === 'tool') {
-      return `<div class="tool-line">${UI.icon('check', 14)}<span>${UI.esc(toolLabel(message))}</span></div>`;
+      const words = TOOL_WORDS[message.name] || String(message.name || '').replace(/_/g, ' ');
+      const target = toolLabel(message).slice(words.length).trim();
+      return `<div class="tool-line">${UI.icon('check', 14)}<span>${UI.esc(words)}`
+        + (target ? ` <span class="tool-target">${UI.esc(target)}</span>` : '') + '</span></div>';
     }
     if (message.role === 'error') return `<div class="bubble err">${UI.esc(message.text)}</div>`;
     return `<div class="bubble bot${reveal ? ' revealing' : ''}">${Markdown.render(message.text)}</div>`;
+  }
+
+  /* A new chat is a new start, so the words change with it. The pick is kept
+     per chat, or the line would change on every repaint. */
+  const GREETINGS = [
+    name => `Let's jump in, ${name}.`,
+    name => `Ready when you are, ${name}.`,
+    name => `Let's dive in, ${name}.`,
+    name => `What shall we make, ${name}?`,
+    name => `Where do we start, ${name}?`,
+  ];
+  let greetingPick = 0;
+
+  function greeting() {
+    const person = typeof Cloud !== 'undefined' && Cloud.user ? Cloud.user : null;
+    const name = person ? (person.displayName || person.username || '') : '';
+    const line = GREETINGS[greetingPick % GREETINGS.length];
+    return name ? line(name) : line('friend').replace(/, friend/, '');
   }
 
   function atBottom() {
@@ -133,9 +198,9 @@
     }
 
     if (!chat.messages.length && !AI.needsKey()) {
-      parts.push(`<div class="empty" style="border:0;padding:36px 10px">
-        ${UI.icon('sparkle')}
-        <div>Ask a question or describe a task.</div>
+      parts.push(`<div class="empty greeting">
+        <span class="greeting-mark" aria-hidden="true">${UI.icon('sparkle')}</span>
+        <div class="greeting-line">${UI.esc(greeting())}</div>
       </div>`);
     }
 
@@ -271,6 +336,7 @@
   }
 
   function newChat() {
+    greetingPick += 1;
     chat = { id: null, title: 'New chat', messages: [], contents: [] };
     pendingReveal = null;
     readOnly = false;
@@ -354,7 +420,8 @@
       if (first) open(first.id);
       else newChat();
     };
-    if (!wanted) firstOrNew();
+    /* The page opens on a fresh chat; the list is one click away. */
+    if (!wanted) newChat();
     else if (AI.load(wanted)) open(wanted);
     else {
       /* A chat someone shared with you is not in the local copy, so the link
