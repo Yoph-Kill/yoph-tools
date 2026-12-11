@@ -27,6 +27,10 @@
   const el = id => document.getElementById(id);
   const me = () => Cloud.user || { id: '', username: '', displayName: 'You', avatar: {} };
   const esc = text => UI.esc(text);
+  /* A phone or tablet, where a camera is worth offering and a row of four
+     buttons does not fit. A laptop with a mouse says no even if it has a
+     touch screen, because the person is using a keyboard. */
+  const touchOnly = () => window.matchMedia('(hover: none) and (pointer: coarse)').matches;
   let bgKeys = [];
 
   function applyChatBackground(background) {
@@ -58,12 +62,12 @@
         </div>
         <div class="icon-photo-tools" id="${prefix}-photo-tools"${usePhoto ? '' : ' hidden'}>
           <button class="btn outline sm" id="${prefix}-photo-upload" type="button">Upload image</button>
-          <button class="btn outline sm" id="${prefix}-photo-camera" type="button">Take photo</button>
+          ${touchOnly() ? `<button class="btn outline sm" id="${prefix}-photo-camera" type="button">Take photo</button>` : ''}
           <button class="btn ghost sm" id="${prefix}-photo-remove" type="button">Remove</button>
           <div class="hint">Cropped square, converted to WebP and compressed.</div>
         </div>
         <input type="file" id="${prefix}-photo-file" accept="image/*" hidden>
-        <input type="file" id="${prefix}-photo-camera-file" accept="image/*" capture="environment" hidden>
+        ${touchOnly() ? `<input type="file" id="${prefix}-photo-camera-file" accept="image/*" capture="environment" hidden>` : ''}
       </div>`;
   }
 
@@ -81,11 +85,10 @@
       tools.hidden = !state.usePhoto;
       paint();
     };
-    const useFile = async source => {
-      const picked = source.files && source.files[0];
+    const useFile = async (picked, button) => {
       if (!picked) return;
-      const button = source === cameraFile ? camera : upload;
       button.disabled = true;
+      const label = button.textContent;
       button.textContent = 'Preparing…';
       const done = UI.busy('Uploading image…');
       try {
@@ -97,15 +100,36 @@
       } finally {
         done();
         button.disabled = false;
-        button.textContent = source === cameraFile ? 'Take photo' : 'Upload image';
-        source.value = '';
+        button.textContent = label;
       }
+    };
+    const fromInput = source => {
+      const picked = source.files && source.files[0];
+      source.value = '';
+      if (picked) useFile(picked, camera && source === cameraFile ? camera : upload);
     };
     toggle.addEventListener('click', () => setPhoto(!state.usePhoto));
     upload.addEventListener('click', () => file.click());
-    camera.addEventListener('click', () => cameraFile.click());
-    file.addEventListener('change', () => useFile(file));
-    cameraFile.addEventListener('change', () => useFile(cameraFile));
+    file.addEventListener('change', () => fromInput(file));
+    if (camera) {
+      camera.addEventListener('click', async () => {
+        if (typeof CameraCapture === 'undefined') return cameraFile.click();
+        camera.disabled = true;
+        camera.textContent = 'Opening…';
+        try {
+          const shot = await CameraCapture.take();
+          if (shot) await useFile(shot, camera);
+        } catch (_) {
+          cameraFile.click();
+        } finally {
+          if (camera.isConnected) {
+            camera.disabled = false;
+            camera.textContent = 'Take photo';
+          }
+        }
+      });
+      cameraFile.addEventListener('change', () => fromInput(cameraFile));
+    }
     box.root.querySelector('#' + prefix + '-photo-remove').addEventListener('click', () => {
       state.photo = '';
       setPhoto(false);
@@ -703,6 +727,9 @@
     if (!state.current || !state.info || state.info.count < Chats.MIN_MEMBERS) return;
     const images = VFS.files().filter(path => !path.startsWith('/data/') && ImageTools.isImage(path))
       .sort((a, b) => base(a).localeCompare(base(b)));
+    /* A computer has no camera worth pointing at a chat and no room problem
+       with three buttons, so the photo button belongs to phones and tablets. */
+    const photo = touchOnly();
     const box = openSheet(`<h2>Send an image</h2>
       <p class="section-desc">Pick an image from Files, or upload a new one. New images go to your Images folder and are sent as a picture, not a share link.</p>
       <div class="chats-share-form">
@@ -714,10 +741,10 @@
         </div>
       </div>
       <input type="file" id="chats-image-file" accept="image/*" hidden>
-      <input type="file" id="chats-image-camera" accept="image/*" capture="environment" hidden>
+      ${photo ? '<input type="file" id="chats-image-camera" accept="image/*" capture="environment" hidden>' : ''}
       <div class="actions">
         <button class="btn ghost" data-close="1" type="button">Cancel</button>
-        <button class="btn outline" id="chats-image-camera-btn" type="button">Take photo</button>
+        ${photo ? '<button class="btn outline" id="chats-image-camera-btn" type="button">Take photo</button>' : ''}
         <button class="btn outline" id="chats-image-upload" type="button">${UI.icon('upload')}Upload</button>
         <button class="btn primary" id="chats-image-send" type="button"${images.length ? '' : ' disabled'}>Send</button>
       </div>`);
@@ -737,30 +764,54 @@
       box.close();
       el('chats-input').focus();
     };
-    const useFile = async (source, button) => {
-      if (!source.files || !source.files[0]) return;
+    const useFile = async (picked, button) => {
+      if (!picked) return;
       const label = button.innerHTML;
       upload.disabled = true;
-      camera.disabled = true;
+      if (camera) camera.disabled = true;
       send.disabled = true;
       button.textContent = 'Preparing…';
       const done = UI.busy('Uploading image…');
-      try { finish(await sendImageFile(source.files[0])); }
+      try { finish(await sendImageFile(picked)); }
       catch (err) {
         upload.disabled = false;
-        camera.disabled = false;
+        if (camera) camera.disabled = false;
         send.disabled = false;
         button.innerHTML = label;
         handleError(err);
       } finally {
         done();
-        source.value = '';
       }
     };
+    const fromInput = (source, button) => {
+      const picked = source.files && source.files[0];
+      source.value = '';
+      if (picked) useFile(picked, button);
+    };
     upload.addEventListener('click', () => input.click());
-    camera.addEventListener('click', () => cameraInput.click());
-    input.addEventListener('change', () => useFile(input, upload));
-    cameraInput.addEventListener('change', () => useFile(cameraInput, camera));
+    input.addEventListener('change', () => fromInput(input, upload));
+    if (camera) {
+      /* The camera opens inside the page. Handing the phone to the camera app
+         reloads the page on some phones, and the photo is lost with it. */
+      camera.addEventListener('click', async () => {
+        if (typeof CameraCapture === 'undefined') return cameraInput.click();
+        const label = camera.innerHTML;
+        camera.disabled = true;
+        camera.textContent = 'Opening…';
+        try {
+          const shot = await CameraCapture.take();
+          if (shot) await useFile(shot, camera);
+        } catch (_) {
+          cameraInput.click();
+        } finally {
+          if (camera.isConnected) {
+            camera.disabled = false;
+            camera.innerHTML = label;
+          }
+        }
+      });
+      cameraInput.addEventListener('change', () => fromInput(cameraInput, camera));
+    }
     send.addEventListener('click', async () => {
       if (!pick || !pick.value) return;
       const meta = VFS.meta(pick.value);
