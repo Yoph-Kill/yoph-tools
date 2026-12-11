@@ -40,9 +40,17 @@
   reloads the page and the pending message dies. `site.css` v99, `app-chats.js` v30.
 - Desktop folder sync had **no watcher**: `~/Yoph` changes waited 20 min. Now `fs.watch`
   (2s debounce) + tray "Sync now"; `desktop-files.js` compares real paths (symlink guard).
-- **git push is 403 in this environment** for yoph-tools/Website; the REST API is not.
-  Push via blobs → tree → commit → refs, then POST /pulls, with `$Github_Access_Token`
-  (`$GITHUB_TOKEN` cannot even see the private repos). yoph-desktop pushes fine.
+- **git push works, but only with the right username.** The runtime helper
+  (`~/.openhands/git-credential-helper`, wired in `~/.gitconfig` as
+  `credential.https://github.com.username = x-access-token`) hands out an installation
+  token that is read-only for yoph-tools/Website. Fix per repo:
+  `git config --unset-all credential.helper; git config --add credential.helper ""` (resets
+  the inherited list), then `--add credential.helper '!f() { echo username=Yoph-Kill; echo
+  password=$Github_Access_Token; }; f'`, plus `credential.https://github.com.username
+  Yoph-Kill`; and drop any token embedded in `remote.origin.url`. `x-access-token` as the
+  username gets 403 even with a writable token. No secret is written to disk by this.
+- `$GITHUB_TOKEN` cannot see the private repos at all (404); `$Github_Access_Token` can.
+  The `create_pr` tool uses `GITHUB_TOKEN`, so it fails here — use the API or `git push`.
 - Deno is not preinstalled: `sudo apt-get install -y unzip` first, then the install script.
 - Zero-setup AI needs a proxy, not a key: `proxy/gemini-proxy.gs` (Apps Script web app) forwards
   `{model, body}`; the page posts it as `text/plain` to dodge the CORS preflight Apps Script cannot
