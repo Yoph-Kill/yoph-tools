@@ -290,6 +290,7 @@ const UI = (() => {
   const NAV_BOTTOM = [
     ['files.html', 'Files', 'files', false],
     ['help.html', 'Help', 'help', false],
+    ['status.html', 'Status', 'monitoring', false],
     ['settings.html', 'Settings', 'settings', false],
   ];
   const RAIL_APPS = [
