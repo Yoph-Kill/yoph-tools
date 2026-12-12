@@ -140,7 +140,7 @@ Three separate things, and only one is still alive:
 
 1. Shadow reads: `node scripts/shadow-read.mjs --seed`, then `--sync`, then the plain run. It signs in as two test accounts, copies the tables, and diffs `files.list` (with content), `chats.list` and the planner file against Supabase. The Worker answers in-process from D1, so no deploy is needed for this step. The JSON must match. Two corrections: there is no `planner.get` action — the planner is `/data/planner.json`, read through `files.get` — and timestamps are compared to the second, because Supabase stringifies a Postgres `Date` and loses the milliseconds that are actually stored.
 2. Writes: run a full day on the Worker with two test accounts (upload, share, form, group chat, desktop command).
-3. Switch `assets/cloud.js`'s `ENDPOINT` constant, bump the asset version in every page that loads it, deploy.
+3. Switch `assets/cloud.js`'s `ENDPOINT` constant, bump the asset version in every page that loads it, deploy with `./node_modules/.bin/wrangler deploy -c worker/wrangler.toml`. The `-c` is not optional: run from the repo root without it and wrangler finds no config and stops with `Missing entry-point`. The deploy keeps the D1 binding, the cron and the secrets; check with `wrangler secret list --name yoph` if a binding looks missing.
 4. Keep the Supabase project warm and paid for 30 days. Freezing it immediately is the one change you cannot undo.
 5. Watch the two numbers that started this: requests per 5 minutes and bytes egressed. On the Worker both are per-request only, so the old `refreshAll()` polling stops being expensive.
 
