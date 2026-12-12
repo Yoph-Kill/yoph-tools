@@ -465,5 +465,28 @@
     /* A chat shared with you only arrives with the account, so the list is
        painted again once it has answered. */
     document.addEventListener('cloud-changed', () => { renderChats(); if (chat) renderThread(); });
+
+    /* A question can arrive in the address: Yophuim's AI mode opens this page
+       with one. It is put in the box straight away, so it is visible even when
+       the account cannot answer yet, and sent once the account is known. The
+       answer comes from the account, so a signed-out visitor is asked to sign
+       in rather than left with a spinner. */
+    const asked = (params.get('ask') || '').trim();
+    if (asked) {
+      input.value = asked;
+      autoGrow();
+      if (wide.matches) input.focus();
+      const ask = () => {
+        if (busy || !chat || chat.messages.length) return;
+        if (typeof Cloud === 'undefined' || !Cloud.user) {
+          UI.toast('Sign in to Yoph to ask this.');
+          return;
+        }
+        input.value = asked;
+        submit();
+      };
+      if (typeof Cloud !== 'undefined' && Cloud.user) ask();
+      else if (typeof Cloud !== 'undefined' && Cloud.whenSynced) Cloud.whenSynced(6000).then(ask);
+    }
   });
 })();
