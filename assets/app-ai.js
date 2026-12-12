@@ -419,14 +419,19 @@
 
     const params = new URLSearchParams(location.search);
     const wanted = params.get('chat');
+    /* Yophuim's AI mode opens this page with ?ask=; it is a new chat, so the
+       question is sent as soon as the page is ready. */
+    const asked = params.get('ask') || '';
     const firstOrNew = () => {
       const first = AI.list()[0];
       if (first) open(first.id);
       else newChat();
     };
     /* The page opens on a fresh chat; the list is one click away. */
-    if (!wanted) newChat();
-    else if (AI.load(wanted)) open(wanted);
+    if (!wanted) {
+      newChat();
+      if (asked.trim()) submit(asked);
+    } else if (AI.load(wanted)) open(wanted);
     else {
       /* A chat someone shared with you is not in the local copy, so the link
          only opens once the account has answered. Without this the page fell
