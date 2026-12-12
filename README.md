@@ -25,6 +25,7 @@ ai.html             chat with the assistant
 admin.html          admin panel, shown only to admins
 files.html          file manager
 settings.html       every preference in one page
+history.html        pages you visited in Yophuim
 help.html           help library            help-*.html        redirects to #/slug
 signin.html         sign in                 signup.html        create an account
 share.html          landing page for a share link
@@ -60,6 +61,15 @@ Chats reuses this system for membership. A group is a small JSON file in `/data/
 Messages are not kept in that file. Each one is a row in `chat_messages`, so a send writes one small row instead of rewriting the whole conversation. The page pulls messages after the last `seq` it has, sends optimistically, retries with a `clientId` so a lost reply does not duplicate, and keeps sending in order while Yoph AI is answering. Click a message to reply to it.
 
 The backend is `supabase/functions/api`. It speaks one JSON action per request, hashes passwords with PBKDF2-SHA256, and enforces a 15 MB file limit and a 400 MB account limit. When Google Drive is configured, files over 3 MB, or files that would push resident database files past about 10 MB, go to Drive and are indexed in Supabase; the browser fetches them through the API. See [docs/cloud.md](docs/cloud.md) for the actions, tables and deploy steps.
+
+## History
+
+`history.html` is the account's Yophuim history. Yophuim keeps its browsing
+history in `/data/yophuim/history.json` in the same account the suite uses, so
+the page reads that document through the normal file tree and never writes to
+it. Settings links to it from its **History** section. The page groups pages by
+day, searches by title or address, and opens a row in a new tab. Entries are
+removed in Yophuim; the next sync carries the change here.
 
 ## Status page
 

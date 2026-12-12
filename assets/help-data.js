@@ -69,7 +69,7 @@ const HELP = {
 
 <p><strong>Writing:</strong> document font, autosave, code colours, spellcheck and ask before deleting. <strong>Images:</strong> WebP conversion and compression target. <strong>Chats:</strong> notifications. <strong>Assistant:</strong> file access, chat access, provider, key, endpoint and model; the built-in assistant needs no key.</p>
 
-<p><strong>Planner and Calendar:</strong> hide completed tasks and week start. <strong>Files and data:</strong> storage, export, restore and <strong>Delete all data</strong>, which signs out and clears this browser but leaves account files. <strong>About</strong> shows the version, downloads, help and <strong>Reset preferences</strong>, which keeps files and your AI key.</p>
+<p><strong>Planner and Calendar:</strong> hide completed tasks and week start. <strong>History</strong> opens the pages you visited in Yophuim. <strong>Files and data:</strong> storage, export, restore and <strong>Delete all data</strong>, which signs out and clears this browser but leaves account files. <strong>About</strong> shows the version, downloads, help and <strong>Reset preferences</strong>, which keeps files and your AI key.</p>
 `,
         },
       ],
@@ -235,6 +235,22 @@ const HELP = {
 
 <h2>Where files live</h2>
 <p>Small files stay in Yoph’s database. With Google Drive configured, files over 3 MB, or ones that would push database-stored files past about 10 MB, go to Drive and are indexed here; downloads fetch through Yoph.</p>
+`,
+        },
+        {
+          slug: 'history',
+          title: 'History',
+          icon: 'clock',
+          summary: 'Pages you visited in Yophuim.',
+          body: `<p><a href="settings.html#s-history">Settings → History</a> lists the pages you visited in <a href="downloads.html">Yophuim</a>, the Yoph browser. It reads the history Yophuim keeps in your account, so the list appears after the browser syncs and follows you to every device.</p>
+
+<p>Each row shows the page title, the site, the time of the latest visit and how many times you visited it. Search narrows the list by title or address; a row opens the page in a new tab. <strong>Refresh</strong> asks the account for the latest copy.</p>
+
+<h2>What it covers</h2>
+<p>Only pages opened in Yophuim are listed; this is not your Yoph Suite activity. Yophuim keeps up to 5,000 pages per account.</p>
+
+<h2>Removing entries</h2>
+<p>This page is read only. Clear history in Yophuim, or remove one row there, and the change arrives here with the next sync.</p>
 `,
         },
       ],

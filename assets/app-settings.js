@@ -38,6 +38,7 @@
     ['assistant', 'Assistant'],
     ['planner', 'Planner'],
     ['calendar', 'Calendar'],
+    ['history', 'History'],
     ['data', 'Files and data'],
     ['about', 'About'],
   ];
@@ -241,6 +242,16 @@
       }));
   }
 
+  function historyHTML() {
+    return section('history', 'History', '',
+      row({
+        keys: 'history yophuim browser browsing visited pages',
+        label: 'Browsing history',
+        desc: 'Pages you visited in Yophuim, kept in your account.',
+        control: `<a class="btn ghost sm" href="history.html">Open history</a>`,
+      }));
+  }
+
   function dataHTML() {
     return section('data', 'Files and data', '',
       row({
@@ -312,7 +323,7 @@
 
   function render() {
     body.innerHTML = [(typeof AccountSection !== 'undefined' ? AccountSection.html() : ''),
-      appearanceHTML(), writingHTML(), imagesHTML(), chatsHTML(), assistantHTML(), plannerHTML(), calendarHTML(), dataHTML(), aboutHTML(),
+      appearanceHTML(), writingHTML(), imagesHTML(), chatsHTML(), assistantHTML(), plannerHTML(), calendarHTML(), historyHTML(), dataHTML(), aboutHTML(),
       `<div class="settings-save"><span class="hint" id="save-hint">Changes are kept until you save.</span>
         <button class="btn primary" id="save-settings" type="button">Save changes</button></div>`].join('');
     toc.innerHTML = SECTIONS.map(([id, title]) => `<a href="#s-${id}" data-toc="${id}">${title}</a>`).join('');
