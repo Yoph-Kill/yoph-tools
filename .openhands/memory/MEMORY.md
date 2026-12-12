@@ -216,7 +216,12 @@
   It is a dashboard switch on the account. File bodies therefore still sit in `files.content`.
 - `files.storage` in D1 is `r2`/`supabase`; the wire still says `drive` for "body is not in
   this reply" (`wireStorage` in `worker/src/blobs.ts`) because `cloud.js` tests
-  `file.storage === 'drive'`. Folders stay `supabase` with `remote_id = null`.
+  `file.storage === 'drive'`. Folders stay `supabase` with `remote_id = null` — the loader
+  always did that, but `store.insertFile` fell back to the column default `'r2'` until PR #56,
+  so every folder created after the cutover (3 live rows: `/Images`, `/Test Folder`,
+  `/data/yophuim`) claimed a body it does not have and `files.get` answered 404. Now a folder
+  is forced to `supabase` in code and the schema default is `supabase`; the live table keeps
+  the old default because changing one needs a table rebuild the code no longer needs.
 - Data move: `scripts/pull-supabase.mjs` (Management API, no psql) → `to-d1.mjs` →
   `load-d1.mjs` → `verify-d1.mjs` → `shadow-read.mjs`. `migration/` holds real accounts and
   is gitignored.
@@ -233,11 +238,12 @@
 - **The Worker is deployed** at `https://yoph.yoph-tools.workers.dev/` (script name `yoph`,
   workers.dev subdomain `yoph-tools`, registered via `PUT /accounts/{id}/workers/subdomain`
   because the account had none; the API answers `10007` until it propagates, ~20 s).
-  `wrangler deploy` still refuses with "register a workers.dev subdomain" even after the
-  subdomain exists, so the deploy is done by hand: `wrangler deploy --dry-run --outdir=/tmp/bundle`,
-  then `PUT /accounts/{id}/workers/scripts/yoph` as multipart (`metadata` + `index.js`) with the
-  D1 binding in the metadata, then `POST .../scripts/yoph/subdomain {"enabled":true}` and
-  `PUT .../scripts/yoph/schedules` for the cron.
+  **Deploy is one command now:** `./node_modules/.bin/wrangler deploy -c worker/wrangler.toml`
+  (the `-c` is required — from the repo root wrangler finds no config and answers "Missing
+  entry-point"). It uploads the script, keeps the D1 binding and the cron, and prints a
+  Version ID; it does **not** wipe secrets (verified 2026-12-12 with GEMINI_API_KEY still bound).
+  The old hand-rolled multipart upload (`PUT /accounts/{id}/workers/scripts/yoph`) is no longer
+  needed; it was only ever a workaround for the missing-subdomain refusal.
 - **Never hand-compress a Worker reply.** `CompressionStream('gzip')` + `Content-Encoding: gzip`
   produced a gzipped body whose header did not survive the hop, so `files.list` came back as
   839 bytes of binary. The edge compresses JSON itself. Only an HTTP test sees this; in-process
@@ -262,9 +268,10 @@
 - `create_pr` uses the read-only `$GITHUB_TOKEN` → 403. Use `POST /repos/{o}/{r}/pulls` with
   `$Github_Access_Token`. That token also has admin on the private `yoph-desktop` repo, which
   `$GITHUB_TOKEN` cannot even see (404).
-- **Yoph AI is off on the Worker**: no `GEMINI_API_KEY` binding → `501 The server has no AI
-  key. Pick a provider in Settings.` (same wording as the edge function, so it degrades
-  gracefully). Nothing else needs Google at run time.
+- **Yoph AI runs on the Worker**: `GEMINI_API_KEY` is bound as a Worker secret and
+  `ai.generate` answers live (`scripts/smoke-actions.mjs` prints "ai.generate answered").
+  Without the binding the action degrades to `501 The server has no AI key. Pick a provider
+  in Settings.` — the same wording as the edge function.
 - One row still says `storage='drive'`: `f_49b2c6107e6d`, 4.5 MB webp, owner `yoph2`. `node
   scripts/google-rescue.mjs --dry-run` then without the flag fixes it once `DRIVE_URL`/
   `DRIVE_KEY` reach the shell; the archive half (`ARCHIVE_URL`/`ARCHIVE_KEY`) is optional and
