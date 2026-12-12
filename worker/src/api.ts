@@ -1256,7 +1256,7 @@ export function createApi(db: Db, env: Env) {
       const id = newId('f');
       await store.insertFile({
         id, owner_id: ownerId, parent_id: parent ? String(parent.id) : null, name, path,
-        type: 'folder', app: '', content: '', size: 0, rev: 1,
+        type: 'folder', app: '', content: '', size: 0, rev: 1, storage: 'supabase', remote_id: null,
         created_at: nowIso(), updated_at: nowIso(),
       });
       return { file: fileMeta(await store.fileFor(ctx.user.id, id)) };

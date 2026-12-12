@@ -197,6 +197,20 @@ Deno.test('worker: files: create, read, conflict and quota', async () => {
   assert(/400 MB/.test(second.files[0].error), 'the quota message is the same');
 });
 
+Deno.test('worker: a folder is never marked as stored elsewhere', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'grace');
+
+  const made = await person.call('files.mkdir', { name: 'images', parentId: '' });
+  equal(made.file.storage, 'supabase', 'the page is not sent looking for a folder body');
+  equal(made.file.remote, false, 'a folder is not remote');
+
+  const rows = await world.db.query<{ storage: string; remote_id: string | null }>(
+    'select storage, remote_id from files where id = ?', [made.file.id]);
+  equal(rows[0].storage, 'supabase', 'the column says the body is in the row, which is true of a folder');
+  equal(rows[0].remote_id, null, 'and it points at nothing');
+});
+
 Deno.test('worker: an image is stored as bytes and read back as a data URL', async () => {
   const world = await makeWorld();
   const person = await newUser(world, 'ansel');
