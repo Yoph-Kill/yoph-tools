@@ -5,6 +5,7 @@
   const count = document.getElementById('count');
   const search = document.getElementById('search');
   const refresh = document.getElementById('refresh');
+  const clear = document.getElementById('clear');
 
   let rows = [];
   let ready = false;
@@ -23,15 +24,22 @@
     try { return new URL(value).host.replace(/^www\./i, ''); } catch (_) { return String(value || ''); }
   }
 
-  function rowsFrom(raw) {
-    if (!raw) return [];
-    let doc;
-    try { doc = JSON.parse(raw); } catch (_) { return []; }
-    if (typeof doc === 'string') {
-      try { doc = JSON.parse(doc); } catch (_) { return []; }
+  function parseDoc(raw) {
+    if (!raw) return null;
+    let value;
+    try { value = JSON.parse(raw); } catch (_) { return null; }
+    if (typeof value === 'string') {
+      try { value = JSON.parse(value); } catch (_) { return null; }
     }
-    const data = Array.isArray(doc) ? doc : doc && Array.isArray(doc.data) ? doc.data : [];
-    return data
+    return value && typeof value === 'object' ? value : null;
+  }
+
+  function dataOf(value) {
+    return Array.isArray(value) ? value : value && Array.isArray(value.data) ? value.data : [];
+  }
+
+  function rowsFrom(value) {
+    return dataOf(value)
       .filter(row => row && typeof row.url === 'string' && row.url)
       .slice(0, 5000)
       .map(row => ({
@@ -76,8 +84,13 @@
         <div class="title truncate">${UI.esc(row.title)}</div>
         <div class="meta truncate">${UI.esc(meta)}</div>
       </div>`;
-    if (!url) return `<div class="doc-row">${body}</div>`;
-    return `<a class="doc-row" href="${UI.esc(url)}" target="_blank" rel="noopener noreferrer">${body}${UI.icon('right', 16)}</a>`;
+    const open = url
+      ? `<a class="history-open" href="${UI.esc(url)}" target="_blank" rel="noopener noreferrer">${body}${UI.icon('right', 16)}</a>`
+      : `<div class="history-open">${body}</div>`;
+    return `<div class="doc-row">${open}
+      <div class="actions"><button class="btn icon sm danger" type="button" data-del="${UI.esc(row.url)}"
+        title="Delete from history" aria-label="Delete ${UI.esc(row.title)} from history">${UI.icon('trash', 15)}</button></div>
+    </div>`;
   }
 
   function paint() {
@@ -88,6 +101,7 @@
     count.textContent = !ready ? 'Reading…'
       : needle ? `${shown.length} of ${rows.length}`
         : `${rows.length} page${rows.length === 1 ? '' : 's'}`;
+    clear.disabled = !ready || !rows.length;
     if (!shown.length) {
       const message = rows.length ? 'No pages match that search.'
         : ready ? 'No history yet.' : 'Reading your history…';
@@ -126,9 +140,53 @@
     if (raw === '') {
       try { raw = await VFS.hydrate(PATH); } catch (_) { /* keep the empty copy */ }
     }
-    rows = rowsFrom(raw);
+    rows = rowsFrom(parseDoc(raw));
     ready = true;
     paint();
+  }
+
+  let writing = Promise.resolve();
+
+  function writeHistory(mutate) {
+    const run = writing.then(async () => {
+      let raw = VFS.read(PATH);
+      if (raw === '') {
+        try { raw = await VFS.hydrate(PATH); } catch (_) { /* keep the empty copy */ }
+      }
+      const current = parseDoc(raw);
+      if (!current) throw new Error('History is not available yet.');
+      const next = mutate(current);
+      if (!next) return false;
+      await VFS.write(PATH, JSON.stringify(next));
+      rows = rowsFrom(next);
+      paint();
+      return true;
+    });
+    writing = run.catch(() => {});
+    return run;
+  }
+
+  function removeUrls(urls) {
+    const drop = new Set(urls);
+    return writeHistory(current => {
+      const data = dataOf(current);
+      const next = data.filter(row => !row || !drop.has(row.url));
+      if (next.length === data.length) return null;
+      if (Array.isArray(current)) return next;
+      /* Keep Yophuim's envelope; only the list and its timestamp move. */
+      current.data = next;
+      current.updatedAt = new Date().toISOString();
+      return current;
+    });
+  }
+
+  function removeAll() {
+    return writeHistory(current => {
+      if (Array.isArray(current)) return [];
+      current.data = [];
+      current.updatedAt = new Date().toISOString();
+      return current;
+    });
   }
 
   search.addEventListener('input', () => { limit = 300; paint(); });
@@ -136,10 +194,54 @@
     if (!event.detail || !event.detail.key || event.detail.key === 'time24') paint();
   });
   document.addEventListener('cloud-changed', () => { load().catch(() => {}); });
-  list.addEventListener('click', event => {
-    if (!event.target.closest('[data-more]')) return;
-    limit += 300;
-    paint();
+  list.addEventListener('click', async event => {
+    const more = event.target.closest('[data-more]');
+    if (more) {
+      limit += 300;
+      paint();
+      return;
+    }
+    const button = event.target.closest('[data-del]');
+    if (!button) return;
+    const row = rows.find(item => item.url === button.dataset.del);
+    if (!row) return;
+    const ok = await UI.confirm({
+      title: 'Delete this page?',
+      body: UI.esc(row.title) + ' will be removed from your Yophuim history.',
+      confirm: 'Delete page',
+      danger: true,
+    });
+    if (!ok) return;
+    button.disabled = true;
+    try {
+      const changed = await removeUrls([row.url]);
+      if (changed) UI.toast('Page deleted from history.');
+    } catch (err) {
+      UI.toast(err.message || 'Could not delete that page.');
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  clear.addEventListener('click', async () => {
+    if (!rows.length) return;
+    const ok = await UI.confirm({
+      title: 'Delete all history?',
+      body: 'Every page in this account’s Yophuim history will be removed. This cannot be undone.',
+      confirm: 'Delete all',
+      danger: true,
+    });
+    if (!ok) return;
+    clear.disabled = true;
+    try {
+      await removeAll();
+      limit = 300;
+      UI.toast('History deleted.');
+    } catch (err) {
+      UI.toast(err.message || 'Could not delete history.');
+    } finally {
+      clear.disabled = !rows.length;
+    }
   });
 
   refresh.addEventListener('click', async () => {

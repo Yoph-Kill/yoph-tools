@@ -66,10 +66,11 @@ The backend is `supabase/functions/api`. It speaks one JSON action per request, 
 
 `history.html` is the account's Yophuim history. Yophuim keeps its browsing
 history in `/data/yophuim/history.json` in the same account the suite uses, so
-the page reads that document through the normal file tree and never writes to
-it. Settings links to it from its **History** section. The page groups pages by
-day, searches by title or address, and opens a row in a new tab. Entries are
-removed in Yophuim; the next sync carries the change here.
+the page reads and edits that document through the normal file tree. Settings
+links to it from its **History** section. The page groups pages by day, searches
+by title or address, opens a row in a new tab, and deletes one row or the whole
+list after asking. Yophuim also keeps a local copy on each device, so a deleted
+page can return with the next sync if another device still has it.
 
 ## Status page
 

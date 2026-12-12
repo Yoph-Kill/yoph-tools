@@ -250,7 +250,7 @@ const HELP = {
 <p>Only pages opened in Yophuim are listed; this is not your Yoph Suite activity. Yophuim keeps up to 5,000 pages per account.</p>
 
 <h2>Removing entries</h2>
-<p>This page is read only. Clear history in Yophuim, or remove one row there, and the change arrives here with the next sync.</p>
+<p>The trash button on a row removes that page. <strong>Delete all</strong> clears the list after asking first. Both write to the history in your account. Yophuim also keeps a copy on each device, so a page can return with the next sync if another device still has it; delete it there too.</p>
 `,
         },
       ],
