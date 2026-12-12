@@ -2048,10 +2048,22 @@ html[data-theme="dark"] .danger-zone b { color: #ff9d9d; }
 }
 .account-chip.is-syncing .face-avatar { opacity: 0; transform: scale(0.85); }
 .account-chip.is-syncing .face-spin { opacity: 1; animation-play-state: running; }
-.account-chip.is-done .face-avatar { opacity: 0; transform: scale(0.85); }
-.account-chip.is-done .face-tick { opacity: 1; transform: scale(1); }
+.account-chip.is-done .face-avatar { opacity: 0; transform: scale(0.85); animation: face-avatar-in 1200ms ease forwards; }
+.account-chip.is-done .face-tick { opacity: 1; transform: scale(1); animation: face-tick-fade 1200ms ease forwards; }
 @keyframes face-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes face-avatar-in {
+  0%, 58% { opacity: 0; transform: scale(0.85); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes face-tick-fade {
+  0% { opacity: 0; transform: scale(0.7); }
+  16% { opacity: 1; transform: scale(1); }
+  62% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.7); }
+}
 html[data-motion="reduced"] .account-chip .face-spin { animation-duration: 2s; }
+html[data-motion="reduced"] .account-chip.is-done .face-avatar,
+html[data-motion="reduced"] .account-chip.is-done .face-tick { animation: none; }
 
 @media (max-width: 860px) {
   .account-chip .face-name { display: none; }
@@ -3205,3 +3217,38 @@ html[data-theme="dark"] .converter-status.error { color: #ff9d9d; }
   cursor: pointer;
 }
 .image-viewer-zoom button:hover { background: rgba(255, 255, 255, .18); }
+
+/* an edit that has not landed ------------------------------------------- */
+.save-warning {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 55;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 15px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.save-warning svg { flex: none; color: var(--accent); }
+.save-warning.bad { border-color: var(--accent); }
+
+/* the Yophuim invitation ------------------------------------------------- */
+.promo-sheet { position: relative; width: min(430px, 100%); padding-top: 26px; text-align: center; }
+.promo-sheet h2 { padding: 0 30px; font-size: 20px; letter-spacing: -.02em; }
+.promo-sheet p { margin: 8px auto 18px; max-width: 330px; color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
+.promo-sheet .actions { justify-content: center; }
+.promo-mark {
+  width: 56px; height: 56px; margin: 0 auto 10px;
+  display: grid; place-items: center;
+  border-radius: 18px; background: var(--accent-soft);
+}
+.promo-mark img { width: 34px; height: 34px; }

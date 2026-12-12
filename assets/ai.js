@@ -1,6 +1,10 @@
 /* Yoph AI — provider-neutral chat with file tools, plus the chat store. */
 const AI = (() => {
   const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+  /* Yoph Search is the suite's own index and scraper. The assistant uses it
+     for internet searches, so a web answer comes from the same lenses the
+     search page shows. */
+  const SEARCH_API = 'https://yoph-search.yoph-tools.workers.dev';
   const REQUEST_TIMEOUT_MS = 45000;
   const MAX_STEPS = 8;
   const READ_LIMIT = 24000;
@@ -853,10 +857,25 @@ How to work:
       case 'web_search': {
         const query = String(args.query || '').trim();
         if (!query) return 'Missing query.';
-        const found = await Cloud.call('web.search', { query });
-        const answer = String(found.answer || '').trim();
-        return (answer || 'The search found nothing to say.') + sourceList(found.sources)
-          + (found.via === 'wikipedia' ? '\n\n(The web search was busy, so this is the Wikipedia article.)' : '');
+        /* Yoph Search first, so the assistant and the search page agree on
+           what the web said. The old worker search stays as a fallback. */
+        try {
+          const params = new URLSearchParams({ q: query, tab: 'web', page: '1' });
+          const res = await fetch(SEARCH_API + '/api/search?' + params.toString(), { headers: { Accept: 'application/json' } });
+          const data = await res.json().catch(() => null);
+          if (!res.ok) throw new Error((data && data.error) || 'Yoph Search answered ' + res.status + '.');
+          const rows = Array.isArray(data.results) ? data.results.slice(0, 8) : [];
+          if (!rows.length) throw new Error('Yoph Search found nothing.');
+          const answer = rows.map((row, index) =>
+            (index + 1) + '. ' + (row.title || row.url) + ' - ' + (row.snippet || '') + ' (' + row.url + ')').join('\n');
+          return 'Yoph Search results for "' + query + '":\n' + answer
+            + sourceList(rows.map(row => ({ title: row.title, url: row.url })));
+        } catch (_) {
+          const found = await Cloud.call('web.search', { query });
+          const answer = String(found.answer || '').trim();
+          return (answer || 'The search found nothing to say.') + sourceList(found.sources)
+            + (found.via === 'wikipedia' ? '\n\n(The web search was busy, so this is the Wikipedia article.)' : '');
+        }
       }
       case 'web_read': {
         const data = await Cloud.call('web.read', { url: args.url });

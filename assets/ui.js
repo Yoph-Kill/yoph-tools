@@ -68,14 +68,26 @@ const UI = (() => {
     mark(reason) {
       if (!dirtyReasons.size) window.addEventListener('beforeunload', warnBeforeLeaving);
       dirtyReasons.add(reason || 'edit');
+      emitDirty();
     },
     clear(reason) {
       dirtyReasons.delete(reason || 'edit');
       if (!dirtyReasons.size) window.removeEventListener('beforeunload', warnBeforeLeaving);
+      emitDirty();
     },
     is: () => dirtyReasons.size > 0,
     reasons: () => [...dirtyReasons],
+    onChange(fn) {
+      dirtyListeners.push(fn);
+      try { fn({ active: dirtyReasons.size > 0, reasons: [...dirtyReasons] }); } catch (_) {}
+      return () => { const i = dirtyListeners.indexOf(fn); if (i >= 0) dirtyListeners.splice(i, 1); };
+    },
   };
+  const dirtyListeners = [];
+  function emitDirty() {
+    const state = { active: dirtyReasons.size > 0, reasons: [...dirtyReasons] };
+    dirtyListeners.forEach(fn => { try { fn(state); } catch (_) {} });
+  }
 
   /* preferences ---------------------------------------------------------- */
   const PREFS_KEY = 'yoph.prefs';
@@ -620,6 +632,8 @@ const UI = (() => {
     }
     noticeCookies();
     wireSyncDial();
+    wireDirtyNotice();
+    if (here === 'home') maybePromo();
     prefs.syncFromCloud();
     if (signedIn && typeof ChatNotify !== 'undefined') ChatNotify.start();
     document.dispatchEvent(new CustomEvent('vfs-ready'));
@@ -681,8 +695,78 @@ const UI = (() => {
     });
   }
 
-  /* The suite keeps a session token in local storage and nothing else on this
-   * device; the notice says so once. */
+  /* An edit that has not reached the account yet says so, on every app and
+     while the push is still in flight. It is the visible half of the
+     beforeunload prompt, which a person only meets when they try to leave. */
+  function wireDirtyNotice() {
+    let node = null;
+    const paint = state => {
+      if (!state.active) {
+        if (node) { node.remove(); node = null; }
+        return;
+      }
+      if (!node) {
+        node = document.createElement('div');
+        node.className = 'save-warning';
+        node.setAttribute('role', 'status');
+        node.setAttribute('aria-live', 'polite');
+        document.body.appendChild(node);
+      }
+      const failed = state.reasons.includes('failed');
+      node.classList.toggle('bad', failed);
+      node.innerHTML = `${icon(failed ? 'warning' : 'upload', 16)}<span>${failed
+        ? 'Your latest change has not reached your account. It is safe on this page; Yoph will keep trying.'
+        : 'Your latest change is still being saved to your account. Keep this page open until the tick appears.'}</span>`;
+    };
+    dirty.onChange(paint);
+  }
+
+  /* The Yophuim invitation, once a fortnight, on a desktop browser that is
+     not already Yophuim. The suite and Yoph Search share one origin, so one
+     dismissal covers both. */
+  const PROMO_KEY = 'yoph.promo.dismissed';
+  function usingYophuim() {
+    return /Yophuim\//i.test(navigator.userAgent) || /Electron\//i.test(navigator.userAgent);
+  }
+  function onDesktop() {
+    return !/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+      && (matchMedia('(min-width: 1000px)').matches || screen.width >= 1000);
+  }
+  function promoDismissed() {
+    try {
+      const at = Number(localStorage.getItem(PROMO_KEY) || 0);
+      return at > 0 && Date.now() - at < 14 * 24 * 60 * 60 * 1000;
+    } catch (_) { return false; }
+  }
+  function dismissPromo() {
+    try { localStorage.setItem(PROMO_KEY, String(Date.now())); } catch (_) {}
+  }
+  function maybePromo() {
+    if (usingYophuim() || !onDesktop() || promoDismissed()) return;
+    setTimeout(() => {
+      if (document.querySelector('.promo-scrim')) return;
+      const scrim = document.createElement('div');
+      scrim.className = 'scrim promo-scrim';
+      scrim.innerHTML = `<div class="sheet promo-sheet" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+        <button class="popup-close" type="button" aria-label="Close">${icon('close', 18)}</button>
+        <div class="promo-mark" aria-hidden="true"><img src="assets/icon-192.png" alt="" width="34" height="34"></div>
+        <h2 id="promo-title">The browser built for Yoph</h2>
+        <p>Yophuim keeps your bookmarks, history and settings in your account, puts Yoph AI beside the page, and opens in a window made for this suite.</p>
+        <div class="actions">
+          <a class="btn primary" href="downloads.html#yophuim">Get Yophuim</a>
+          <button class="btn ghost promo-later" type="button">Not now</button>
+        </div>
+      </div>`;
+      document.body.appendChild(scrim);
+      const close = () => { dismissPromo(); scrim.remove(); };
+      scrim.querySelector('.popup-close').addEventListener('click', close);
+      scrim.querySelector('.promo-later').addEventListener('click', close);
+      scrim.querySelector('.btn.primary').addEventListener('click', close);
+      scrim.addEventListener('click', event => { if (event.target === scrim) close(); });
+    }, 1400);
+  }
+
+
   function noticeCookies() {
     if (localStorage.getItem('yoph.notice') === 'ok') return;
     const bar = document.createElement('div');

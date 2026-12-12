@@ -79,8 +79,7 @@
     const when = Number.isNaN(Date.parse(row.at)) ? '' : UI.fmtTime(row.at);
     const meta = [hostOf(row.url), when, row.visits + (row.visits === 1 ? ' visit' : ' visits')]
       .filter(Boolean).join(' · ');
-    const body = `<div class="ic">${UI.icon('clock')}</div>
-      <div class="grow">
+    const body = `<div class="grow">
         <div class="title truncate">${UI.esc(row.title)}</div>
         <div class="meta truncate">${UI.esc(meta)}</div>
       </div>`;

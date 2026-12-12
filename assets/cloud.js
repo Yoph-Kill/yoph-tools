@@ -15,7 +15,28 @@ const Cloud = (() => {
   const K_USER = 'yoph.user';
   const SYSTEM_FOLDERS = ['documents', 'drawings', 'chats'];
 
-  let token = localStorage.getItem(K_TOKEN) || '';
+  /* Yophuim signs in to the same account. It leaves the session token in a
+     cookie on this origin, so the suite opens signed in when the browser did
+     the signing. localStorage remains the first choice; the cookie is the
+     bridge, and every token the suite stores is mirrored into it. */
+  function cookieToken() {
+    const hit = document.cookie.split('; ').find(row => row.startsWith(K_TOKEN + '='));
+    if (!hit) return '';
+    try { return decodeURIComponent(hit.slice(K_TOKEN.length + 1)); } catch (_) { return ''; }
+  }
+  function setCookieToken(value) {
+    if (!value) return clearCookieToken();
+    const opts = 'path=/; max-age=31536000; SameSite=Lax';
+    try { document.cookie = `${K_TOKEN}=${encodeURIComponent(value)}; ${opts}`; } catch (_) {}
+  }
+  function clearCookieToken() {
+    try {
+      document.cookie = `${K_TOKEN}=; Max-Age=0; path=/`;
+      document.cookie = `${K_TOKEN}=; Max-Age=0; path=/; domain=.yoph-kill.github.io`;
+    } catch (_) {}
+  }
+
+  let token = cookieToken() || localStorage.getItem(K_TOKEN) || '';
   let user = null;
   let admin = false;
   const BLANK_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -53,6 +74,19 @@ const Cloud = (() => {
     return err;
   }
 
+  /* The account face spins only while this browser is sending something to
+     the account. Reads - the poll, the first load, an avatar fetch - never
+     touch it, so the ring means "saving", not "busy". */
+  const READ_ACTIONS = new Set([
+    'auth.session', 'files.list', 'files.get', 'health', 'settings.get', 'status.get',
+    'admin.status.get', 'admin.users', 'admin.files', 'admin.file', 'admin.chats',
+    'admin.chat', 'admin.admins', 'admin.popup.get', 'popup.current', 'shares.list',
+    'shares.peek', 'users.find', 'ai.generate', 'chats.list', 'chats.messages',
+    'desktop.list', 'desktop.request', 'forms.get', 'forms.public', 'weather.get',
+    'web.read', 'web.search', 'wiki.get',
+  ]);
+  const isWrite = action => !READ_ACTIONS.has(action);
+
   async function call(action, body, options) {
     /* The action names the route, so it is applied last: `desktop.request`
        carries a verb of its own in `command`, and an older caller that put it
@@ -63,8 +97,9 @@ const Cloud = (() => {
     const headers = { 'Content-Type': 'text/plain;charset=utf-8' };
     if (token && !(options && options.anonymous)) headers.Authorization = 'Bearer ' + token;
     let res;
-    /* The account face spins while this is open and ticks when it lands. */
-    busy(1);
+    const write = isWrite(action);
+    /* The account face spins while a write is open and ticks when it lands. */
+    if (write) busy(1);
     try {
       res = await fetch(ENDPOINT, {
         method: 'POST',
@@ -75,7 +110,7 @@ const Cloud = (() => {
     } catch (err) {
       throw CloudError('Cannot reach Yoph Cloud. Check your connection.', 0);
     } finally {
-      busy(-1);
+      if (write) busy(-1);
     }
     /* The server sends its own words with a real status code, so read the body
        first: "Your account is full" is more use than "answered 413". */
@@ -96,6 +131,7 @@ const Cloud = (() => {
     admin = Boolean(nextAdmin);
     localStorage.setItem(K_TOKEN, token);
     localStorage.setItem(K_USER, JSON.stringify(user));
+    setCookieToken(token);
   }
 
   function forget() {
@@ -104,6 +140,7 @@ const Cloud = (() => {
     admin = false;
     localStorage.removeItem(K_TOKEN);
     localStorage.removeItem(K_USER);
+    clearCookieToken();
   }
 
   async function restore() {
@@ -379,6 +416,25 @@ const Cloud = (() => {
     try { localStorage.removeItem(CACHE_KEY); } catch (_) {}
   }
 
+  /* A deletion is a fact this device knows even after the row is gone. The
+     desktop file explorer used to keep a local copy and upload it again, and
+     a plain pull had no way to tell that from a new file. The tombstone keeps
+     the path and the text that was deleted: a file that comes back with the
+     same text is the old one returning, and it is removed again. A file with
+     different text is a real change, so it wins and the tombstone goes. */
+  const tombKey = () => 'yoph.tombstones.' + ((user && user.id) || 'anon');
+  function loadTombstones() {
+    try { return JSON.parse(localStorage.getItem(tombKey()) || '{}') || {}; } catch (_) { return {}; }
+  }
+  function saveTombstones(map) {
+    try { localStorage.setItem(tombKey(), JSON.stringify(map)); } catch (_) {}
+  }
+  function tombstone(path, content, size) {
+    const map = loadTombstones();
+    map[path] = { at: Date.now(), content: String(content == null ? '' : content), size: Number(size || 0) };
+    saveTombstones(map);
+  }
+
   function appFor(path) {
     const ext = path.toLowerCase().split('.').pop();
     return { yophdoc: 'word', md: 'word', yophpaint: 'paint', yophform: 'yoph-form', yophchat: 'yoph-ai', ics: 'calendar', txt: 'text' }[ext] || '';
@@ -583,7 +639,7 @@ const Cloud = (() => {
           synced = true;
           return false;
         }
-        const files = list.files || [];
+        let files = list.files || [];
         const contents = new Map();
         files.forEach(file => {
           if (file.type !== 'folder' && typeof file.content === 'string') {
@@ -591,6 +647,35 @@ const Cloud = (() => {
             if (/^data:image\//i.test(file.content)) avatarFiles.set(String(file.id), file.content);
           }
         });
+        /* A deleted file that the desktop app uploads again is still deleted.
+           Only an exact-text return counts; anything the person edited is a
+           newer change and is kept. */
+        const tombs = loadTombstones();
+        const resurrected = [];
+        const kept = files.filter(file => {
+          if (file.type === 'folder' || !file.path || !tombs[file.path]) return true;
+          const known = contents.has(file.id) ? contents.get(file.id) : (typeof file.content === 'string' ? file.content : null);
+          if (known == null) {
+            const size = Number(tombs[file.path].size || 0);
+            if (size > 0 && Number(file.size || 0) === size) {
+              resurrected.push(file);
+              return false;
+            }
+            return true;
+          }
+          if (String(known) === String(tombs[file.path].content)) {
+            resurrected.push(file);
+            contents.delete(file.id);
+            return false;
+          }
+          delete tombs[file.path];
+          saveTombstones(tombs);
+          return true;
+        });
+        for (const file of resurrected) {
+          call('files.delete', { ids: [file.id] }).catch(() => { /* the next pull retries */ });
+        }
+        files = kept;
         /* Drive-backed pictures, PDFs and audio stay lazy: they can be large,
            and a page only pays for one when it is shown. Remote text is small
            enough to bring in with the rest of the tree. */
@@ -802,6 +887,32 @@ const Cloud = (() => {
                 snapshot.set(path, localText);
                 continue;
               }
+              /* Latest change wins. If this device touched the file after the
+                 server's copy was written, send it again on top of the current
+                 revision instead of parking it beside the file. */
+              const localAt = (live && live.files[path] && Number(live.files[path].t)) || 0;
+              const remoteAt = Date.parse(remote && remote.updatedAt) || 0;
+              if (localAt && remoteAt && localAt > remoteAt) {
+                const retry = await call('files.put', { files: [{
+                  id: item.id,
+                  baseRev: item.conflict.rev,
+                  name: path.split('/').pop(),
+                  parentId: await folderIdFor(parentPath(path)),
+                  app: appFor(path),
+                  mime: mimeFor(path),
+                  content: localText,
+                }] });
+                const saved = (retry.files || [])[0];
+                if (saved && !saved.error && !saved.conflict) {
+                  const record = meta.get(path) || { id: item.id, access: 'owner', type: 'file' };
+                  meta.set(path, Object.assign(record, {
+                    id: item.id, rev: saved.rev, storage: saved.storage || 'supabase', remote: saved.storage === 'drive',
+                  }));
+                  snapshot.set(path, localText);
+                  if (live && live.files[path]) live.files[path] = { c: localText, t: Date.now() };
+                  continue;
+                }
+              }
               const conflictPath = conflictPathFor(path);
               const made = await call('files.put', { files: [{
                 name: conflictPath.split('/').pop(),
@@ -850,14 +961,17 @@ const Cloud = (() => {
       }
       if (batch.length) await applyPutResult(await call('files.put', { files: batch }), batchPaths);
 
+      const renamedAway = new Set(renames.map(move => move.from));
       for (const path of removed) {
         const record = meta.get(path);
         if (!record) { snapshot.delete(path); continue; }
         try {
           /* Deleting someone else's file from your list means giving up the
              share, not deleting their file. */
-          if (record.access === 'owner') await call('files.delete', { ids: [record.id] });
-          else await call('shares.leave', { fileId: record.id });
+          if (record.access === 'owner') {
+            if (!renamedAway.has(path)) tombstone(path, snapshot.get(path) || '', record.size);
+            await call('files.delete', { ids: [record.id] });
+          } else await call('shares.leave', { fileId: record.id });
           meta.delete(path);
           snapshot.delete(path);
         } catch (err) { /* keep it so the next push retries */ }
@@ -1132,6 +1246,16 @@ const Cloud = (() => {
     }
     return false;
   }
+
+  /* Yophuim writes the account session into this origin when someone signs in
+     or out. A page that is already open reloads into the new session; one with
+     an unsaved edit waits until the reader is ready. */
+  window.addEventListener('yoph:session', event => {
+    const next = String(event && event.detail && event.detail.token || '');
+    if (next === String(token || '')) return;
+    if (typeof UI !== 'undefined' && UI.dirty && UI.dirty.is()) return;
+    location.reload();
+  });
 
   return {
     get user() { return user; },

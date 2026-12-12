@@ -99,6 +99,36 @@
     }
   }
 
+  /* Yophuim lives in its own repository and publishes its releases there, so
+     the browser asks GitHub for the newest tag. The Pages manifest is the
+     fallback when the API is rate-limited. */
+  async function checkBrowser() {
+    const manifest = async () => {
+      const res = await fetch('https://yoph-kill.github.io/yophuim/desktop/latest.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error('no manifest');
+      const body = await res.json();
+      return String(body.version || '').trim();
+    };
+    try {
+      const res = await fetch('https://api.github.com/repos/Yoph-Kill/yophuim/releases/latest', {
+        cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (!res.ok) throw new Error('no release');
+      const body = await res.json();
+      const version = String(body.tag_name || body.name || '').replace(/^v/i, '').trim();
+      if (!version) throw new Error('no version');
+      return { ok: true, version, note: version };
+    } catch {
+      try {
+        const version = await manifest();
+        return version ? { ok: true, version, note: version } : { ok: false, note: 'No release published' };
+      } catch {
+        return { ok: false, note: 'No release published' };
+      }
+    }
+  }
+
   function paintRow(id, check) {
     const row = $(id);
     if (!row) return;
@@ -184,7 +214,7 @@
   }
 
   async function runChecks() {
-    const [api, site, app] = await Promise.all([checkApi(), checkSite(), checkApp()]);
+    const [api, site, app, browser] = await Promise.all([checkApi(), checkSite(), checkApp(), checkBrowser()]);
     paintRow('row-api', api);
     paintRow('row-site', site);
     const appRow = $('row-app');
@@ -194,9 +224,16 @@
         ? '<b>' + esc(app.version) + '</b><div class="sub">Latest release</div>'
         : '<b>—</b><div class="sub">' + esc(app.note) + '</div>';
     }
+    const browserRow = $('row-browser');
+    if (browserRow) {
+      const cell = browserRow.querySelector('[data-state]');
+      cell.innerHTML = browser.ok
+        ? '<b>' + esc(browser.version) + '</b><div class="sub">Latest release</div>'
+        : '<b>—</b><div class="sub">' + esc(browser.note) + '</div>';
+    }
     paintNow([api, site], api.health);
     paintBanner(api);
-    return { api, site };
+    return { api, site, app, browser };
   }
 
   /* -------------------------------------------------------------- history */
