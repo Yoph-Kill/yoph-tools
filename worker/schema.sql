@@ -36,7 +36,7 @@ create table if not exists files (
   content     text not null default '',
   size        integer not null default 0,
   rev         integer not null default 1,
-  storage     text not null default 'r2',
+  storage     text not null default 'supabase',
   remote_id   text,
   mime        text not null default '',
   created_at  text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now')),

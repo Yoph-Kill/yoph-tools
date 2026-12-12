@@ -516,11 +516,15 @@ export function makeStore(db: Db) {
     },
 
     async insertFile(row: FileRow) {
+      /* A folder has no body, so it must never claim one lives elsewhere: the
+         page would ask files.get for it and be told the file is gone. Every
+         caller that stores bytes passes `storage` itself. */
+      const storage = row.type === 'folder' ? 'supabase' : (row.storage || 'supabase');
       await db.query(
         `insert into files (id, owner_id, parent_id, name, path, type, app, content, size, rev, storage, remote_id, mime, created_at, updated_at)
          values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [row.id, row.owner_id, row.parent_id, row.name, row.path, row.type, row.app,
-          row.content || '', row.size, row.rev, row.storage || 'r2', row.remote_id || null,
+          row.content || '', row.size, row.rev, storage, storage === 'supabase' ? null : (row.remote_id || null),
           row.mime || '', row.created_at, row.created_at],
       );
     },

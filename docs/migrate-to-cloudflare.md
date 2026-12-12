@@ -103,11 +103,25 @@ node scripts/to-d1.mjs --r2 && node scripts/files-to-r2.mjs && node scripts/load
 
 Run step 3 twice. The second run must report `rows written this pass: 0` — that is the check that the load is idempotent. `node scripts/verify-d1.mjs` then compares every field of every row with the dump, which catches a shifted column that a row count would hide.
 
-Three things this section used to get wrong:
+Run it twice **on a scratch database, not the live one**, once the site is answering from D1. `on conflict do nothing` protects rows that still exist, but a row deleted after the dump is gone from D1 and the loader would insert it again — a file someone deleted would come back. The proof therefore goes:
+
+```sh
+wrangler d1 create yoph-load-check
+wrangler d1 execute yoph-load-check --remote --file=worker/schema.sql
+D1_NAME=yoph-load-check D1_ID=<the new id> node scripts/load-d1.mjs   # pass one
+D1_NAME=yoph-load-check D1_ID=<the new id> node scripts/load-d1.mjs   # pass two: 0 rows
+wrangler d1 delete yoph-load-check
+```
+
+`D1_ID` matters: the body step talks to the REST API directly and defaults to the live id, so without it the bodies land in the live database while the rows land in the scratch one. With it, a full 3,383-row, 79-body load wrote nothing on the second pass.
+
+Four things this section used to get wrong:
 
 - **A single `INSERT` cannot carry a file body.** D1 refuses a statement over 100 KB with `SQLITE_TOOBIG`, and one calendar row here is 325 KB. Rows are inserted with `content = ''` and the bodies are set afterwards, one bound parameter each (`update files set content = ? where id = ? and content <> ?` — the guard is what makes the second pass write nothing).
 - **The documented 1 MB row limit did not bite.** A 7.4 MB `.webp` went in as a bound parameter without complaint and came back out again, so the whole 9.5 MB of bodies fits in D1. That is why R2 is optional rather than required: `files.list` inlines at most 200 KB per file and 600 KB per reply, and `files.get` is the path for the rest. Keep an eye on the largest file in an account, not on the total.
 - **A folder must not be marked `'r2'`.** It has no body; `storage = 'r2'` makes the page ask for one. Folders stay `'supabase'` with `remote_id = null`.
+
+The loader already did this; the Worker did not. `files.mkdir` inserted without a `storage` and `store.insertFile` fell back to the column default, which was `'r2'`, so every folder created after the cutover claimed its body was elsewhere — three rows in the live database (`/Images`, `/Test Folder`, `/data/yophuim`) were wrong within a day of going live. Fixed in `insertFile` (a folder is always `'supabase'`) and the default is now `'supabase'`, since nothing but a folder ever relied on it. The live table keeps the old default because changing one needs a table rebuild, which the code no longer depends on. `node worker/check-schema.mjs` asserts the new default.
 
 ## 5. The Google pieces
 

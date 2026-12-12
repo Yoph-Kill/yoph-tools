@@ -48,7 +48,7 @@ try {
 check(refused, 'check constraints still bite');
 
 run("insert into files (id,owner_id,name,path) values ('f1','u1','a','/a')");
-check(all("select storage from files where id='f1'")[0].storage === 'r2', 'new files are marked as R2 objects');
+check(all("select storage from files where id='f1'")[0].storage === 'supabase', 'a row that says nothing keeps its body');
 
 /* A port that loses a column is silent until a query names it. Compare against
    the columns the live Postgres schema had (worker/pg-columns.json). */
