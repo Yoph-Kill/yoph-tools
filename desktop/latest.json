@@ -1,10 +1,10 @@
 {
-  "version": "1.4.8",
+  "version": "1.4.9",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "1.4.8 asks your computer where your folders are instead of guessing a name, so Downloads and Documents open on the first try. The assistant also repeats an error as it was said.",
+  "notes": "1.4.9 shows a PNG or JPEG profile picture instead of falling back to the emoji.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.8/Yoph-Setup-1.4.8.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.8/Yoph-1.4.8.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.8/Yoph-1.4.8-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.9/Yoph-Setup-1.4.9.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.9/Yoph-1.4.9.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.4.9/Yoph-1.4.9-arm64.dmg"
   }
 }
