@@ -12,6 +12,7 @@
     ['timeline.html', 'Timeline', 'timeline', 'Dates in order.'],
     ['paint.html', 'Paint', 'paint', 'Drawings, exported as PNG.'],
     ['ai.html', 'Yoph AI', 'ai', 'Assistant for your files.'],
+    ['https://yoph-kill.github.io/yoph-search/', 'Yoph Search', 'search', 'Search the web in a new tab.'],
   ];
 
   const ADMIN = ['admin.html', 'Admin', 'shield', 'Accounts, chats and files, read only.'];
@@ -45,7 +46,7 @@
 
   function render() {
     const card = ([href, name, ic, desc], extra) => `
-      <a class="tool-card${extra ? ' ' + extra : ''}" href="${href}">
+      <a class="tool-card${extra ? ' ' + extra : ''}" href="${href}"${/^https?:\/\//.test(href) ? ' target="_blank" rel="noopener"' : ''}>
         <div class="ic">${UI.icon(ic)}</div>
         <div class="name">${name}</div>
         <div class="desc">${desc}</div>
