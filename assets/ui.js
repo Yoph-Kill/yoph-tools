@@ -686,6 +686,12 @@ const UI = (() => {
       if (!shown) return;
       shown = false;
       chip.classList.remove('is-syncing');
+      if (Cloud.pushFailed) {
+        /* A failed push is not a save. The banner says what happened; the
+           face must not show a tick for it. */
+        chip.setAttribute('aria-label', 'Not saved to your account');
+        return;
+      }
       chip.classList.add('is-done');
       chip.setAttribute('aria-label', 'Saved to your account');
       doneTimer = setTimeout(() => {

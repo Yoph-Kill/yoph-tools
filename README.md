@@ -74,7 +74,7 @@ page can return with the next sync if another device still has it.
 
 ## Status page
 
-`status.html` is public and needs no account. It asks the service how it is from the browser, and lists every desktop release and every merged pull request as one history, newest first. `.github/workflows/status.yml` keeps that history current by running `tools/status.mjs` every half hour; see [docs/status-page.md](docs/status-page.md).
+`status.html` is public and needs no account. It asks the service how it is from the browser, and lists every desktop release, every Yophuim release and every merged pull request as one history, newest first. `.github/workflows/status.yml` keeps that history current by running `tools/status.mjs` every half hour; see [docs/status-page.md](docs/status-page.md).
 
 ## Admin panel
 

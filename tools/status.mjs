@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 export const REPO = process.env.STATUS_REPO || 'Yoph-Kill/yoph-tools';
 export const WORKER = process.env.STATUS_WORKER || 'https://yoph.yoph-tools.workers.dev/';
 export const SITE = process.env.STATUS_SITE || 'https://yoph-kill.github.io/yoph-tools/';
+export const BROWSER_REPO = process.env.STATUS_BROWSER_REPO || 'Yoph-Kill/yophuim';
 export const FILE = new URL('../status.json', import.meta.url);
 
 const API = 'https://api.github.com';
@@ -29,6 +30,15 @@ async function api(path) {
     'User-Agent': 'yoph-status',
     ...(token() ? { Authorization: 'Bearer ' + token() } : {}),
   };
+  const res = await fetch(API + path, { headers, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+  return res.json();
+}
+
+/* The browser is a public repository. Reading it without the app's token keeps
+   a narrowly scoped workflow token from failing the whole run. */
+async function publicApi(path) {
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'yoph-status' };
   const res = await fetch(API + path, { headers, signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`${path} answered ${res.status}`);
   return res.json();
@@ -96,6 +106,25 @@ export function pickReleases(releases) {
       kind: 'release',
       title: String(release.name || release.tag_name),
       version: String(release.tag_name).replace(/^desktop-v/, ''),
+      notes: bullets(release.body),
+      url: String(release.html_url || ''),
+    }))
+    .filter(entry => entry.at);
+}
+
+/* Yophuim publishes ordinary vX.Y.Z tags in its own repository. They join the
+   same app history so one page answers both "is the browser current?" and
+   "what changed in the browser?". */
+export function pickBrowserReleases(releases) {
+  return (releases || [])
+    .filter(release => /^v\d/.test(String(release.tag_name || '')))
+    .map(release => ({
+      id: 'browser:' + release.tag_name,
+      at: String(release.published_at || release.created_at || ''),
+      area: 'app',
+      kind: 'release',
+      title: String(release.name || 'Yophuim ' + release.tag_name),
+      version: String(release.tag_name).replace(/^v/, ''),
       notes: bullets(release.body),
       url: String(release.html_url || ''),
     }))
@@ -204,11 +233,17 @@ async function main() {
     previous = JSON.parse(await readFile(FILE, 'utf8'));
   } catch { /* first run: there is nothing to merge with yet */ }
 
-  const [releases, pulls, checks] = await Promise.all([
+  const [releases, browserReleases, pulls, checks] = await Promise.all([
     api(`/repos/${REPO}/releases?per_page=30`).catch(err => {
       console.log('releases: ' + err.message);
       return [];
     }),
+    api(`/repos/${BROWSER_REPO}/releases?per_page=30`)
+      .catch(() => publicApi(`/repos/${BROWSER_REPO}/releases?per_page=30`))
+      .catch(err => {
+        console.log('browser releases: ' + err.message);
+        return [];
+      }),
     api(`/repos/${REPO}/pulls?state=closed&per_page=50&sort=updated&direction=desc`).catch(err => {
       console.log('pulls: ' + err.message);
       return [];
@@ -216,7 +251,7 @@ async function main() {
     probes(),
   ]);
 
-  const incoming = [...pickReleases(releases), ...pickUpdates(pulls)];
+  const incoming = [...pickReleases(releases), ...pickBrowserReleases(browserReleases), ...pickUpdates(pulls)];
   const history = merge(previous && previous.history, incoming);
   const next = build(previous, { history, checks, at: new Date().toISOString() });
 

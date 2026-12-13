@@ -7,7 +7,7 @@ https://yoph-kill.github.io/yoph-tools/status.html
 ## What it shows
 
 - **Service, website and desktop app**, checked when the page opens, when the tab becomes visible, and every minute while it stays open. These checks run in the visitor's browser, so they describe what that person can actually reach. Nothing is cached between visits.
-- **Updates**, newest first, in one list: an `App` entry per desktop release (`desktop-v*`), and a `Website` entry per merged pull request. Each links to the release or the pull request, with up to three bullets taken from its body. Filter by App or Website.
+- **Updates**, newest first, in one list: an `App` entry per desktop release (`desktop-v*`) and per Yophuim release (`v*` in `Yoph-Kill/yophuim`), and a `Website` entry per merged pull request. Each links to the release or the pull request, with up to three bullets taken from its body. Filter by App or Website.
 - **Trouble**, when there is any: one banner at the top, described below.
 
 If the service is down, the page still loads: it is served by GitHub Pages and never calls the API to render itself.
@@ -27,7 +27,7 @@ The banner is the only place the page uses the accent, and only while something 
 
 `.github/workflows/status.yml` runs every half hour, on demand, and after every push to `main`. It runs `node tools/status.mjs`, which:
 
-1. reads the releases and the closed pull requests from this repository through the GitHub API (the default `GITHUB_TOKEN` is enough — the app's releases are published here, tagged `desktop-vX.Y.Z`);
+1. reads the releases and the closed pull requests from this repository through the GitHub API (the default `GITHUB_TOKEN` is enough — the app's releases are published here, tagged `desktop-vX.Y.Z`), and the public Yophuim releases from `Yoph-Kill/yophuim`;
 2. probes `?action=health` on the Worker and the published site, with an 8-second timeout each;
 3. merges the result into `status.json` and writes it **only if the history or the state actually moved**, so a quiet day costs no commits;
 4. commits `status.json`, which Pages then serves.

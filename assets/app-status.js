@@ -284,6 +284,11 @@
 
   function boot() {
     const filter = $('status-filter');
+    const want = new URLSearchParams(location.search).get('area');
+    if (want === 'app' || want === 'site') {
+      area = want;
+      if (filter) filter.querySelectorAll('button').forEach(button => button.classList.toggle('on', button.dataset.area === area));
+    }
     if (filter) {
       filter.addEventListener('click', event => {
         const button = event.target.closest('button[data-area]');

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bullets, pickReleases, pickUpdates, merge, stateOf, build, failuresFor } from './status.mjs';
+import { bullets, pickReleases, pickBrowserReleases, pickUpdates, merge, stateOf, build, failuresFor } from './status.mjs';
 
 test('a bullet list becomes notes, and code is not quoted', () => {
   const body = [
@@ -42,6 +42,19 @@ test('only desktop releases are app updates', () => {
   assert.equal(entries[0].area, 'app');
   assert.equal(entries[0].version, '1.4.8');
   assert.deepEqual(entries[0].notes, ['One change with enough words']);
+});
+
+test('Yophuim releases join the app history', () => {
+  const entries = pickBrowserReleases([
+    { tag_name: 'v0.5.2', name: 'Yophuim 0.5.2', published_at: '2026-12-12T10:00:00Z', body: '- A browser change with enough words', html_url: 'u' },
+    { tag_name: 'desktop-v1.4.8', published_at: '2026-12-12T10:00:00Z' },
+    { tag_name: 'v0.5.3', published_at: '' },
+  ]);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].id, 'browser:v0.5.2');
+  assert.equal(entries[0].area, 'app');
+  assert.equal(entries[0].version, '0.5.2');
+  assert.deepEqual(entries[0].notes, ['A browser change with enough words']);
 });
 
 test('only merged pull requests are website updates', () => {

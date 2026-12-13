@@ -482,7 +482,6 @@ const Cloud = (() => {
       const oldSnapshot = new Map(snapshot);
       /* Anything written since the last load is still on its way up, so it wins
          over what the server says. Everything else takes the server's word. */
-      const serverPaths = new Set();
       const pending = new Map();
       const byId = new Map(files.map(file => [file.id, file]));
       /* The sheet's path is the authority. Walking parentId here can land
@@ -548,11 +547,13 @@ const Cloud = (() => {
         placed.set(path, file);
         if (file.type === 'folder' && path !== original) aliases.set(original, path);
       });
-      placed.forEach((file, path) => serverPaths.add(path));
       Object.keys(state.files).forEach(path => {
         const local = state.files[path];
         const base = snapshot.get(path);
-        if (base === undefined ? !serverPaths.has(path) : base !== local.c) pending.set(path, local);
+        /* A path with no base is new on this device. It stays pending even when
+           the server happens to use the same path, so a local create is not
+           dropped just because another device got there first. */
+        if (base === undefined || base !== local.c) pending.set(path, local);
       });
 
       meta.clear();
@@ -564,6 +565,7 @@ const Cloud = (() => {
           id: file.id, rev: file.rev, access: file.access, owner: file.owner, type: file.type,
           storage: file.storage || 'supabase', remote: file.storage === 'drive',
           mime: file.mime || mimeFor(path), size: Number(file.size || 0),
+          at: Date.parse(file.updatedAt) || 0,
         });
         if (file.type === 'folder') {
           if (!state.dirs.includes(path)) state.dirs.push(path);
@@ -587,7 +589,17 @@ const Cloud = (() => {
       oldSnapshot.forEach((content, path) => {
         if (placed.has(path)) return;
         const stillHere = localFiles.has(path) || localDirs.has(path);
-        if (stillHere) return; /* the server deleted it, so the local tree follows */
+        if (stillHere) {
+          /* The server deleted it, so the local tree follows. The tombstone
+             keeps a desktop copy from bringing the same file back on its next
+             push, and forgetting the base keeps this pull from looking like a
+             local delete. */
+          const old = oldMeta.get(path);
+          if (old && old.type !== 'folder') tombstone(path, content, old.size);
+          snapshot.delete(path);
+          meta.delete(path);
+          return;
+        }
         snapshot.set(path, content);
         if (oldMeta.has(path)) meta.set(path, oldMeta.get(path));
       });
@@ -657,13 +669,17 @@ const Cloud = (() => {
           const known = contents.has(file.id) ? contents.get(file.id) : (typeof file.content === 'string' ? file.content : null);
           if (known == null) {
             const size = Number(tombs[file.path].size || 0);
-            if (size > 0 && Number(file.size || 0) === size) {
+            const seenAt = Date.parse(file.updatedAt) || 0;
+            if (Number(file.size || 0) === size && seenAt <= Number(tombs[file.path].at || 0)) {
               resurrected.push(file);
               return false;
             }
+            delete tombs[file.path];
+            saveTombstones(tombs);
             return true;
           }
-          if (String(known) === String(tombs[file.path].content)) {
+          const seenAt = Date.parse(file.updatedAt) || 0;
+          if (String(known) === String(tombs[file.path].content) && seenAt <= Number(tombs[file.path].at || 0)) {
             resurrected.push(file);
             contents.delete(file.id);
             return false;
@@ -843,6 +859,8 @@ const Cloud = (() => {
             snapshot.delete(move.from);
             snapshot.set(move.to, now.get(move.to));
             renameHints.delete(move.from);
+            const tombs = loadTombstones();
+            if (tombs[move.to]) { delete tombs[move.to]; saveTombstones(tombs); }
             continue;
           } catch (err) { /* fall back to create plus delete */ }
         }
@@ -864,6 +882,16 @@ const Cloud = (() => {
           content: now.get(path),
         });
         paths.push(path);
+      }
+
+      /* A file this device wrote after a delete is a new fact, even when its
+         text matches the deleted copy. Drop the tombstone so a later pull
+         does not remove it again. */
+      if (paths.length) {
+        const tombs = loadTombstones();
+        let dirty = false;
+        for (const path of paths) if (tombs[path]) { delete tombs[path]; dirty = true; }
+        if (dirty) saveTombstones(tombs);
       }
 
       const applyPutResult = async (result, batchPaths) => {
@@ -923,6 +951,7 @@ const Cloud = (() => {
               }] });
               const created = (made.files || [])[0];
               if (live && live.files[path]) live.files[path] = { c: remoteText, t: Date.now() };
+              now.set(path, remoteText);
               snapshot.set(path, remoteText);
               const record = meta.get(path) || { id: item.id, access: 'owner', type: 'file' };
               meta.set(path, Object.assign(record, { id: item.id, rev: item.conflict.rev }));
@@ -939,9 +968,35 @@ const Cloud = (() => {
             } catch (err) { /* the next push retries */ }
             continue;
           }
-          if (item.error) continue;
+          if (item.error) {
+            /* The row this device knew is gone. A local edit made after that
+               delete is the newer fact, so recreate it instead of retrying an
+               update against a row that will never come back. */
+            if (/gone|not found/i.test(String(item.error))) {
+              try {
+                const made = await call('files.put', { files: [{
+                  name: path.split('/').pop(),
+                  parentId: await folderIdFor(parentPath(path)),
+                  app: appFor(path),
+                  mime: mimeFor(path),
+                  content: now.get(path) || '',
+                }] });
+                const created = (made.files || [])[0];
+                if (created && !created.error && !created.conflict) {
+                  meta.set(path, {
+                    id: created.id, rev: created.rev, access: 'owner', owner: user, type: 'file',
+                    storage: created.storage || 'supabase', remote: created.storage === 'drive',
+                    mime: mimeFor(path), size: String(now.get(path) || '').length, at: Date.now(),
+                  });
+                  snapshot.set(path, now.get(path) || '');
+                  if (live && live.files[path]) live.files[path] = { c: now.get(path) || '', t: Date.now() };
+                }
+              } catch (err) { /* the next push retries */ }
+            }
+            continue;
+          }
           const record = meta.get(path) || { id: item.id, access: 'owner', type: 'file' };
-          meta.set(path, Object.assign(record, { id: item.id, rev: item.rev, storage: item.storage || 'supabase', remote: item.storage === 'drive' }));
+          meta.set(path, Object.assign(record, { id: item.id, rev: item.rev, storage: item.storage || 'supabase', remote: item.storage === 'drive', at: Date.now() }));
           snapshot.set(path, now.get(path) || '');
         }
       };
@@ -969,6 +1024,17 @@ const Cloud = (() => {
           /* Deleting someone else's file from your list means giving up the
              share, not deleting their file. */
           if (record.access === 'owner') {
+            /* A delete that is older than the server's own last write loses:
+               the other device edited the file after this one removed it. */
+            const tomb = loadTombstones()[path];
+            if (tomb && Number(record.at || 0) > Number(tomb.at || 0)) {
+              const map = loadTombstones();
+              delete map[path];
+              saveTombstones(map);
+              meta.delete(path);
+              snapshot.delete(path);
+              continue;
+            }
             if (!renamedAway.has(path)) tombstone(path, snapshot.get(path) || '', record.size);
             await call('files.delete', { ids: [record.id] });
           } else await call('shares.leave', { fileId: record.id });
@@ -978,7 +1044,8 @@ const Cloud = (() => {
       }
 
       const goneFolders = [...meta.keys()].filter(path => meta.get(path).type === 'folder'
-        && path !== '/' && !(state.dirs || []).includes(path));
+        && path !== '/' && !(state.dirs || []).includes(path)
+        && ![...meta.keys()].some(child => child.startsWith(path + '/')));
       for (const path of goneFolders) {
         const record = meta.get(path);
         if (!record) continue;
@@ -992,7 +1059,7 @@ const Cloud = (() => {
       writeCache([...meta.entries()].map(([path, record]) => ({
         id: record.id, name: path.split('/').pop(), path: path, parentId: '',
         type: record.type, rev: record.rev, access: record.access, owner: record.owner,
-        content: record.remote ? '' : (now.get(path) || ''), updatedAt: new Date().toISOString(),
+        content: record.remote ? '' : (now.get(path) ?? snapshot.get(path) ?? ''), updatedAt: new Date().toISOString(),
       })));
     }
 
@@ -1264,6 +1331,7 @@ const Cloud = (() => {
     get outage() { return outage ? Object.assign({}, outage) : null; },
     get isAdmin() { return Boolean(admin); },
     get hasToken() { return Boolean(token); },
+    get pushFailed() { return pushFailed; },
     /* True once this page has read the account, so stores know the tree is
        the account's and not an empty placeholder. */
     get synced() { return synced; },
