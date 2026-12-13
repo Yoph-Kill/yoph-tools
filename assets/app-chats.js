@@ -3,6 +3,7 @@
   let blankHome = '';
   const state = {
     chats: [],
+    painted: false,   // the list has replaced its skeleton at least once
     current: null,
     info: null,
     query: '',
@@ -1363,7 +1364,13 @@
         }
       }
       if (typeof ChatNotify !== 'undefined') ChatNotify.check(state.chats);
-      if (beforeList !== listSignature(state.chats)) renderList();
+      /* The static page starts with skeleton rows, and an account with no
+         group chats keeps the same empty list, so the signature never changes
+         and the first paint would be missed. */
+      if (!state.painted || beforeList !== listSignature(state.chats)) {
+        state.painted = true;
+        renderList();
+      }
       if (currentChanged) {
         renderMain();
         markActive();

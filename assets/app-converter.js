@@ -749,7 +749,6 @@
       try { acceptInput(await fromFile(file)); }
       catch (err) { setStatus(err.message || 'That file could not be read.', 'error'); }
     });
-    updateUsage();
   }
 
   UI.boot({ active: 'converter' }).then(wire);
