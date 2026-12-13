@@ -678,8 +678,9 @@ const Cloud = (() => {
             saveTombstones(tombs);
             return true;
           }
-          const seenAt = Date.parse(file.updatedAt) || 0;
-          if (String(known) === String(tombs[file.path].content) && seenAt <= Number(tombs[file.path].at || 0)) {
+          /* Exact text means the same file came back, however late the
+             other device uploaded it. Only a different body is a new edit. */
+          if (String(known) === String(tombs[file.path].content)) {
             resurrected.push(file);
             contents.delete(file.id);
             return false;
