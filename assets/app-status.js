@@ -86,6 +86,28 @@
     }
   }
 
+  async function checkSearch() {
+    const started = Date.now();
+    const guard = withTimeout(8000);
+    try {
+      const res = await fetch('https://yoph-search.yoph-tools.workers.dev/api/health', {
+        signal: guard.signal,
+        cache: 'no-store',
+      });
+      const body = await res.json().catch(() => null);
+      const ok = res.ok && Boolean(body && body.ok);
+      return {
+        ok,
+        ms: Date.now() - started,
+        note: ok ? 'Search API answering' : 'Answered ' + res.status,
+      };
+    } catch {
+      return { ok: false, ms: Date.now() - started, note: 'Could not be reached' };
+    } finally {
+      guard.done();
+    }
+  }
+
   async function checkApp() {
     try {
       const res = await fetch('desktop/latest.json', { cache: 'no-store' });
@@ -214,9 +236,12 @@
   }
 
   async function runChecks() {
-    const [api, site, app, browser] = await Promise.all([checkApi(), checkSite(), checkApp(), checkBrowser()]);
+    const [api, site, search, app, browser] = await Promise.all([
+      checkApi(), checkSite(), checkSearch(), checkApp(), checkBrowser(),
+    ]);
     paintRow('row-api', api);
     paintRow('row-site', site);
+    paintRow('row-search', search);
     const appRow = $('row-app');
     if (appRow) {
       const cell = appRow.querySelector('[data-state]');
@@ -231,9 +256,9 @@
         ? '<b>' + esc(browser.version) + '</b><div class="sub">Latest release</div>'
         : '<b>—</b><div class="sub">' + esc(browser.note) + '</div>';
     }
-    paintNow([api, site], api.health);
+    paintNow([api, site, search], api.health);
     paintBanner(api);
-    return { api, site, app, browser };
+    return { api, site, search, app, browser };
   }
 
   /* -------------------------------------------------------------- history */

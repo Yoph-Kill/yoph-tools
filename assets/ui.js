@@ -52,12 +52,10 @@ const UI = (() => {
 
   /* unsaved changes ------------------------------------------------------- */
   const dirtyReasons = new Set();
-  /* Hubs and file pickers can mark the shared cloud flag while a new file is
-     being created. They are not editors, so they must not hold the page. */
-  const DIRTY_PAGE = /^(word-editor|text-editor|paint-canvas|ai|files|chats)\.html$/;
+  let leaving = false;
 
   function warnBeforeLeaving(event) {
-    if (!DIRTY_PAGE.test(location.pathname.split('/').pop())) return;
+    if (leaving || !dirtyReasons.size) return;
     event.preventDefault();
     event.returnValue = 'Your last change has not reached your account yet.';
     return event.returnValue;
@@ -632,7 +630,7 @@ const UI = (() => {
     }
     noticeCookies();
     wireSyncDial();
-    wireDirtyNotice();
+    wireLeaveNotice();
     if (here === 'home') maybePromo();
     prefs.syncFromCloud();
     if (signedIn && typeof ChatNotify !== 'undefined') ChatNotify.start();
@@ -663,74 +661,92 @@ const UI = (() => {
       Cloud.onBusy(count => dial.classList.toggle('on', count > 0));
       return;
     }
-    chip.setAttribute('role', 'status');
+    const body = document.body;
     let doneTimer = 0;
-    let startTimer = 0;
-    let shown = false;
-    /* A poll that answers in 60ms should not make the face flicker, so the
-       ring waits a moment; a save, which crosses the network, shows in full. */
+    let running = false;
+    /* The body class outlives the chip: a rail refresh can replace the link
+       while a push is still in flight. */
     Cloud.onBusy(count => {
+      const face = document.querySelector('.account-chip');
       if (count > 0) {
+        running = true;
         clearTimeout(doneTimer);
-        chip.classList.remove('is-done');
-        if (shown || startTimer) return;
-        startTimer = setTimeout(() => {
-          startTimer = 0;
-          shown = true;
-          chip.classList.add('is-syncing');
-          chip.setAttribute('aria-label', 'Saving to your account');
-        }, 140);
+        body.classList.remove('cloud-done');
+        body.classList.add('cloud-syncing');
+        if (face) {
+          face.classList.remove('is-done');
+          face.classList.add('is-syncing');
+          face.setAttribute('aria-label', 'Saving to your account');
+        }
         return;
       }
-      if (startTimer) { clearTimeout(startTimer); startTimer = 0; }
-      if (!shown) return;
-      shown = false;
-      chip.classList.remove('is-syncing');
+      if (!running) return;
+      running = false;
+      body.classList.remove('cloud-syncing');
+      if (face) {
+        face.classList.remove('is-syncing');
+        face.removeAttribute('aria-label');
+      }
       if (Cloud.pushFailed) {
-        /* A failed push is not a save. The banner says what happened; the
-           face must not show a tick for it. */
-        chip.setAttribute('aria-label', 'Not saved to your account');
+        /* A failed push is not a save. The leave prompt still holds the page;
+           the face must not show a tick for it. */
+        if (face) face.setAttribute('aria-label', 'Not saved to your account');
         return;
       }
-      chip.classList.add('is-done');
-      chip.setAttribute('aria-label', 'Saved to your account');
+      body.classList.add('cloud-done');
+      if (face) {
+        face.classList.add('is-done');
+        face.setAttribute('aria-label', 'Saved to your account');
+      }
       doneTimer = setTimeout(() => {
-        chip.classList.remove('is-done');
-        chip.removeAttribute('aria-label');
-      }, 1200);
+        body.classList.remove('cloud-done');
+        const now = document.querySelector('.account-chip');
+        if (now) { now.classList.remove('is-done'); now.removeAttribute('aria-label'); }
+      }, 1400);
     });
   }
 
-  /* An edit that has not reached the account yet says so, on every app and
-     while the push is still in flight. It is the visible half of the
-     beforeunload prompt, which a person only meets when they try to leave. */
-  function wireDirtyNotice() {
-    let node = null;
-    let warned = false;
-    const paint = state => {
-      if (!state.active) {
-        if (node) { node.remove(); node = null; }
-        warned = false;
+  /* The browser asks on close or reload through beforeunload. Links and forms
+     inside the suite need the same question, because they leave without the
+     browser's own prompt. */
+  function wireLeaveNotice() {
+    const isDirty = () => typeof dirty !== 'undefined' && dirty.is();
+    const ask = () => window.confirm('Your latest change is still being saved to your account. Leave this page?');
+
+    document.addEventListener('click', event => {
+      if (!isDirty() || leaving) return;
+      const link = event.target.closest('a[href]');
+      if (!link || link.target === '_blank' || link.hasAttribute('download')
+        || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const href = link.getAttribute('href');
+      if (!href || href.startsWith('#') || /^(?:mailto|tel|javascript):/i.test(href)) return;
+      let url;
+      try { url = new URL(link.href, location.href); } catch (_) { return; }
+      if (url.origin !== location.origin) return;
+      if (url.pathname === location.pathname && url.search === location.search) return;
+      if (!ask()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
         return;
       }
-      if (!warned && typeof UI.toast === 'function') {
-        warned = true;
-        UI.toast('Your latest change is still being saved to your account.');
+      leaving = true;
+      setTimeout(() => { leaving = false; }, 1000);
+    }, true);
+
+    document.addEventListener('submit', event => {
+      if (!isDirty() || leaving) return;
+      const form = event.target;
+      const action = form.getAttribute('action');
+      if (!action || action.startsWith('#')) return;
+      let url;
+      try { url = new URL(action, location.href); } catch (_) { return; }
+      if (url.origin !== location.origin) return;
+      if (!ask()) event.preventDefault();
+      else {
+        leaving = true;
+        setTimeout(() => { leaving = false; }, 1000);
       }
-      if (!node) {
-        node = document.createElement('div');
-        node.className = 'save-warning';
-        node.setAttribute('role', 'status');
-        node.setAttribute('aria-live', 'polite');
-        document.body.appendChild(node);
-      }
-      const failed = state.reasons.includes('failed');
-      node.classList.toggle('bad', failed);
-      node.innerHTML = `${icon(failed ? 'warning' : 'upload', 16)}<span>${failed
-        ? 'Your latest change has not reached your account. It is safe on this page; Yoph will keep trying.'
-        : 'Your latest change is still being saved to your account. Keep this page open until the tick appears.'}</span>`;
-    };
-    dirty.onChange(paint);
+    }, true);
   }
 
   /* The Yophuim invitation, once a fortnight, on a desktop browser that is

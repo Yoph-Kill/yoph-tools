@@ -6,7 +6,7 @@ https://yoph-kill.github.io/yoph-tools/status.html
 
 ## What it shows
 
-- **Service, website and desktop app**, checked when the page opens, when the tab becomes visible, and every minute while it stays open. These checks run in the visitor's browser, so they describe what that person can actually reach. Nothing is cached between visits.
+- **Service, website, Yoph Search and desktop app**, checked when the page opens, when the tab becomes visible, and every minute while it stays open. These checks run in the visitor's browser, so they describe what that person can actually reach. Nothing is cached between visits.
 - **Updates**, newest first, in one list: an `App` entry per desktop release (`desktop-v*`) and per Yophuim release (`v*` in `Yoph-Kill/yophuim`), and a `Website` entry per merged pull request. Each links to the release or the pull request, with up to three bullets taken from its body. Filter by App or Website.
 - **Trouble**, when there is any: one banner at the top, described below.
 
@@ -28,7 +28,7 @@ The banner is the only place the page uses the accent, and only while something 
 `.github/workflows/status.yml` runs every half hour, on demand, and after every push to `main`. It runs `node tools/status.mjs`, which:
 
 1. reads the releases and the closed pull requests from this repository through the GitHub API (the default `GITHUB_TOKEN` is enough — the app's releases are published here, tagged `desktop-vX.Y.Z`), and the public Yophuim releases from `Yoph-Kill/yophuim`;
-2. probes `?action=health` on the Worker and the published site, with an 8-second timeout each;
+2. probes `?action=health` on the Worker, the published site, and the Yoph Search Worker, with an 8-second timeout each;
 3. merges the result into `status.json` and writes it **only if the history or the state actually moved**, so a quiet day costs no commits;
 4. commits `status.json`, which Pages then serves.
 
@@ -44,7 +44,7 @@ node tools/status.mjs             # update status.json in place
 node --test tools/status.test.mjs # the merge, the notes and the state rules
 ```
 
-Point it at something else with `STATUS_REPO`, `STATUS_WORKER` and `STATUS_SITE`. It reads `STATUS_TOKEN` if set, and falls back to `GITHUB_TOKEN`.
+Point it at something else with `STATUS_REPO`, `STATUS_WORKER`, `STATUS_SITE` and `STATUS_SEARCH_WORKER`. It reads `STATUS_TOKEN` if set, and falls back to `GITHUB_TOKEN`.
 
 Run it twice: the second run prints `status.json is unchanged`. That is the proof it is safe to run on a schedule.
 

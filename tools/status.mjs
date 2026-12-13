@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 export const REPO = process.env.STATUS_REPO || 'Yoph-Kill/yoph-tools';
 export const WORKER = process.env.STATUS_WORKER || 'https://yoph.yoph-tools.workers.dev/';
 export const SITE = process.env.STATUS_SITE || 'https://yoph-kill.github.io/yoph-tools/';
+export const SEARCH_WORKER = process.env.STATUS_SEARCH_WORKER || 'https://yoph-search.yoph-tools.workers.dev';
 export const BROWSER_REPO = process.env.STATUS_BROWSER_REPO || 'Yoph-Kill/yophuim';
 export const FILE = new URL('../status.json', import.meta.url);
 
@@ -182,6 +183,10 @@ async function probes() {
       return Boolean(body && body.ok);
     }),
     probe('site', SITE),
+    probe('search', SEARCH_WORKER + '/api/health', async res => {
+      const body = await res.json().catch(() => null);
+      return Boolean(body && body.ok);
+    }),
   ]);
 }
 
@@ -269,10 +274,13 @@ async function main() {
   const sameHistory = previous && JSON.stringify(previous.history) === JSON.stringify(next.history);
   const sameState = previous && previous.service && previous.service.state === next.service.state;
   /* Raw, so a file written before this field existed is rewritten once to
-     carry it. */
+     carry it. The check names catch a newly added probe. */
   const sameFailures = previous && previous.service
     && JSON.stringify(previous.service.failures) === JSON.stringify(next.service.failures);
-  if (sameHistory && sameState && sameFailures) {
+  const sameChecks = previous && previous.service
+    && JSON.stringify((previous.service.checks || []).map(check => check.name))
+      === JSON.stringify(next.service.checks.map(check => check.name));
+  if (sameHistory && sameState && sameFailures && sameChecks) {
     console.log('status.json is unchanged');
     return;
   }
