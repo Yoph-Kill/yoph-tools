@@ -592,7 +592,7 @@
       const file = message.file || {};
       return `${quote}<button class="chats-image" type="button" data-chat-image="${esc(file.fileId || '')}" data-image-name="${esc(file.name || 'image')}" title="Open image" aria-label="Open ${esc(file.name || 'image')}">
         <img alt="${esc(file.name || 'Shared image')}" loading="lazy">
-        <span class="chats-image-loading">${UI.icon('image', 18)}<span>Loading image…</span></span>
+        <span class="chats-image-loading sk" aria-hidden="true"></span>
       </button>`;
     }
     if (message.kind === 'file') {
@@ -687,8 +687,8 @@
     } catch (err) {
       if (!button.isConnected) return;
       button.classList.add('is-missing');
-      const label = button.querySelector('.chats-image-loading span');
-      if (label) label.textContent = 'Image unavailable';
+      const ph = button.querySelector('.chats-image-loading');
+      if (ph) { ph.classList.remove('sk'); ph.textContent = 'Image unavailable'; }
     }
   }
 

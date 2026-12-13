@@ -3134,21 +3134,26 @@ html[data-theme="dark"] .converter-status.error { color: #ff9d9d; }
   object-fit: contain;
   background: var(--surface-2);
 }
-.chats-image-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
+/* The picture waits as a large square sheet, not a spinner or a line of text. */
+.chats-image:not(.is-ready):not(.is-missing) { width: min(280px, 72vw); aspect-ratio: 1 / 1; }
+.chats-image-loading { display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: inherit; }
+/* A source-less image draws a broken-icon line; keep it out of the frame until
+   the picture is actually here, so only the placeholder shows. */
+.chats-image:not(.is-ready) img { display: none; }
+.chats-image.is-ready .chats-image-loading { display: none; }
+.chats-image.is-missing { cursor: default; width: min(280px, 72vw); }
+.chats-image.is-missing img { display: none; }
+.chats-image.is-missing .chats-image-loading {
+  aspect-ratio: auto;
   min-height: 120px;
+  display: grid;
+  place-items: center;
+  padding: 14px;
   color: var(--dim);
   font-size: 12px;
+  text-align: center;
   background: var(--surface-2);
 }
-.chats-image.is-ready .chats-image-loading { display: none; }
-.chats-image.is-missing { cursor: default; }
-.chats-image.is-missing img { display: none; }
 
 /* Files on a phone: the tree and search get their own rows, and a long name
    never pushes the size column off the screen. */
@@ -3235,3 +3240,100 @@ html[data-theme="dark"] .converter-status.error { color: #ff9d9d; }
   border-radius: 18px; background: var(--accent-soft);
 }
 .promo-mark img { width: 34px; height: 34px; }
+
+/* skeleton loading ------------------------------------------------------
+   Neutral sheets in the shape of the content that is coming, with one slow
+   sheen. No text and no icons: a skeleton says "something is on its way"
+   without inventing content. Only shown while a tool waits on the network. */
+:root { --sk-sheen: rgba(255, 255, 255, 0.6); }
+[data-theme="dark"] { --sk-sheen: rgba(255, 255, 255, 0.06); }
+
+.sk {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+  pointer-events: none;
+  user-select: none;
+}
+.sk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, var(--sk-sheen) 50%, transparent 100%);
+  animation: sk-sweep 1.6s ease-in-out infinite;
+}
+@keyframes sk-sweep { to { transform: translateX(100%); } }
+
+.sk-line { height: 10px; border-radius: 999px; }
+.sk-line.sm { height: 8px; }
+.sk-line.lg { height: 13px; }
+.sk-title { height: 15px; width: 38%; border-radius: 6px; }
+.sk-ic { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; }
+.sk-avatar { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%; }
+.sk-avatar.sm { width: 34px; height: 34px; flex-basis: 34px; }
+.sk-chip { width: 70px; height: 22px; border-radius: 999px; }
+.sk-block { border-radius: var(--r-lg); }
+
+/* A skeleton shaped like a document row (also fits a chat row). */
+.sk-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.sk-row .sk-lines { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
+.sk-row .sk-lines .sk-line { width: 44%; }
+.sk-row .sk-lines .sk-line + .sk-line { width: 28%; height: 8px; }
+.sk-row .sk-tail { width: 16px; height: 16px; border-radius: 5px; flex: none; }
+
+/* A skeleton shaped like a tool card. */
+.sk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.sk-card .sk-line { width: 52%; }
+.sk-card .sk-line + .sk-line { width: 82%; height: 8px; }
+/* A drawing card is a picture on top of its name and date. */
+.sk-thumb { display: block; width: 100%; aspect-ratio: 320 / 210; border-radius: 12px; }
+.sk-drawing { padding: 10px; gap: 0; }
+.sk-drawing .sk-meta { display: flex; flex-direction: column; gap: 8px; padding: 10px 6px 4px; }
+.sk-drawing .sk-meta .sk-line { width: 62%; }
+.sk-drawing .sk-meta .sk-line + .sk-line { width: 42%; height: 8px; }
+
+/* A skeleton shaped like a planner column. */
+.sk-col {
+  flex: 1 1 250px;
+  min-width: 220px;
+  max-width: 380px;
+  min-height: 180px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sk-col .sk-head { width: 42%; height: 12px; border-radius: 6px; }
+.sk-col .sk-task { height: 42px; border-radius: var(--r-md); }
+
+/* A skeleton shaped like a calendar cell. The cell owns its padding. */
+.sk-cell { min-height: 86px; border-radius: 0; }
+.sk-cell .sk-line { width: 60%; height: 7px; margin: 0; }
+
+/* Borderless skeleton rows for a side rail (chats, calendars). */
+.sk-row.plain { border: 0; background: transparent; padding: 10px 8px; }
+.sk-row.plain .sk-lines { gap: 6px; }
+.sk-row.plain .sk-lines .sk-line { width: 52%; }
+.sk-row.plain .sk-lines .sk-line + .sk-line { width: 74%; }

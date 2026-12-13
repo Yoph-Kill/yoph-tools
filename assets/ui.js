@@ -371,6 +371,21 @@ const UI = (() => {
       ${NAV_BOTTOM.map(app => item(app, 'nav-rest')).join('')}`;
   }
 
+  /* Paint a quiet skeleton into the rail on first load so the shell does not
+     stand empty while the account and the file store are fetched. boot()
+     replaces it with the real navigation. */
+  function paintRailSkeleton() {
+    const rail = document.querySelector('.rail');
+    if (!rail || rail.childElementCount) return;
+    const item = (extra = '') => `<div class="nav-item${extra}"><i class="sk" style="width:18px;height:18px;flex:0 0 18px;border-radius:5px"></i><span class="sk sk-line" style="width:58%"></span></div>`;
+    rail.setAttribute('aria-busy', 'true');
+    rail.innerHTML = `<div class="brand"><i class="sk" style="width:26px;height:26px;flex:0 0 26px;border-radius:8px"></i><span class="sk sk-line" style="width:84px"></span></div>`
+      + Array.from({ length: 6 }, () => item()).join('')
+      + `<div class="spacer"></div><div class="sep"></div>`
+      + `<div class="nav-item"><i class="sk" style="width:26px;height:26px;flex:0 0 26px;border-radius:50%"></i><span class="sk sk-line" style="width:50%"></span></div>`
+      + Array.from({ length: 3 }, () => item(' nav-rest')).join('');
+  }
+
   function refreshRail() {
     const rail = document.querySelector('.rail');
     if (rail && railHere) rail.innerHTML = railHTML(railHere);
@@ -616,6 +631,7 @@ const UI = (() => {
     }
     if (rail) {
       railHere = here;
+      rail.removeAttribute('aria-busy');
       rail.innerHTML = railHTML(here);
       document.addEventListener('prefs-change', event => {
         const key = event.detail && event.detail.key;
@@ -838,6 +854,8 @@ const UI = (() => {
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+
+  paintRailSkeleton();
 
   return {
     version: VERSION,
