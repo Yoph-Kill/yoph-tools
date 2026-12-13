@@ -706,10 +706,16 @@ const UI = (() => {
      beforeunload prompt, which a person only meets when they try to leave. */
   function wireDirtyNotice() {
     let node = null;
+    let warned = false;
     const paint = state => {
       if (!state.active) {
         if (node) { node.remove(); node = null; }
+        warned = false;
         return;
+      }
+      if (!warned && typeof UI.toast === 'function') {
+        warned = true;
+        UI.toast('Your latest change is still being saved to your account.');
       }
       if (!node) {
         node = document.createElement('div');
