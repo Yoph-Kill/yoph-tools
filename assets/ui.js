@@ -607,13 +607,17 @@ const UI = (() => {
 
   /* `open` is for the help pages: they read without an account, but the rail
      still shows whose account is signed in when there is one. */
+  /* A page that is leaving, or must not paint, settles nothing: callers chain
+     `.then(render)` and rendering against a tree that was never loaded throws. */
+  function stopped() { return new Promise(() => {}); }
+
   async function boot({ active, gate, open = false } = {}) {
     const here = active || activeKey(currentFile());
     const rail = document.querySelector('.rail');
     let signedIn = true;
     /* A closed site shows the notice instead of the tool. The check runs before
        anything is drawn, and the answer true means the page is leaving. */
-    if (typeof Cloud !== 'undefined' && Cloud.checkStatus && await Cloud.checkStatus()) return null;
+    if (typeof Cloud !== 'undefined' && Cloud.checkStatus && await Cloud.checkStatus()) return stopped();
     if (typeof Cloud !== 'undefined') {
       if (open) {
         if (Cloud.hasToken) Cloud.boot().catch(() => {});
@@ -621,13 +625,13 @@ const UI = (() => {
         signedIn = await Cloud.boot().catch(() => open);
       }
       /* boot() can find the doors closed even when the check above did not. */
-      if (Cloud.offline) return null;
+      if (Cloud.offline) return stopped();
     }
     if (rail && !signedIn && !open) {
       /* Every tool needs an account; the sign-in page is the only way in. */
       const next = location.pathname.split('/').pop() + location.search;
       location.replace('signin.html?next=' + encodeURIComponent(next));
-      return null;
+      return stopped();
     }
     if (rail) {
       railHere = here;
