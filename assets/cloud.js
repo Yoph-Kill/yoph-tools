@@ -1243,6 +1243,7 @@ const Cloud = (() => {
       stopPolling,
       resume,
       state: () => live,
+      get pushFailed() { return pushFailed; },
       meta: path => meta.get(path) || null,
       snapshotOf: path => snapshot.get(path),
       /* Content arrived from the server (a Drive fetch); it is not an edit. */
@@ -1332,7 +1333,7 @@ const Cloud = (() => {
     get outage() { return outage ? Object.assign({}, outage) : null; },
     get isAdmin() { return Boolean(admin); },
     get hasToken() { return Boolean(token); },
-    get pushFailed() { return pushFailed; },
+    get pushFailed() { return adapter ? Boolean(adapter.pushFailed) : false; },
     /* True once this page has read the account, so stores know the tree is
        the account's and not an empty placeholder. */
     get synced() { return synced; },
