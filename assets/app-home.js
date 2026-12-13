@@ -12,7 +12,7 @@
     ['timeline.html', 'Timeline', 'timeline', 'Dates in order.'],
     ['paint.html', 'Paint', 'paint', 'Drawings, exported as PNG.'],
     ['ai.html', 'Yoph AI', 'ai', 'Assistant for your files.'],
-    ['https://yoph-kill.github.io/yoph-search/', 'Yoph Search', 'search', 'Search the web in a new tab.'],
+    ['https://yoph-kill.github.io/yoph-search/', 'Yoph Search', 'search', 'Search the web.'],
   ];
 
   const ADMIN = ['admin.html', 'Admin', 'shield', 'Accounts, chats and files, read only.'];

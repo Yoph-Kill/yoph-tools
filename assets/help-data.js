@@ -9,12 +9,12 @@ const HELP = {
           slug: 'getting-started',
           title: 'Getting started',
           icon: 'home',
-          summary: 'Tools, navigation and saving.',
+          summary: 'The tools, the rail and how saving works.',
           body: `
-<p>Yoph Suite keeps documents, text, tasks, calendars, chats, forms, drawings and an assistant in one account. Help, downloads, share links and form fill links open without signing in; <a href="signup.html">create an account</a> or <a href="signin.html">sign in</a> to use the tools.</p>
+<p>Yoph Suite keeps documents, text, tasks, calendars, chats, forms and drawings in one account, with an assistant that can read and edit them. Help, downloads, share links and form fill links open without signing in; <a href="signup.html">create an account</a> or <a href="signin.html">sign in</a> to use the tools.</p>
 
-<h2>Navigation</h2>
-<p><strong>Desktop:</strong> the rail has Home, up to six apps chosen in Settings, then Files, Help and Settings; drag apps to reorder. <strong>Phone:</strong> the rail keeps Home, Word, Planner, Calendar, Chats and Yoph AI; other tools are on Home, and admins also see Admin.</p>
+<h2>Getting around</h2>
+<p><strong>Desktop:</strong> the rail holds Home, up to six apps chosen in Settings, then Files, Help and Settings; drag apps to reorder. <strong>Phone:</strong> the rail keeps Home, Word, Planner, Calendar, Chats and Yoph AI; the other tools are on Home, and admins also see Admin.</p>
 
 <h2>Saving</h2>
 <p>Planner, Calendar, Chats and Forms save as you work. Word and Text autosave unless you turn it off; Paint saves with Save. New files save once they have content. Press <kbd>?</kbd> for shortcuts.</p>
@@ -26,7 +26,7 @@ const HELP = {
           icon: 'person',
           summary: 'Sign in, storage and account changes.',
           body: `
-<p>An account holds your files, forms, chats, planner, calendars, preferences and shares. Usernames are 3 to 24 lowercase letters, numbers, dots, dashes or underscores, starting with a letter or number; passwords need 8 characters.</p>
+<p>An account holds your files, forms, chats, plans, calendars and preferences, and keeps them in sync on every device you sign in to. Usernames are 3 to 24 lowercase letters, numbers, dots, dashes or underscores, starting with a letter or number; passwords need at least 8 characters.</p>
 
 <p>Settings → Account changes your name and icon. <strong>Use a photo</strong> centre-crops a square, converts it to WebP and stores it in <strong>Images</strong>, where it counts toward storage. <strong>Manage</strong> changes your username or password, or deletes the account; each asks for your current password.</p>
 
@@ -37,9 +37,9 @@ const HELP = {
           slug: 'desktop',
           title: 'Desktop app',
           icon: 'monitor',
-          summary: 'Tray app, folder sync, notifications and AI access.',
+          summary: 'The Yoph desktop app for Windows and macOS.',
           body: `
-<p>The Yoph desktop app runs on Windows 10 or 11 (64-bit) and macOS 12 or later. Download it from <a href="downloads.html">Downloads</a>. It adds a tray or menu-bar icon, chat notifications with reply, dark mode, an update check and a synced Yoph folder; on Windows the folder appears as a drive.</p>
+<p>Yoph is the desktop app for your workspace. It runs on Windows 10 or 11 (64-bit) and macOS 12 or later; download it from <a href="downloads.html">Downloads</a>. It adds a tray or menu-bar icon, chat notifications with reply, dark mode, an update check and a synced Yoph folder; on Windows the folder appears as a drive.</p>
 
 <p>Sign in with your existing account; the desktop session is separate from the website. Closing the window hides the app; <strong>Quit Yoph</strong> in the tray menu stops it. <strong>Open at startup</strong> is on by default. <strong>Yoph AI access</strong> (Ask each time, Allow or Off) lets the website assistant list, read and change files anywhere on this computer that your account can open, such as <code>C:\Users\you\Downloads</code>. Yoph documents do not need it: they are already in your account. <strong>.yophdoc</strong>, <strong>.yophpaint</strong>, <strong>.yophform</strong> and <strong>.yophchat</strong> files open in the matching app. Installers and first-launch notes are on <a href="downloads.html">Downloads</a>.</p>
 `,
@@ -82,20 +82,20 @@ const HELP = {
           slug: 'word',
           title: 'Documents',
           icon: 'word',
-          summary: 'Your documents and shared documents.',
+          summary: 'Write and format documents, alone or with others.',
           body: `
-<p>Word lists your documents and documents shared with you. Open one or press <strong>New</strong>; search filters titles and previews. Rename, download or delete from a row; view-only shares cannot be changed.</p>
+<p>Word is a document editor for <code>.yophdoc</code> files and Markdown. It lists your documents and the documents shared with you. Open one or press <strong>New</strong>; search filters by title and preview. Rename, download or delete from a row; view-only shares cannot be changed.</p>
 
-<p><code>.yophdoc</code> is a formatted document. <code>.md</code> opens in Word and saves as Markdown; <code>.txt</code> opens in <a href="help.html#/text">Text</a>. Shared documents show their owner; removing one leaves the owner’s copy.</p>
+<p><code>.md</code> opens in Word and saves as Markdown; <code>.txt</code> opens in <a href="help.html#/text">Text</a>. Shared documents show their owner; removing one leaves the owner’s copy.</p>
 `,
         },
         {
           slug: 'word-editor',
           title: 'Writing and formatting',
           icon: 'edit',
-          summary: 'Format, save, print and read-only documents.',
+          summary: 'Write, format, save and print a document.',
           body: `
-<p>Formatting applies to the selection or the next text you type. Bold, italic, underline and strikethrough format text; H1, H2, H3 and Text set the current line, with lists, quote, link and table beside them.</p>
+<p>The Word editor is where you write and format a document. Formatting applies to the selection or to the next text you type. Bold, italic, underline and strikethrough format text; H1, H2, H3 and Text set the current line, with lists, quote, link and table beside them.</p>
 
 <p>Word autosave is in Settings. With it off, use Save or <kbd>Ctrl</kbd> + <kbd>S</kbd>; leaving with unsaved changes warns. A blank document saves only with content, and a view-only document locks the editor. <kbd>Ctrl</kbd> + <kbd>P</kbd> prints; choose <em>Save as PDF</em> in the browser dialog.</p>
 `,
@@ -104,19 +104,19 @@ const HELP = {
           slug: 'text',
           title: 'Text',
           icon: 'text',
-          summary: 'Plain text files and the code editor.',
+          summary: 'A plain-text editor for notes and code.',
           body: `
-<p>Text lists your <code>.txt</code> files and <code>.txt</code> files shared with you; hidden app data, including chat files, stays out. Open one or press <strong>New</strong>; search filters, and rows open, rename, download or delete.</p>
+<p>Text is a plain-text editor for <code>.txt</code> files, with no formatting or styles. It lists the files you own and the files shared with you; hidden app data, including chat files, stays out. Open one or press <strong>New</strong>; search filters the list, and each row opens, renames, downloads or deletes.</p>
 
-<p>Code colours can highlight syntax, but the file stays plain text. <kbd>Tab</kbd> inserts a tab. Text autosave is separate from Word; with it off, use Save or <kbd>Ctrl</kbd> + <kbd>S</kbd>. A view-only file locks the editor.</p>
+<p>Code colours can tint syntax, but the file stays plain text. <kbd>Tab</kbd> inserts a tab. Text autosave is separate from Word; with it off, use Save or <kbd>Ctrl</kbd> + <kbd>S</kbd>. A view-only file opens read-only.</p>
 `,
         },
         {
           slug: 'planner',
           title: 'Planner',
           icon: 'planner',
-          summary: 'Lists, tasks, priorities and due dates.',
-          body: `<p>A board of lists. A new planner starts with <strong>Tasks</strong>; <strong>New list</strong> adds a column. Click a list name to rename it; the list menu adds a task, clears completed tasks or deletes the list.</p>
+          summary: 'Organise tasks in lists with priorities and due dates.',
+          body: `<p>Planner is a board of lists. A new planner starts with <strong>Tasks</strong>; <strong>New list</strong> adds a column. Click a list name to rename it; the list menu adds a task, clears completed tasks or deletes the list.</p>
 
 <p>Type at the foot of a list and press <kbd>Enter</kbd>. The checkbox completes and fades a task; <strong>Hide completed tasks</strong> hides ticked tasks. The dot sets priority; the due chip changes the date. <strong>⋯</strong> renames, sets a due date, completes, moves or deletes. Drag between lists or use <strong>Move to</strong> on a phone. Due tasks appear in Calendar.</p>
 `,
@@ -125,8 +125,8 @@ const HELP = {
           slug: 'calendar',
           title: 'Calendar',
           icon: 'calendar',
-          summary: 'Months, calendars, events and .ics import.',
-          body: `<p>One month. The arrows change month and <strong>Today</strong> returns. Every event belongs to a calendar with a name and colour; the left panel adds, renames, recolours, hides or deletes calendars.</p>
+          summary: 'Plan events on a month grid and import .ics files.',
+          body: `<p>Calendar is a month grid for events. The arrows change month and <strong>Today</strong> returns. Every event belongs to a calendar with a name and colour; the left panel adds, renames, recolours, hides or deletes calendars.</p>
 
 <p>Click or tap a day: a side panel on a wide screen, a sheet on a phone. Add a title, pick a calendar and press <strong>Add</strong>. Click an event to edit or delete it; drag it to another day, or edit its date. Due planner tasks appear on their date; tick them there or finish them in Planner. <strong>Import .ics</strong> adds events; <strong>Share</strong> shares the selected calendar.</p>
 `,
@@ -135,8 +135,8 @@ const HELP = {
           slug: 'chats',
           title: 'Chats',
           icon: 'chat',
-          summary: 'Groups, shared files, replies and notifications.',
-          body: `<p>Group conversations with people you add, separate from <a href="help.html#/ai">Yoph AI</a>. <strong>New group chat</strong> → name it → add people by username or share a join link. A group needs two people before messages can be sent; only the admin can change members.</p>
+          summary: 'Talk in groups and share files.',
+          body: `<p>Chats is for group conversations with people you add, separate from <a href="help.html#/ai">Yoph AI</a>. <strong>New group chat</strong> → name it → add people by username or share a join link. A group needs two people before messages can be sent; only the admin can change members.</p>
 
 <p><kbd>Enter</kbd> sends; <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a line. Click a message to reply; <kbd>Esc</kbd> cancels. Replying to a Yoph AI message asks it again, like <code>@yophai</code>. The paperclip shares a file as <strong>Can view</strong> or <strong>Can edit</strong>; the picture button sends an image from Files, an upload or a camera.</p>
 
@@ -147,9 +147,9 @@ const HELP = {
           slug: 'timeline',
           title: 'Timeline',
           icon: 'timeline',
-          summary: 'Events in date order, zoom and sharing.',
+          summary: 'See every event in date order on one line.',
           body: `
-<p>Events in date order, from the same calendars as Calendar. Scroll sideways; <kbd>+</kbd> and <kbd>-</kbd> zoom; <kbd>0</kbd> fits. <kbd>Ctrl</kbd> + wheel zooms around the pointer.</p>
+<p>Timeline shows events in date order on one line, using the same calendars as Calendar. Scroll sideways; <kbd>+</kbd> and <kbd>-</kbd> zoom; <kbd>0</kbd> fits. <kbd>Ctrl</kbd> + wheel zooms around the pointer.</p>
 
 <p>Pick a date, title and calendar, then press <strong>Add</strong>. Drag a point sideways to move it; click it to delete after confirmation. View-only calendars are marked, their points cannot be dragged, and the add form hides when every calendar is read only.</p>
 `,
@@ -158,8 +158,8 @@ const HELP = {
           slug: 'paint',
           title: 'Paint',
           icon: 'paint',
-          summary: 'Tools, layers, canvas size and export.',
-          body: `<p>Paint lists drawings; <strong>New</strong> opens a transparent canvas. Draw with a mouse, pen or finger. Tools: brush, eraser, line, rectangle, ellipse, text, fill and picker; letter shortcuts are on <a href="help.html#/shortcuts">Keyboard shortcuts</a>. The square switches outline and filled; swatches and the colour field set colour; the slider sets size.</p>
+          summary: 'Draw on a canvas with layers and export PNG.',
+          body: `<p>Paint is a drawing board. It lists drawings; <strong>New</strong> opens a transparent canvas. Draw with a mouse, pen or finger. Tools: brush, eraser, line, rectangle, ellipse, text, fill and picker; letter shortcuts are on <a href="help.html#/shortcuts">Keyboard shortcuts</a>. The square switches outline and filled; swatches and the colour field set colour; the slider sets size.</p>
 
 <p><strong>+</strong> adds a layer; double-click to rename, the eye hides, the bin deletes. <strong>Clear</strong> removes the active layer’s strokes. Canvas sizes are preset or custom from 100 to 4000 pixels. Save with Save or <kbd>Ctrl</kbd> + <kbd>S</kbd>; export PNG in Files or Converter.</p>
 `,
@@ -168,8 +168,8 @@ const HELP = {
           slug: 'forms',
           title: 'Forms',
           icon: 'quiz',
-          summary: 'Build a form, share it and read responses.',
-          body: `<p>Forms collects answers. Each form and its responses are one <code>.yophform</code> in <strong>Forms</strong>. <strong>New form</strong> → title and description → add questions. It saves as you work; a blank form saves only with content. Questions are multiple choice or text; <strong>Required</strong> blocks submission. Drag or press Up/Down to reorder; the bin removes.</p>
+          summary: 'Build a form, share it and collect answers.',
+          body: `<p>Forms builds a form and collects the answers. Each form and its responses are one <code>.yophform</code> in <strong>Forms</strong>. <strong>New form</strong> → title and description → add questions. It saves as you work; a blank form saves only with content. Questions are multiple choice or text; <strong>Required</strong> blocks submission. Drag or press Up/Down to reorder; the bin removes.</p>
 
 <p>A <strong>fill link</strong> from <strong>Share</strong> lets anyone answer without seeing responses; only the owner can make one. A <strong>file share</strong> opens the form and responses; <strong>Can edit</strong> also changes the form.</p>
 
@@ -180,8 +180,8 @@ const HELP = {
           slug: 'converter',
           title: 'Converter',
           icon: 'sync',
-          summary: 'Change a file in the browser.',
-          body: `<p>Converts in the browser; nothing is uploaded. Drop a file, choose one from this device, or pick one with <strong>From Yoph Suite</strong>.</p>
+          summary: 'Convert files in the browser without uploading them.',
+          body: `<p>Converter changes a file in the browser; nothing is uploaded. Drop a file, choose one from this device, or pick one with <strong>From Yoph Suite</strong>.</p>
 
 <table>
   <tr><th>From</th><th>To</th></tr>
@@ -203,18 +203,18 @@ const HELP = {
           slug: 'translate',
           title: 'Translate',
           icon: 'translate',
-          summary: 'Translate text with MyMemory.',
-          body: `<p>Translate is on Home and can be pinned to the desktop rail. Pick a source or leave <strong>Detect language</strong>, pick a target, type up to 500 characters and press <strong>Translate</strong>; <kbd>Ctrl</kbd> + <kbd>Enter</kbd> also translates. <strong>Swap</strong> exchanges languages and text; <strong>Copy</strong> copies the result; <strong>Clear</strong> empties both.</p>
+          summary: 'Translate short text between languages.',
+          body: `<p>Translate changes short text from one language to another, using the free MyMemory API. It is on Home and can be pinned to the desktop rail. Pick a source or leave <strong>Detect language</strong>, pick a target, type up to 500 characters and press <strong>Translate</strong>; <kbd>Ctrl</kbd> + <kbd>Enter</kbd> also translates. <strong>Swap</strong> exchanges languages and text; <strong>Copy</strong> copies the result; <strong>Clear</strong> empties both.</p>
 
-<p>The free MyMemory API receives the text, so do not paste private text; it has a daily limit.</p>
+<p>MyMemory receives the text, so do not paste private text; it has a daily limit.</p>
 `,
         },
         {
           slug: 'ai',
           title: 'Yoph AI',
           icon: 'ai',
-          summary: 'An assistant for your files and apps.',
-          body: `<p>Yoph AI answers in Markdown. It can use files, planner, calendar, forms, help and group chats when allowed.</p>
+          summary: 'Ask an assistant about your files and apps.',
+          body: `<p>Yoph AI is an assistant that answers in Markdown and can work with your files and apps. It can use files, planner, calendar, forms, help and group chats when allowed.</p>
 
 <h2>Access</h2>
 <p><strong>File access</strong> is Off, Read or Read and write. Off stops answers; Read covers files, planner, calendar, forms and help, and Read and write also changes them. <strong>Chat access</strong> is separate: Never, Ask or Allow. Inside a group, <code>@yophai</code> always sees that group.</p>
@@ -228,8 +228,8 @@ const HELP = {
           slug: 'files',
           title: 'Files',
           icon: 'files',
-          summary: 'The file tree, previews, uploads and storage.',
-          body: `<p>One tree for documents, drawings, forms, assistant chats, images and folders. <strong>Documents</strong> holds documents, Markdown and text; <strong>Drawings</strong> Paint files; <strong>Forms</strong> one file per form with responses; <strong>Chats</strong> assistant conversations; <strong>Converted</strong> Converter results; <strong>Images</strong> chat pictures and profile photos.</p>
+          summary: 'Browse, preview, upload and organise every file.',
+          body: `<p>Files is one tree for documents, drawings, forms, assistant chats, images and folders. <strong>Documents</strong> holds documents, Markdown and text; <strong>Drawings</strong> Paint files; <strong>Forms</strong> one file per form with responses; <strong>Chats</strong> assistant conversations; <strong>Converted</strong> Converter results; <strong>Images</strong> chat pictures and profile photos.</p>
 
 <p>Click a row to preview; open, share, rename, download or delete. Rename is for owned files; deleting a shared file removes it from your list. Drawings export PNG; <strong>Open with…</strong> lists apps. <strong>New folder</strong> and <strong>Upload</strong> add items. One file can be 15 MB; an account holds 400 MB. Images upload as WebP by default.</p>
 
@@ -241,8 +241,8 @@ const HELP = {
           slug: 'history',
           title: 'History',
           icon: 'clock',
-          summary: 'Pages you visited in Yophuim.',
-          body: `<p><a href="settings.html#s-history">Settings → History</a> lists the pages you visited in <a href="downloads.html">Yophuim</a>, the Yoph browser. It reads the history Yophuim keeps in your account, so the list appears after the browser syncs and follows you to every device.</p>
+          summary: 'The pages you visited in the Yophuim browser.',
+          body: `<p>History lists the pages you visited in <a href="downloads.html">Yophuim</a>, the Yoph browser. Open it from <a href="settings.html#s-history">Settings → History</a>. It reads the history Yophuim keeps in your account, so the list appears after the browser syncs and follows you to every device.</p>
 
 <p>Each row shows the page title, the site, the time of the latest visit and how many times you visited it. Search narrows the list by title or address; a row opens the page in a new tab. <strong>Refresh</strong> asks the account for the latest copy.</p>
 
@@ -263,7 +263,7 @@ const HELP = {
           slug: 'sharing',
           title: 'Sharing',
           icon: 'share',
-          summary: 'Links, people and access.',
+          summary: 'Share files, folders, forms and calendars.',
           body: `<p>Share a file, folder, form or calendar. Files → <strong>Share</strong> makes a link; choose <strong>Can view</strong> or <strong>Can edit</strong>, then <strong>Copy</strong>. Add a person by username and mode. A form has a <strong>fill link</strong> for answers only and a <strong>file share</strong> for the form and responses.</p>
 
 <p>Calendar and Timeline share the selected calendar. A link shows the item and owner; signed out it asks for sign-in, signed in it adds and opens. <strong>Can view</strong> reads a file, calendar or form and its responses; <strong>Can edit</strong> also changes it. Removing a shared item leaves the owner’s copy; folder shares cover files added later.</p>
@@ -275,7 +275,7 @@ const HELP = {
           slug: 'backups',
           title: 'Backups',
           icon: 'download',
-          summary: 'Export and restore a JSON copy.',
+          summary: 'Export and restore a backup of your work.',
           body: `
 <p>Settings → <strong>Files and data</strong> → <strong>Export a backup</strong> writes one readable JSON file with your files, preferences and theme. It does not include your password or AI key. <strong>Restore</strong> asks first, replaces matching paths and restores preferences and theme; files not in the backup stay.</p>
 `,
@@ -284,7 +284,7 @@ const HELP = {
           slug: 'privacy',
           title: 'Where your work lives',
           icon: 'shield',
-          summary: 'What is stored and what leaves the browser.',
+          summary: 'Where your work is stored and what leaves the browser.',
           body: `<p>Your account on Yoph’s server is the main copy of your files, forms, chats, planner, calendars, preferences and shares; this browser caches it. The browser holds the session token, preferences, a local tree and your assistant API key.</p>
 
 <p>Files, settings and shares sync through Yoph. With Google Drive configured, large files live in Drive but are indexed and fetched through Yoph. Yoph AI sends your message and the content its tools read to the model: Yoph’s server and Google Gemini for the built-in assistant, or your provider. That can include files, tasks, events, forms, help and allowed group chats.</p>
@@ -296,7 +296,7 @@ const HELP = {
           slug: 'troubleshooting',
           title: 'If something goes wrong',
           icon: 'help',
-          summary: 'Common problems and fixes.',
+          summary: 'Fix common problems.',
           body: `<h2>A file is missing or another device is stale</h2>
 <p>Sign in to the right account and wait for sync. Search Files; shared files can sit outside their usual folder. Refresh and watch the account face for the sync ring.</p>
 
