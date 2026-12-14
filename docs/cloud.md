@@ -56,7 +56,7 @@ const data = await res.json();
 | `passwords.get` | – | `{vault}` or `{vault: null}` — salt, iterations, IV and wrapped key |
 | `passwords.saveVault` | `salt, iterations, iv, wrappedKey, replace?` | `{ok}`; `replace: true` is needed to overwrite |
 | `passwords.list` | – | `{entries[{id, origin, iv, cipher, updatedAt}]}` — ciphertext only |
-| `passwords.save` | `origin, iv, cipher` | `{entry{id, origin}}`; one row per origin |
+| `passwords.save` | `origin, iv, cipher` | `{entry{id, origin}}`; one row per origin. The origin must be `https`; loopback `http` is allowed for development |
 | `passwords.remove` | `id` | `{ok}` |
 | `passwords.reset` | `password` | `{ok}`; verifies the account password, then removes the vault and every entry |
 | `files.list` | `content?` | `{files[], serverTime}` — `content: true` carries small files inline |
