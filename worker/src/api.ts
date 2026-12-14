@@ -42,8 +42,9 @@ function passwordOrigin(value: unknown): string {
   if (!text || text.length > PASSWORD_ORIGIN_MAX) throw new ApiError(400, 'That website address is not valid.');
   let url: URL;
   try { url = new URL(text); } catch { throw new ApiError(400, 'That website address is not valid.'); }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new ApiError(400, 'Only http and https websites can be saved.');
+  const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+    throw new ApiError(400, 'Passwords can only be saved on an https website.');
   }
   if (url.username || url.password) throw new ApiError(400, 'That website address is not valid.');
   if ((url.pathname && url.pathname !== '/') || url.search || url.hash) {

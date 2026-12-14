@@ -1113,6 +1113,10 @@ Deno.test('worker: password rows are validated and scoped to their owner', async
     origin: 'https://example.com/deep/path', iv: 'aXY=', cipher: 'Y2lwaGVy',
   });
   equal(path.error.code, 400, 'a path is refused rather than silently dropped');
+  const plain = await owner.call('passwords.save', {
+    origin: 'http://example.com', iv: 'aXY=', cipher: 'Y2lwaGVy',
+  });
+  equal(plain.error.code, 400, 'a plain HTTP login is refused');
   const base64 = await owner.call('passwords.save', {
     origin: 'https://example.com', iv: 'aXY=', cipher: 'not base64!',
   });
