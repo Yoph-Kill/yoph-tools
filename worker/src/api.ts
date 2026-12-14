@@ -1010,6 +1010,11 @@ export function createApi(db: Db, env: Env) {
     },
 
     async 'passwords.reset'(payload, ctx) {
+      const current = typeof payload.password === 'string' ? payload.password : '';
+      if (!current) throw new ApiError(400, 'Enter your account password to reset the vault.');
+      if (!(await verifyPassword(current, ctx.user.salt, ctx.user.hash))) {
+        throw new ApiError(403, 'That password is not right.');
+      }
       await store.deletePasswordVault(ctx.user.id);
       return { ok: true };
     },

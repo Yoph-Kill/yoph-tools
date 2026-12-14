@@ -58,7 +58,7 @@ const data = await res.json();
 | `passwords.list` | – | `{entries[{id, origin, iv, cipher, updatedAt}]}` — ciphertext only |
 | `passwords.save` | `origin, iv, cipher` | `{entry{id, origin}}`; one row per origin |
 | `passwords.remove` | `id` | `{ok}` |
-| `passwords.reset` | – | `{ok}`; removes the vault and every entry |
+| `passwords.reset` | `password` | `{ok}`; verifies the account password, then removes the vault and every entry |
 | `files.list` | `content?` | `{files[], serverTime}` — `content: true` carries small files inline |
 | `files.get` | `ids[]` | `{files[{id, content}]}` |
 | `files.put` | `files[{id?, baseRev?, parentId?, name?, app?, content}]` | `{files[{id, rev, path}]}` or per-item `{conflict: {rev}}` / `{error}` |

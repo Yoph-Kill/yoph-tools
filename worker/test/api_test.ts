@@ -1074,7 +1074,11 @@ Deno.test('worker: a password vault stores only what the device encrypted', asyn
   assert(!removed.error, 'the entry was removed: ' + JSON.stringify(removed));
   equal((await person.call('passwords.list')).entries.length, 0, 'the list is empty again');
 
-  const reset = await person.call('passwords.reset');
+  const wrong = await person.call('passwords.reset', { password: 'not-the-password' });
+  equal(wrong.error.code, 403, 'a reset needs the account password');
+  assert((await person.call('passwords.get')).vault, 'a wrong password leaves the vault alone');
+
+  const reset = await person.call('passwords.reset', { password: 'testing1234' });
   assert(!reset.error, 'the vault was reset');
   equal((await person.call('passwords.get')).vault, null, 'the vault is gone');
 });
