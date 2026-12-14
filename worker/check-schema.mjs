@@ -98,3 +98,20 @@ try {
   kindRefused = true;
 }
 check(kindRefused, 'an unknown chat kind is still refused');
+
+/* The vault is the one table whose rows are unreadable to the server, so its
+   links and uniqueness matter more than most: a second entry for the same
+   origin would make one of the two unreachable, and a vault must die with its
+   account. */
+run("insert into password_vaults (user_id, salt, iterations, iv, wrapped_key) values ('u1','c2FsdA==',600000,'aXY=','d3JhcHBlZA==')");
+run("insert into password_entries (id,user_id,origin,iv,cipher) values ('pw_1','u1','https://example.com','aXY=','Y2lwaGVy')");
+let originTwin = false;
+try {
+  run("insert into password_entries (id,user_id,origin,iv,cipher) values ('pw_2','u1','https://example.com','aXY=','Y2lwaGVy')");
+} catch {
+  originTwin = true;
+}
+check(originTwin, 'one saved password per origin');
+run("delete from users where id='u1'");
+check(all("select count(*) as n from password_entries where user_id='u1'")[0].n === 0, 'saved passwords die with their account');
+check(all("select count(*) as n from password_vaults where user_id='u1'")[0].n === 0, 'the vault dies with its account');

@@ -163,6 +163,32 @@ create table if not exists service_status (
   updated_by text not null default ''
 );
 
+/* The password vault. Every secret is encrypted on the device before it gets
+   here: `salt`, `iv` and `wrapped_key` are what a Yoph account password needs
+   to unwrap the vault key, and `cipher` is the entry itself. The server can
+   store these rows but cannot read them. */
+create table if not exists password_vaults (
+  user_id     text primary key references users(id) on delete cascade,
+  salt        text not null,
+  iterations  integer not null default 600000,
+  iv          text not null,
+  wrapped_key text not null,
+  created_at  text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at  text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+create table if not exists password_entries (
+  id         text primary key,
+  user_id    text not null references users(id) on delete cascade,
+  origin     text not null,
+  iv         text not null,
+  cipher     text not null,
+  created_at text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at text not null default (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+create unique index if not exists password_entries_origin_idx on password_entries(user_id, origin);
+create index if not exists password_entries_user_idx on password_entries(user_id, updated_at);
+
 /* What the assistant found on the web. A repeated question costs nothing and a
    provider's rate limit is not spent twice on the same page. The `at` column
    decides freshness: the reader picks the time to live, not the writer. */

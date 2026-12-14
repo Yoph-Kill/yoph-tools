@@ -24,6 +24,49 @@ const SWEEP_BATCH = 2;                      // and move at most two per look
 const AVATAR_IMAGE_RE = /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/;
 const AVATAR_IMAGE_MAX = 300 * 1024;
 
+/* The vault is opaque to the server. These are the only checks it can make:
+   the fields are base64, the origin is a bare http(s) origin, and nothing is
+   large enough to be a file. */
+const PASSWORD_ORIGIN_MAX = 300;
+const PASSWORD_CIPHER_MAX = 16 * 1024;
+const PASSWORD_IV_MAX = 64;
+const PASSWORD_WRAPPED_MAX = 2048;
+const PASSWORD_SALT_MAX = 200;
+const PASSWORD_ITER_MIN = 100000;
+const PASSWORD_ITER_MAX = 2000000;
+const PASSWORD_ENTRY_MAX = 1000;
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function passwordOrigin(value: unknown): string {
+  const text = String(value || '').trim();
+  if (!text || text.length > PASSWORD_ORIGIN_MAX) throw new ApiError(400, 'That website address is not valid.');
+  let url: URL;
+  try { url = new URL(text); } catch { throw new ApiError(400, 'That website address is not valid.'); }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new ApiError(400, 'Only http and https websites can be saved.');
+  }
+  if (url.username || url.password) throw new ApiError(400, 'That website address is not valid.');
+  if ((url.pathname && url.pathname !== '/') || url.search || url.hash) {
+    throw new ApiError(400, 'Save the website address without a path.');
+  }
+  return url.origin;
+}
+
+function base64Field(value: unknown, name: string, max: number): string {
+  if (typeof value !== 'string' || !value || value.length > max || !BASE64_RE.test(value)) {
+    throw new ApiError(400, name + ' is missing or not valid.');
+  }
+  return value;
+}
+
+function iterationCount(value: unknown): number {
+  const count = Number(value);
+  if (!Number.isInteger(count) || count < PASSWORD_ITER_MIN || count > PASSWORD_ITER_MAX) {
+    throw new ApiError(400, 'That unlock setting is not valid.');
+  }
+  return count;
+}
+
 /* A small limiter for the two routes that take a password. It lives in the
    isolate, which is enough to blunt a script guessing passwords. */
 const attempts = new Map<string, { count: number; until: number }>();
@@ -133,6 +176,8 @@ export function createApi(db: Db, env: Env) {
     const files = await store.snapshotFiles(user.id);
     const shares = await store.snapshotShares(user.id);
     const chatMessages = await store.snapshotChatMessages(user.id);
+    const passwordVault = await store.snapshotPasswordVault(user.id);
+    const passwordEntries = await store.snapshotPasswordEntries(user.id);
     return {
       version: 1,
       archivedAt: nowIso(),
@@ -158,6 +203,16 @@ export function createApi(db: Db, env: Env) {
         avatar_color: row.avatar_color, avatar_emoji: row.avatar_emoji,
         avatar_image: row.avatar_image || null, kind: row.kind,
         text: row.text, file: row.file, reply_to: row.reply_to, created_at: row.created_at,
+      })),
+      passwordVault: passwordVault ? {
+        user_id: passwordVault.user_id, salt: passwordVault.salt,
+        iterations: passwordVault.iterations, iv: passwordVault.iv,
+        wrapped_key: passwordVault.wrapped_key,
+        created_at: passwordVault.created_at, updated_at: passwordVault.updated_at,
+      } : null,
+      passwordEntries: passwordEntries.map(row => ({
+        id: row.id, user_id: row.user_id, origin: row.origin, iv: row.iv, cipher: row.cipher,
+        created_at: row.created_at, updated_at: row.updated_at,
       })),
     };
   }
@@ -204,6 +259,16 @@ export function createApi(db: Db, env: Env) {
       try {
         await store.insertChatMessageRow(message);
       } catch { /* the chat file may be gone */ }
+    }
+    if (blob.passwordVault) {
+      try {
+        await store.insertPasswordVaultRow({ ...blob.passwordVault, user_id: String(person.id) });
+      } catch { /* a vault that cannot come back must not fail the restore */ }
+    }
+    for (const entry of blob.passwordEntries || []) {
+      try {
+        await store.insertPasswordEntryRow({ ...entry, user_id: String(person.id) });
+      } catch { /* the vault may be gone */ }
     }
     return await store.userById(String(person.id));
   }
@@ -874,6 +939,79 @@ export function createApi(db: Db, env: Env) {
       const merged = Object.assign({}, await store.getSettings(ctx.user.id), incoming);
       const settings = await store.setSettings(ctx.user.id, merged);
       return { settings };
+    },
+
+    /* ------------------------------------------------------------ passwords */
+    /* The server never sees a plaintext password. It keeps the salt and the
+       wrapped vault key the client needs to unlock, and the encrypted entries
+       themselves; every read is scoped to the signed-in account. */
+    async 'passwords.get'(payload, ctx) {
+      const row = await store.getPasswordVault(ctx.user.id);
+      if (!row) return { vault: null };
+      return {
+        vault: {
+          salt: String(row.salt || ''),
+          iterations: Number(row.iterations) || 0,
+          iv: String(row.iv || ''),
+          wrappedKey: String(row.wrapped_key || ''),
+          updatedAt: String(row.updated_at || ''),
+        },
+      };
+    },
+
+    async 'passwords.saveVault'(payload, ctx) {
+      const existing = await store.getPasswordVault(ctx.user.id);
+      if (existing && payload.replace !== true) {
+        throw new ApiError(409, 'A password vault already exists for this account.');
+      }
+      const vault = {
+        salt: base64Field(payload.salt, 'Salt', PASSWORD_SALT_MAX),
+        iterations: iterationCount(payload.iterations),
+        iv: base64Field(payload.iv, 'IV', PASSWORD_IV_MAX),
+        wrappedKey: base64Field(payload.wrappedKey, 'Wrapped key', PASSWORD_WRAPPED_MAX),
+      };
+      await store.savePasswordVault(ctx.user.id, vault);
+      return { ok: true };
+    },
+
+    async 'passwords.list'(payload, ctx) {
+      const rows = await store.listPasswordEntries(ctx.user.id);
+      return {
+        entries: rows.map(row => ({
+          id: String(row.id),
+          origin: String(row.origin || ''),
+          iv: String(row.iv || ''),
+          cipher: String(row.cipher || ''),
+          updatedAt: String(row.updated_at || ''),
+        })),
+      };
+    },
+
+    async 'passwords.save'(payload, ctx) {
+      if (!(await store.getPasswordVault(ctx.user.id))) {
+        throw new ApiError(409, 'Unlock your password vault first.');
+      }
+      const origin = passwordOrigin(payload.origin);
+      if (!(await store.passwordEntryOriginExists(ctx.user.id, origin))
+        && (await store.countPasswordEntries(ctx.user.id)) >= PASSWORD_ENTRY_MAX) {
+        throw new ApiError(413, 'You have reached the saved-password limit. Remove one first.');
+      }
+      const iv = base64Field(payload.iv, 'IV', PASSWORD_IV_MAX);
+      const cipher = base64Field(payload.cipher, 'Password', PASSWORD_CIPHER_MAX);
+      const id = await store.savePasswordEntry(ctx.user.id, { origin, iv, cipher });
+      return { entry: { id, origin } };
+    },
+
+    async 'passwords.remove'(payload, ctx) {
+      const id = str(payload.id, 'Saved password', 80);
+      const removed = await store.deletePasswordEntry(ctx.user.id, id);
+      if (!removed) throw new ApiError(404, 'That saved password is gone.');
+      return { ok: true };
+    },
+
+    async 'passwords.reset'(payload, ctx) {
+      await store.deletePasswordVault(ctx.user.id);
+      return { ok: true };
     },
 
     /* --------------------------------------------------------------- popup */

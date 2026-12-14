@@ -1033,3 +1033,120 @@ Deno.test('worker: lookups stop at the daily allowance, and a cache hit does not
     stub.restore();
   }
 });
+
+/* -------------------------------------------------------------- passwords */
+Deno.test('worker: a password vault stores only what the device encrypted', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'vault');
+
+  const before = await person.call('passwords.get');
+  equal(before.vault, null, 'a new account has no vault yet');
+
+  const made = await person.call('passwords.saveVault', {
+    salt: 'c2FsdA==', iterations: 600000, iv: 'aXY=', wrappedKey: 'd3JhcHBlZA==',
+  });
+  assert(!made.error, 'the vault was created: ' + JSON.stringify(made));
+
+  const got = await person.call('passwords.get');
+  equal(got.vault.salt, 'c2FsdA==', 'the salt comes back');
+  equal(got.vault.iterations, 600000, 'with its work factor');
+  equal(got.vault.wrappedKey, 'd3JhcHBlZA==', 'and the wrapped key');
+
+  const saved = await person.call('passwords.save', {
+    origin: 'https://example.com', iv: 'aXY=', cipher: 'Y2lwaGVy',
+  });
+  assert(!saved.error, 'the entry was saved: ' + JSON.stringify(saved));
+  equal(saved.entry.origin, 'https://example.com', 'the origin is kept');
+
+  const listed = await person.call('passwords.list');
+  equal(listed.entries.length, 1, 'one entry is listed');
+  equal(listed.entries[0].cipher, 'Y2lwaGVy', 'the server returns ciphertext, never a password');
+
+  const again = await person.call('passwords.save', {
+    origin: 'https://example.com', iv: 'aXY=', cipher: 'bmV3',
+  });
+  equal(again.entry.id, saved.entry.id, 'a second save for the same origin updates the row');
+  const after = await person.call('passwords.list');
+  equal(after.entries.length, 1, 'and does not grow the list');
+  equal(after.entries[0].cipher, 'bmV3', 'the new ciphertext is in place');
+
+  const removed = await person.call('passwords.remove', { id: saved.entry.id });
+  assert(!removed.error, 'the entry was removed: ' + JSON.stringify(removed));
+  equal((await person.call('passwords.list')).entries.length, 0, 'the list is empty again');
+
+  const reset = await person.call('passwords.reset');
+  assert(!reset.error, 'the vault was reset');
+  equal((await person.call('passwords.get')).vault, null, 'the vault is gone');
+});
+
+Deno.test('worker: password rows are validated and scoped to their owner', async () => {
+  const world = await makeWorld();
+  const owner = await newUser(world, 'ownerpw');
+  const other = await newUser(world, 'otherpw');
+
+  const noVault = await owner.call('passwords.save', {
+    origin: 'https://example.com', iv: 'aXY=', cipher: 'Y2lwaGVy',
+  });
+  equal(noVault.error.code, 409, 'an entry needs a vault first');
+
+  await owner.call('passwords.saveVault', {
+    salt: 'c2FsdA==', iterations: 600000, iv: 'aXY=', wrappedKey: 'd3JhcHBlZA==',
+  });
+  const overwrite = await owner.call('passwords.saveVault', {
+    salt: 'c2FsdA==', iterations: 600000, iv: 'aXY=', wrappedKey: 'd3JhcHBlZA==',
+  });
+  equal(overwrite.error.code, 409, 'a second create cannot quietly replace the key');
+  const replace = await owner.call('passwords.saveVault', {
+    salt: 'c2FsdA==', iterations: 600000, iv: 'aXY=', wrappedKey: 'd3JhcHBlZA==', replace: true,
+  });
+  assert(!replace.error, 'a deliberate replace is allowed');
+
+  const file = await owner.call('passwords.save', {
+    origin: 'file:///etc/passwd', iv: 'aXY=', cipher: 'Y2lwaGVy',
+  });
+  equal(file.error.code, 400, 'a non-web origin is refused');
+  const path = await owner.call('passwords.save', {
+    origin: 'https://example.com/deep/path', iv: 'aXY=', cipher: 'Y2lwaGVy',
+  });
+  equal(path.error.code, 400, 'a path is refused rather than silently dropped');
+  const base64 = await owner.call('passwords.save', {
+    origin: 'https://example.com', iv: 'aXY=', cipher: 'not base64!',
+  });
+  equal(base64.error.code, 400, 'ciphertext has to be base64');
+  const huge = await owner.call('passwords.save', {
+    origin: 'https://example.com', iv: 'aXY=', cipher: 'A'.repeat(17000),
+  });
+  equal(huge.error.code, 400, 'an oversized entry is refused');
+
+  const mine = await owner.call('passwords.save', {
+    origin: 'https://example.com', iv: 'aXY=', cipher: 'Y2lwaGVy',
+  });
+  assert(!mine.error, 'the owner can save');
+
+  equal((await other.call('passwords.list')).entries.length, 0, 'another account sees nothing');
+  equal((await other.call('passwords.get')).vault, null, 'and has no vault');
+  const steal = await other.call('passwords.remove', { id: mine.entry.id });
+  equal(steal.error.code, 404, 'another account cannot remove the entry');
+  equal((await owner.call('passwords.list')).entries.length, 1, 'the owner still has it');
+});
+
+Deno.test('worker: saved passwords come back with an archived account', async () => {
+  const world = await makeWorld();
+  const person = await newUser(world, 'pwcold');
+  await person.call('passwords.saveVault', {
+    salt: 'c2FsdA==', iterations: 600000, iv: 'aXY=', wrappedKey: 'd3JhcHBlZA==',
+  });
+  await person.call('passwords.save', { origin: 'https://example.com', iv: 'aXY=', cipher: 'Y2lwaGVy' });
+  await world.db.query('update users set seen_at = ? where id = ?', ['2020-01-01T00:00:00.000Z', person.user.id]);
+  await world.db.query('delete from sessions where user_id = ?', [person.user.id]);
+
+  equal(await world.api.sweep(), 1, 'the idle account was archived');
+  const login = await world.caller().call('auth.login', { username: 'pwcold', password: 'testing1234' });
+  assert(login.token, 'the account can sign in again');
+
+  const vault = await world.caller(login.token).call('passwords.get');
+  equal(vault.vault.salt, 'c2FsdA==', 'the vault came back with the account');
+  const listed = await world.caller(login.token).call('passwords.list');
+  equal(listed.entries.length, 1, 'the entry came back too');
+  equal(listed.entries[0].cipher, 'Y2lwaGVy', 'still encrypted');
+});

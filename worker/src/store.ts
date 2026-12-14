@@ -270,6 +270,107 @@ export function makeStore(db: Db) {
       return Number(row && row.n) || 0;
     },
 
+    /* ------------------------------------------------------------ passwords */
+    async getPasswordVault(userId: string) {
+      const row = await one<any>('select * from password_vaults where user_id = ?', [userId]);
+      return row || null;
+    },
+
+    async savePasswordVault(
+      userId: string,
+      vault: { salt: string; iterations: number; iv: string; wrappedKey: string },
+    ) {
+      await db.query(
+        `insert into password_vaults (user_id, salt, iterations, iv, wrapped_key, updated_at)
+         values (?, ?, ?, ?, ?, ${NOW})
+         on conflict (user_id) do update set
+           salt = excluded.salt, iterations = excluded.iterations,
+           iv = excluded.iv, wrapped_key = excluded.wrapped_key, updated_at = ${NOW}`,
+        [userId, vault.salt, vault.iterations, vault.iv, vault.wrappedKey],
+      );
+    },
+
+    async deletePasswordVault(userId: string) {
+      await db.query('delete from password_entries where user_id = ?', [userId]);
+      await db.query('delete from password_vaults where user_id = ?', [userId]);
+    },
+
+    async listPasswordEntries(userId: string) {
+      return db.query<any>(
+        'select id, origin, iv, cipher, created_at, updated_at from password_entries where user_id = ? order by updated_at desc',
+        [userId],
+      );
+    },
+
+    async countPasswordEntries(userId: string) {
+      const row = await one<{ count: number }>(
+        'select count(*) as count from password_entries where user_id = ?', [userId],
+      );
+      return Number(row?.count) || 0;
+    },
+
+    async passwordEntryOriginExists(userId: string, origin: string) {
+      const row = await one<{ id: string }>(
+        'select id from password_entries where user_id = ? and origin = ?', [userId, origin],
+      );
+      return Boolean(row);
+    },
+
+    async savePasswordEntry(userId: string, entry: { origin: string; iv: string; cipher: string }) {
+      const existing = await one<{ id: string }>(
+        'select id from password_entries where user_id = ? and origin = ?', [userId, entry.origin],
+      );
+      if (existing) {
+        await db.query(
+          `update password_entries set iv = ?, cipher = ?, updated_at = ${NOW} where id = ?`,
+          [entry.iv, entry.cipher, existing.id],
+        );
+        return String(existing.id);
+      }
+      const id = newId('pw');
+      await db.query(
+        `insert into password_entries (id, user_id, origin, iv, cipher) values (?, ?, ?, ?, ?)`,
+        [id, userId, entry.origin, entry.iv, entry.cipher],
+      );
+      return id;
+    },
+
+    async deletePasswordEntry(userId: string, id: string) {
+      const row = await one<{ id: string }>(
+        'select id from password_entries where user_id = ? and id = ?', [userId, id],
+      );
+      if (!row) return false;
+      await db.query('delete from password_entries where id = ?', [id]);
+      return true;
+    },
+
+    async snapshotPasswordVault(userId: string) {
+      const row = await one<any>('select * from password_vaults where user_id = ?', [userId]);
+      return row || null;
+    },
+
+    async snapshotPasswordEntries(userId: string) {
+      return db.query<any>('select * from password_entries where user_id = ? order by created_at', [userId]);
+    },
+
+    async insertPasswordVaultRow(row: Record<string, any>) {
+      await db.query(
+        `insert into password_vaults (user_id, salt, iterations, iv, wrapped_key, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?) on conflict (user_id) do nothing`,
+        [row.user_id, row.salt, Number(row.iterations) || 600000, row.iv, row.wrapped_key,
+          row.created_at || nowIso(), row.updated_at || nowIso()],
+      );
+    },
+
+    async insertPasswordEntryRow(row: Record<string, any>) {
+      await db.query(
+        `insert into password_entries (id, user_id, origin, iv, cipher, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing`,
+        [row.id, row.user_id, row.origin, row.iv, row.cipher,
+          row.created_at || nowIso(), row.updated_at || nowIso()],
+      );
+    },
+
     /* ----------------------------------------------------------------- admin */
     async isAdmin(userId: string) {
       if (String(userId) === ADMIN_USER_ID) return true;

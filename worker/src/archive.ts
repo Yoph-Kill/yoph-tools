@@ -15,6 +15,8 @@ export type ArchiveBlob = {
   files: Record<string, unknown>[];
   shares: Record<string, unknown>[];
   chatMessages?: Record<string, unknown>[];
+  passwordVault?: Record<string, unknown> | null;
+  passwordEntries?: Record<string, unknown>[];
 };
 
 type Meta = {
