@@ -881,6 +881,7 @@ export function createApi(db: Db, env: Env) {
     },
 
     async 'account.credentials'(payload, ctx) {
+      limit('credentials:' + ctx.user.id, 10, 60);
       const current = typeof payload.currentPassword === 'string' ? payload.currentPassword : '';
       if (!(await verifyPassword(current, ctx.user.salt, ctx.user.hash))) {
         throw new ApiError(403, 'That password is not right.');
@@ -1010,6 +1011,7 @@ export function createApi(db: Db, env: Env) {
     },
 
     async 'passwords.reset'(payload, ctx) {
+      limit('reset:' + ctx.user.id, 10, 60);
       const current = typeof payload.password === 'string' ? payload.password : '';
       if (!current) throw new ApiError(400, 'Enter your account password to reset the vault.');
       if (!(await verifyPassword(current, ctx.user.salt, ctx.user.hash))) {
