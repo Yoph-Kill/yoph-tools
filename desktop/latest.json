@@ -1,0 +1,10 @@
+{
+  "version": "1.6.0",
+  "api": "https://api.yoph-platform.com/",
+  "notes": "1.6.0 moves the app onto yoph-platform.com. The Yoph folder, chats, the assistant, the editors, sign-up and the status link all follow the suite, and the cloud answers at api.yoph-platform.com. Nothing to set up: it moves itself over on the first update check.",
+  "downloads": {
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.6.0/Yoph-Setup-1.6.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.6.0/Yoph-1.6.0.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v1.6.0/Yoph-1.6.0-arm64.dmg"
+  }
+}
