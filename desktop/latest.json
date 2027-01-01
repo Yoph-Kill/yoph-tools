@@ -1,10 +1,10 @@
 {
-  "version": "2.1.0",
+  "version": "2.1.1",
   "api": "https://api.yoph-platform.com/",
-  "notes": "Flounder no longer reports work it did not do. It said it had opened Chrome and searched while the desktop was still showing the browser's profile chooser, and this release is that report answered.\n\nA browser publishes nothing to a screen reader until something asks it to, and the ask is the one a screen reader sends when it starts. Flounder now sends it, so a Chrome, Edge or Brave window arrives as a page instead of a title bar, and an empty browser window is read once more before its emptiness is believed. The reading names the program — `window: \"Chrome\" (chrome)` — rather than the window class, and lists the other windows that are open, because a chooser in front of the page you asked for is something a person can see.\n\nAfter `open`, the front window is watched until the launched program owns it, so the next step is told what is in front rather than the desktop it left. A run of actions stops when the window under it changes and says so; two steps that changed nothing are written into the history the model reads; and `say` is spoken before the action runs, so a caption is an intention and not a report.",
+  "notes": "2.1.0 could not read the screen at all on Windows: the helpers it added to the reading were compiled into the class the reading already used, and one that would not compile took the class, and the read, with it. They are a class of their own now, so a machine that will not have them loses the detail, not the screen, and the reading from 2.0.1 waits behind it. A read that fails is tried again without them, and says what PowerShell said instead of only that it could not read.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.0/Yoph-Setup-2.1.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.0/Yoph-2.1.0.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.0/Yoph-2.1.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.1/Yoph-Setup-2.1.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.1/Yoph-2.1.1.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.1/Yoph-2.1.1-arm64.dmg"
   }
 }
