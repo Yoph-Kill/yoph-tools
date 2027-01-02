@@ -1,10 +1,10 @@
 {
-  "version": "2.1.1",
+  "version": "2.1.2",
   "api": "https://api.yoph-platform.com/",
-  "notes": "2.1.0 could not read the screen at all on Windows: the helpers it added to the reading were compiled into the class the reading already used, and one that would not compile took the class, and the read, with it. They are a class of their own now, so a machine that will not have them loses the detail, not the screen, and the reading from 2.0.1 waits behind it. A read that fails is tried again without them, and says what PowerShell said instead of only that it could not read.",
+  "notes": "The screen is read at the start of every step, and the model is now told so: the controls it is given are the screen as it is now, not a list from earlier in the session. Inside a run of actions the screen is read again before each action that names a control, and a run stops when that control has gone, because a page that moved inside its own window keeps its title and its handle. A screen that could not be read is not proof that a control went.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.1/Yoph-Setup-2.1.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.1/Yoph-2.1.1.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.1/Yoph-2.1.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.2/Yoph-Setup-2.1.2.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.2/Yoph-2.1.2.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yoph-tools/releases/download/desktop-v2.1.2/Yoph-2.1.2-arm64.dmg"
   }
 }
